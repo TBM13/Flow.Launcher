@@ -159,13 +159,45 @@
     </UserControl.Resources>
 
     <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Button
+            x:Name="HelpButton"
+            Grid.Row="0"
+            Width="26"
+            Height="26"
+            Margin="0 4 4 0"
+            HorizontalAlignment="Right"
+            Click="Help_Click"
+            Style="{StaticResource BitButtonStyle}"
+            ToolTip="Help">
+            <TextBlock
+                FontFamily="Segoe Fluent Icons"
+                FontSize="14"
+                Foreground="{DynamicResource Color05B}"
+                Text="&#xE897;" />
+        </Button>
+
         <ScrollViewer
             x:Name="PreviewScrollViewer"
+            Grid.Row="1"
             Focusable="False"
             HorizontalScrollBarVisibility="Disabled"
             VerticalScrollBarVisibility="Auto">
             <Grid>
-                <StackPanel VerticalAlignment="Center">
+                <Grid.Style>
+                    <Style TargetType="{x:Type Grid}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ComputedVerticalScrollBarVisibility, ElementName=PreviewScrollViewer}" Value="Visible">
+                                <Setter Property="Margin" Value="0 0 16 0" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <StackPanel Margin="0 0 0 8" VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource SectionLabelStyle}" Text="Decimal" />
                     <Button Click="Decimal_Click" Style="{StaticResource CopyButtonStyle}">
                         <TextBlock
@@ -239,31 +271,6 @@
                 </StackPanel>
             </Grid>
         </ScrollViewer>
-
-        <Button
-            x:Name="HelpButton"
-            Width="26"
-            Height="26"
-            HorizontalAlignment="Right"
-            VerticalAlignment="Top"
-            Click="Help_Click"
-            ToolTip="Help">
-            <Button.Style>
-                <Style BasedOn="{StaticResource BitButtonStyle}" TargetType="{x:Type Button}">
-                    <Setter Property="Margin" Value="0 4 4 0" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding ComputedVerticalScrollBarVisibility, ElementName=PreviewScrollViewer}" Value="Visible">
-                            <Setter Property="Margin" Value="0 4 18 0" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Button.Style>
-            <TextBlock
-                FontFamily="Segoe Fluent Icons"
-                FontSize="14"
-                Foreground="{DynamicResource Color05B}"
-                Text="&#xE897;" />
-        </Button>
 
         <Popup
             x:Name="HelpPopup"
