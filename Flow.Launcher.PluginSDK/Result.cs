@@ -105,6 +105,10 @@ public record Result
     /// <summary>
     /// Customized Preview Panel
     /// </summary>
+    /// <remarks>
+    /// The preview container's height is constrained to the maximum configured results area height.
+    /// Panels that may render taller content should host their scrollable region in a <see cref="ScrollViewer"/>.
+    /// </remarks>
     public Lazy<UserControl>? PreviewPanel { get; set; }
 
     /// <summary>

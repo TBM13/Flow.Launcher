@@ -7,6 +7,7 @@
     xmlns:hotkeys="clr-namespace:Flow.Launcher.Core.Hotkeys;assembly=Flow.Launcher.Core"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:pluginsdk="http://schemas.flowlauncher.com/pluginsdk"
+    xmlns:root="clr-namespace:Flow.Launcher"
     xmlns:vm="clr-namespace:Flow.Launcher.ViewModel"
     Name="FlowMainWindow"
     Title="Flow Launcher"
@@ -218,7 +219,7 @@
                 Grid.Column="1"
                 HorizontalAlignment="Center"
                 ShowsPreview="True"
-                Visibility="{Binding InternalPreviewVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+                Visibility="{Binding PreviewVisibility}">
                 <GridSplitter.Template>
                     <ControlTemplate TargetType="{x:Type GridSplitter}">
                         <Border
@@ -234,7 +235,8 @@
                 Grid.Row="1"
                 Grid.Column="2"
                 MinHeight="{Binding PreviewMinHeight}"
-                Margin="0 0 10 5"
+                MaxHeight="{Binding PreviewMaxHeight}"
+                Margin="{x:Static root:Const.PreviewMargin}"
                 Content="{Binding PreviewContent}"
                 Visibility="{Binding PreviewVisibility}" />
         </Grid>

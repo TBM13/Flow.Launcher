@@ -7,5 +7,6 @@ public partial class DefaultPreview : UserControl
     public DefaultPreview()
     {
         InitializeComponent();
+        DataContextChanged += (_, _) => PreviewScrollViewer.ScrollToTop();
     }
 }

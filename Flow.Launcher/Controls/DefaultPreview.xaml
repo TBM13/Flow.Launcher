@@ -7,47 +7,53 @@
     xmlns:vm="clr-namespace:Flow.Launcher.ViewModel"
     d:DataContext="{d:DesignInstance Type=vm:ResultViewModel}"
     mc:Ignorable="d">
-    <DockPanel>
-        <TextBlock
-            DockPanel.Dock="Bottom"
-            Style="{StaticResource PreviewItemSubTitleStyle}"
-            Text="{Binding PreviewDescription}" />
+    <ScrollViewer
+        x:Name="PreviewScrollViewer"
+        Focusable="False"
+        HorizontalScrollBarVisibility="Disabled"
+        VerticalScrollBarVisibility="Auto">
+        <DockPanel>
+            <TextBlock
+                DockPanel.Dock="Bottom"
+                Style="{StaticResource PreviewItemSubTitleStyle}"
+                Text="{Binding PreviewDescription}" />
 
-        <StackPanel VerticalAlignment="Center">
-            <TextBlock
-                MaxWidth="96"
-                MaxHeight="320"
-                Margin="0 16 0 0"
-                HorizontalAlignment="Center"
-                FontFamily="/Resources/SegoeFluentIconsMerged.ttf#Segoe Fluent Icons Merged"
-                FontSize="90"
-                Foreground="{DynamicResource Color05B}"
-                Text="{Binding Result.IconOrGlyph}"
-                Visibility="{Binding ShowGlyph}" />
-            <Grid
-                MaxWidth="96"
-                MaxHeight="320"
-                Margin="0 16 0 0"
-                HorizontalAlignment="Center"
-                Visibility="{Binding ShowPreviewImage}">
-                <Image
-                    Source="{Binding PreviewImage}"
-                    StretchDirection="DownOnly" />
-                <Image
-                    Width="28"
-                    Height="28"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Bottom"
-                    Source="{Binding OverlayImage}"
-                    Stretch="Uniform"
-                    Visibility="{Binding ShowOverlayImage}" />
-            </Grid>
-            <TextBlock
-                Margin="0 6 0 16"
-                Style="{StaticResource PreviewItemTitleStyle}"
-                Text="{Binding Result.Title}"
-                TextAlignment="Center"
-                TextWrapping="Wrap" />
-        </StackPanel>
-    </DockPanel>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock
+                    MaxWidth="96"
+                    MaxHeight="320"
+                    Margin="0 16 0 0"
+                    HorizontalAlignment="Center"
+                    FontFamily="/Resources/SegoeFluentIconsMerged.ttf#Segoe Fluent Icons Merged"
+                    FontSize="90"
+                    Foreground="{DynamicResource Color05B}"
+                    Text="{Binding Result.IconOrGlyph}"
+                    Visibility="{Binding ShowGlyph}" />
+                <Grid
+                    MaxWidth="96"
+                    MaxHeight="320"
+                    Margin="0 16 0 0"
+                    HorizontalAlignment="Center"
+                    Visibility="{Binding ShowPreviewImage}">
+                    <Image
+                        Source="{Binding PreviewImage}"
+                        StretchDirection="DownOnly" />
+                    <Image
+                        Width="28"
+                        Height="28"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Bottom"
+                        Source="{Binding OverlayImage}"
+                        Stretch="Uniform"
+                        Visibility="{Binding ShowOverlayImage}" />
+                </Grid>
+                <TextBlock
+                    Margin="0 6 0 16"
+                    Style="{StaticResource PreviewItemTitleStyle}"
+                    Text="{Binding Result.Title}"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+        </DockPanel>
+    </ScrollViewer>
 </UserControl>

@@ -160,10 +160,11 @@
 
     <Grid>
         <ScrollViewer
+            x:Name="PreviewScrollViewer"
             Focusable="False"
             HorizontalScrollBarVisibility="Disabled"
             VerticalScrollBarVisibility="Auto">
-            <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType={x:Type ScrollViewer}}}">
+            <Grid>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource SectionLabelStyle}" Text="Decimal" />
                     <Button Click="Decimal_Click" Style="{StaticResource CopyButtonStyle}">
@@ -243,12 +244,20 @@
             x:Name="HelpButton"
             Width="26"
             Height="26"
-            Margin="0 4 4 0"
             HorizontalAlignment="Right"
             VerticalAlignment="Top"
             Click="Help_Click"
-            Style="{StaticResource BitButtonStyle}"
             ToolTip="Help">
+            <Button.Style>
+                <Style BasedOn="{StaticResource BitButtonStyle}" TargetType="{x:Type Button}">
+                    <Setter Property="Margin" Value="0 4 4 0" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding ComputedVerticalScrollBarVisibility, ElementName=PreviewScrollViewer}" Value="Visible">
+                            <Setter Property="Margin" Value="0 4 18 0" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Button.Style>
             <TextBlock
                 FontFamily="Segoe Fluent Icons"
                 FontSize="14"

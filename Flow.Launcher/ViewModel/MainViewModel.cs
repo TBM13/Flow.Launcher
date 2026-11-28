@@ -63,6 +63,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 case nameof(_settings.WindowWidth):
                     OnPropertyChanged(nameof(MainWindowWidth));
                     break;
+                case nameof(_settings.MaxResultsToShow):
+                    OnPropertyChanged(nameof(PreviewMaxHeight));
+                    OnPropertyChanged(nameof(PreviewMinHeight));
+                    break;
             }
         };
 
@@ -520,11 +524,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    private const double DefaultPreviewMinHeight = 380;
+
     public Visibility PreviewVisibility =>
         !InternalPreviewVisible || PreviewSelectedItem == null ? Visibility.Collapsed : Visibility.Visible;
 
-    public double PreviewMinHeight =>
-        PreviewVisibility == Visibility.Visible ? 380 : 0;
+    public double PreviewMaxHeight => CalculatePreviewMaxHeight(_settings.MaxResultsToShow);
+
+    public double PreviewMinHeight => CalculatePreviewMinHeight(PreviewVisibility, PreviewMaxHeight);
+
+    internal static double CalculatePreviewMaxHeight(int maxResultsToShow) =>
+        maxResultsToShow * Const.ItemHeightSize
+        + Const.ResultListMargin.Top + Const.ResultListMargin.Bottom
+        - Const.PreviewMargin.Top - Const.PreviewMargin.Bottom;
+
+    internal static double CalculatePreviewMinHeight(Visibility previewVisibility, double previewMaxHeight) =>
+        previewVisibility == Visibility.Visible ? Math.Min(DefaultPreviewMinHeight, previewMaxHeight) : 0;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(InternalPreviewVisible))]

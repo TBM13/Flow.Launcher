@@ -86,8 +86,11 @@ public partial class ResultsViewModel : ObservableObject, IDisposable
             IsUpdating = false;
         }
 
+        bool alreadyNull = SelectedItem is null;
         SelectedIndex = -1;
         SelectedItem = null;
+        if (alreadyNull)
+            OnPropertyChanged(nameof(SelectedItem));
         Visibility = Visibility.Collapsed;
     }
 

@@ -9,131 +9,136 @@
     d:DesignWidth="300"
     DataContext="{Binding RelativeSource={RelativeSource Self}}"
     mc:Ignorable="d">
-    <Grid x:Name="PreviewGrid" VerticalAlignment="Stretch">
-        <Grid.RowDefinitions>
-            <RowDefinition />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-        <Grid Grid.Row="0" VerticalAlignment="Center">
+    <ScrollViewer
+        Focusable="False"
+        HorizontalScrollBarVisibility="Disabled"
+        VerticalScrollBarVisibility="Auto">
+        <Grid x:Name="PreviewGrid" VerticalAlignment="Stretch">
             <Grid.RowDefinitions>
-                <RowDefinition MinHeight="96" />
+                <RowDefinition />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <Grid
-                Grid.Row="0"
-                MaxHeight="230"
-                Margin="5 12 8 0">
-                <Image
-                    x:Name="StaticPreviewImage"
-                    Source="{Binding PreviewImage, IsAsync=True, Mode=OneWay}"
-                    Stretch="Uniform"
-                    StretchDirection="DownOnly" />
-                <Image
-                    x:Name="GifPreviewImage"
-                    gif:AnimationBehavior.Error="GifPreviewImage_OnAnimationError"
-                    gif:AnimationBehavior.RepeatBehavior="Forever"
-                    StretchDirection="DownOnly"
-                    Visibility="Collapsed" />
-            </Grid>
-            <Grid Grid.Row="1">
-                <TextBlock
-                    Margin="5 6 5 16"
-                    HorizontalAlignment="Stretch"
-                    VerticalAlignment="Top"
-                    Style="{StaticResource PreviewItemTitleStyle}"
-                    Text="{Binding FileName, Mode=OneTime}"
-                    TextAlignment="Center"
-                    TextWrapping="Wrap" />
-            </Grid>
-        </Grid>
-        <StackPanel Grid.Row="1">
-            <Rectangle
-                Width="Auto"
-                Height="1"
-                Margin="0 0 5 0"
-                HorizontalAlignment="Stretch"
-                Style="{StaticResource SeparatorStyle}" />
-            <TextBlock
-                Margin="5 8 8 8"
-                Style="{StaticResource PreviewItemSubTitleStyle}"
-                Text="{Binding FilePath, Mode=OneTime}" />
-            <Rectangle
-                Width="Auto"
-                Height="1"
-                Margin="0 0 5 0"
-                HorizontalAlignment="Stretch"
-                Style="{StaticResource SeparatorStyle}"
-                Visibility="{Binding FileInfoVisibility}" />
-            <Grid Margin="0 10 0 0" Visibility="{Binding FileInfoVisibility, Mode=OneTime}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="100" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+            <Grid Grid.Row="0" VerticalAlignment="Center">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
+                    <RowDefinition MinHeight="96" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBlock
+                <Grid
                     Grid.Row="0"
-                    Grid.Column="0"
-                    Margin="5 0 0 0"
-                    VerticalAlignment="Top"
-                    Style="{StaticResource PreviewItemSubTitleStyle}"
-                    Text="File Size"
-                    TextWrapping="Wrap"
-                    Visibility="{Binding FileSizeVisibility, Mode=OneTime}" />
-                <TextBlock
-                    Grid.Row="0"
-                    Grid.Column="1"
-                    Margin="0 0 13 0"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Top"
-                    Style="{StaticResource PreviewItemSubTitleStyle}"
-                    Text="{Binding FileSize, Mode=OneWay}"
-                    TextWrapping="Wrap"
-                    Visibility="{Binding FileSizeVisibility, Mode=OneTime}" />
-
-                <TextBlock
-                    Grid.Row="1"
-                    Grid.Column="0"
-                    Margin="5 0 8 0"
-                    VerticalAlignment="Top"
-                    Style="{StaticResource PreviewItemSubTitleStyle}"
-                    Text="Created"
-                    TextWrapping="Wrap"
-                    Visibility="{Binding CreatedAtVisibility, Mode=OneTime}" />
-                <TextBlock
-                    Grid.Row="1"
-                    Grid.Column="1"
-                    Margin="0 0 13 0"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Top"
-                    Style="{StaticResource PreviewItemSubTitleStyle}"
-                    Text="{Binding CreatedAt, Mode=OneWay}"
-                    TextWrapping="Wrap"
-                    Visibility="{Binding CreatedAtVisibility, Mode=OneTime}" />
-
-                <TextBlock
-                    Grid.Row="2"
-                    Grid.Column="0"
-                    Margin="5 0 8 0"
-                    VerticalAlignment="Top"
-                    Style="{StaticResource PreviewItemSubTitleStyle}"
-                    Text="Last Modified"
-                    TextWrapping="Wrap"
-                    Visibility="{Binding LastModifiedAtVisibility, Mode=OneTime}" />
-                <TextBlock
-                    Grid.Row="2"
-                    Grid.Column="1"
-                    Margin="0 0 13 0"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Top"
-                    Style="{StaticResource PreviewItemSubTitleStyle}"
-                    Text="{Binding LastModifiedAt, Mode=OneWay}"
-                    TextWrapping="Wrap"
-                    Visibility="{Binding LastModifiedAtVisibility, Mode=OneTime}" />
+                    MaxHeight="230"
+                    Margin="5 12 8 0">
+                    <Image
+                        x:Name="StaticPreviewImage"
+                        Source="{Binding PreviewImage, IsAsync=True, Mode=OneWay}"
+                        Stretch="Uniform"
+                        StretchDirection="DownOnly" />
+                    <Image
+                        x:Name="GifPreviewImage"
+                        gif:AnimationBehavior.Error="GifPreviewImage_OnAnimationError"
+                        gif:AnimationBehavior.RepeatBehavior="Forever"
+                        StretchDirection="DownOnly"
+                        Visibility="Collapsed" />
+                </Grid>
+                <Grid Grid.Row="1">
+                    <TextBlock
+                        Margin="5 6 5 16"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Top"
+                        Style="{StaticResource PreviewItemTitleStyle}"
+                        Text="{Binding FileName, Mode=OneTime}"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
+                </Grid>
             </Grid>
-        </StackPanel>
-    </Grid>
+            <StackPanel Grid.Row="1">
+                <Rectangle
+                    Width="Auto"
+                    Height="1"
+                    Margin="0 0 5 0"
+                    HorizontalAlignment="Stretch"
+                    Style="{StaticResource SeparatorStyle}" />
+                <TextBlock
+                    Margin="5 8 8 8"
+                    Style="{StaticResource PreviewItemSubTitleStyle}"
+                    Text="{Binding FilePath, Mode=OneTime}" />
+                <Rectangle
+                    Width="Auto"
+                    Height="1"
+                    Margin="0 0 5 0"
+                    HorizontalAlignment="Stretch"
+                    Style="{StaticResource SeparatorStyle}"
+                    Visibility="{Binding FileInfoVisibility}" />
+                <Grid Margin="0 10 0 0" Visibility="{Binding FileInfoVisibility, Mode=OneTime}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="100" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock
+                        Grid.Row="0"
+                        Grid.Column="0"
+                        Margin="5 0 0 0"
+                        VerticalAlignment="Top"
+                        Style="{StaticResource PreviewItemSubTitleStyle}"
+                        Text="File Size"
+                        TextWrapping="Wrap"
+                        Visibility="{Binding FileSizeVisibility, Mode=OneTime}" />
+                    <TextBlock
+                        Grid.Row="0"
+                        Grid.Column="1"
+                        Margin="0 0 13 0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Style="{StaticResource PreviewItemSubTitleStyle}"
+                        Text="{Binding FileSize, Mode=OneWay}"
+                        TextWrapping="Wrap"
+                        Visibility="{Binding FileSizeVisibility, Mode=OneTime}" />
+
+                    <TextBlock
+                        Grid.Row="1"
+                        Grid.Column="0"
+                        Margin="5 0 8 0"
+                        VerticalAlignment="Top"
+                        Style="{StaticResource PreviewItemSubTitleStyle}"
+                        Text="Created"
+                        TextWrapping="Wrap"
+                        Visibility="{Binding CreatedAtVisibility, Mode=OneTime}" />
+                    <TextBlock
+                        Grid.Row="1"
+                        Grid.Column="1"
+                        Margin="0 0 13 0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Style="{StaticResource PreviewItemSubTitleStyle}"
+                        Text="{Binding CreatedAt, Mode=OneWay}"
+                        TextWrapping="Wrap"
+                        Visibility="{Binding CreatedAtVisibility, Mode=OneTime}" />
+
+                    <TextBlock
+                        Grid.Row="2"
+                        Grid.Column="0"
+                        Margin="5 0 8 0"
+                        VerticalAlignment="Top"
+                        Style="{StaticResource PreviewItemSubTitleStyle}"
+                        Text="Last Modified"
+                        TextWrapping="Wrap"
+                        Visibility="{Binding LastModifiedAtVisibility, Mode=OneTime}" />
+                    <TextBlock
+                        Grid.Row="2"
+                        Grid.Column="1"
+                        Margin="0 0 13 0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Style="{StaticResource PreviewItemSubTitleStyle}"
+                        Text="{Binding LastModifiedAt, Mode=OneWay}"
+                        TextWrapping="Wrap"
+                        Visibility="{Binding LastModifiedAtVisibility, Mode=OneTime}" />
+                </Grid>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
 </UserControl>
