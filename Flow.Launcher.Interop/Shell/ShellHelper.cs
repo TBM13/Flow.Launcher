@@ -1,4 +1,6 @@
-﻿using System.Runtime.InteropServices;
+﻿using System.Buffers;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.Shell;
@@ -7,25 +9,50 @@ namespace Flow.Launcher.Interop.Shell;
 
 public static class ShellHelper
 {
+    private static readonly HRESULT E_INSUFFICIENT_BUFFER =
+        PInvoke.HRESULT_FROM_WIN32(WIN32_ERROR.ERROR_INSUFFICIENT_BUFFER);
+
     /// <summary>
-    /// Extracts a localized string from a given indirect string reference (e.g. "@shell32.dll,-4117").
+    /// Extracts a localized string from an indirect string reference (e.g. "@shell32.dll,-4117").
     /// </summary>
     /// <exception cref="ArgumentException"></exception>
-    /// <exception cref="InvalidOperationException"></exception>
-    /// <exception cref="COMException"></exception>
-    public static string LoadIndirectString(string indirectString)
+    [SkipLocalsInit]
+    public static string? LoadIndirectString(string indirectString)
     {
         if (!indirectString.StartsWith('@'))
             throw new ArgumentException(
                 "The string is not a valid indirect string reference", nameof(indirectString));
 
-        // When the buffer is too small, SHLoadIndirectString throws a generic
-        // 0x80004005 unspecified error (which we cannot differentiate from other errors).
-        // Lets try to read the string only once using a relatively big buffer
-        Span<char> buffer = stackalloc char[3072]; // 6 KB
-        PInvoke.SHLoadIndirectString(indirectString, buffer).ThrowOnFailure();
+        static string SliceToNull(ReadOnlySpan<char> buffer)
+        {
+            int nullIndex = buffer.IndexOf('\0');
+            return (nullIndex >= 0 ? buffer[..nullIndex] : buffer).ToString();
+        }
 
-        return buffer[..buffer.IndexOf('\0')].ToString();
+        // Fast path: Attempt with a small buffer first
+        Span<char> stackBuffer = stackalloc char[512];
+        HRESULT hr = PInvoke.SHLoadIndirectString(indirectString, stackBuffer);
+        if (hr.Succeeded)
+            return SliceToNull(stackBuffer);
+
+        // SHLoadIndirectString may return E_FAIL or ERROR_INSUFFICIENT_BUFFER
+        // when the buffer is too small. Retry once with a pooled buffer.
+        if (hr == HRESULT.E_FAIL || hr == E_INSUFFICIENT_BUFFER)
+        {
+            char[] rented = ArrayPool<char>.Shared.Rent(8192);
+            try
+            {
+                hr = PInvoke.SHLoadIndirectString(indirectString, rented);
+                if (hr.Succeeded)
+                    return SliceToNull(rented);
+            }
+            finally
+            {
+                ArrayPool<char>.Shared.Return(rented);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

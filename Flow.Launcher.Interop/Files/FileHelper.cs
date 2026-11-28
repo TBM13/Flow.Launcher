@@ -34,29 +34,41 @@ public enum FileAttribs
 public static class FileHelper
 {
     /// <summary>
+    /// Checks whether the given extension is a known image extension.
+    /// </summary>
+    /// <param name="ext">The file extension with the leading dot.</param>
+    public static bool IsImageExtension(ReadOnlySpan<char> ext) => ext switch
+    {
+        ['.', 'p' or 'P', 'n' or 'N', 'g' or 'G'] => true, // png
+        ['.', 'j' or 'J', 'p' or 'P', 'g' or 'G'] => true, // jpg
+        ['.', 'j' or 'J', 'p' or 'P', 'e' or 'E', 'g' or 'G'] => true, // jpeg
+        ['.', 'i' or 'I', 'c' or 'C', 'o' or 'O'] => true, // ico
+        ['.', 'g' or 'G', 'i' or 'I', 'f' or 'F'] => true, // gif
+        ['.', 'b' or 'B', 'm' or 'M', 'p' or 'P'] => true, // bmp
+        ['.', 't' or 'T', 'i' or 'I', 'f' or 'F', 'f' or 'F'] => true, // tiff
+        _ => false,
+    };
+
+    /// <summary>
     /// Attempts to get the attributes of the file or directory at the given path.
     /// </summary>
     /// <remarks>
     /// Use this when you need to know both the file/dir's attributes and whether it exists on a hot-path.
     /// </remarks>
-    /// <param name="path">The path to the file or directory. Must be null-terminated.</param>
+    /// <param name="path">The path to the file or directory.</param>
     /// <returns>True if the attributes are successfully retrieved (which means the path is valid).</returns>
-    public static unsafe bool TryGetAttributes(ReadOnlySpan<char> path, out FileAttribs attributes)
+    public static bool TryGetAttributes(string path, out FileAttribs attributes)
     {
-        fixed (char* pPath = path)
+        uint attrFlags = PInvoke.GetFileAttributes(path);
+        if (attrFlags == PInvoke.INVALID_FILE_ATTRIBUTES)
         {
-            uint attrFlags = PInvoke.GetFileAttributes(pPath);
+            // Path does not exist or something went wrong
 
-            if (attrFlags == PInvoke.INVALID_FILE_ATTRIBUTES)
-            {
-                // Path does not exist or something went wrong
-
-                attributes = default;
-                return false;
-            }
-
-            attributes = (FileAttribs)attrFlags;
-            return true;
+            attributes = default;
+            return false;
         }
+
+        attributes = (FileAttribs)attrFlags;
+        return true;
     }
 }

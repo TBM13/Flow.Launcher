@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security;
@@ -300,7 +300,7 @@ internal static class Win32Indexer
         {
             string expandedIcon = Environment.ExpandEnvironmentVariables(shortcutInfo.IconFile.Trim());
             string iconExt = Path.GetExtension(expandedIcon);
-            if (ImageHelper.IsImageExtension(iconExt)
+            if (FileHelper.IsImageExtension(iconExt)
                 && !iconExt.Equals(".ico", StringComparison.OrdinalIgnoreCase)
                 && File.Exists(expandedIcon))
             {
