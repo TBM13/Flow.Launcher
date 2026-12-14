@@ -4,56 +4,721 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    Margin="0 3 3 0"
-    d:DesignHeight="300"
-    d:DesignWidth="300"
+    xmlns:pluginsdk="http://schemas.flowlauncher.com/pluginsdk"
+    Margin="4 4 2 0"
+    d:DesignHeight="420"
+    d:DesignWidth="320"
+    Focusable="False"
+    Loaded="OnLoaded"
+    Unloaded="OnUnloaded"
     mc:Ignorable="d">
+    <UserControl.Resources>
+        <Style x:Key="HoverPillButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Padding" Value="6 3" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border
+                            x:Name="PillBorder"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="5"
+                            SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="PillBorder" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                <Setter TargetName="PillBorder" Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="PillBorder" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="PillBorder" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="IconActionButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Margin" Value="0 0 5 4" />
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border
+                            x:Name="BtnBorder"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="10"
+                            SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BtnBorder" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="BtnBorder" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                                <Setter TargetName="BtnBorder" Property="Opacity" Value="0.85" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="BtnBorder" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SectionHeaderStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="Margin" Value="0 10 0 4" />
+        </Style>
+
+        <Style x:Key="CardBorderStyle" TargetType="{x:Type Border}">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultSolidBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10 8" />
+        </Style>
+
+        <Style x:Key="CopyCardButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultSolidBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="9 6" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="ToolTip" Value="Click to copy" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border
+                            x:Name="CardBorder"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="6"
+                            SnapsToDevicePixels="True">
+                            <ContentPresenter
+                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CardBorder" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="CardBorder" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DetailLabelStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="Margin" Value="0 2 12 2" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="DetailValueStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="Margin" Value="0 2" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <Style x:Key="StartTypeChipButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="Padding" Value="8 3" />
+            <Setter Property="Margin" Value="0 0 6 4" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border
+                            x:Name="ChipBorder"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="10"
+                            SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ChipBorder" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ChipBorder" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ChipBorder" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="StartupOptionButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="8 6" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border
+                            x:Name="OptionBorder"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="4"
+                            SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="OptionBorder" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="OptionBorder" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="DependencyChipTemplate">
+            <Button
+                Margin="0 0 5 5"
+                Padding="7 3"
+                Click="DependencyChip_Click"
+                Focusable="False"
+                FocusVisualStyle="{x:Null}"
+                Tag="{Binding}">
+                <Button.Style>
+                    <Style TargetType="{x:Type Button}">
+                        <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                        <Setter Property="BorderThickness" Value="1" />
+                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                        <Setter Property="Cursor" Value="Hand" />
+                        <Setter Property="ToolTip" Value="{Binding DisplayName}" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="{x:Type Button}">
+                                    <Border
+                                        x:Name="ChipBorder"
+                                        Padding="{TemplateBinding Padding}"
+                                        Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                        CornerRadius="4"
+                                        SnapsToDevicePixels="True">
+                                        <TextBlock
+                                            FontFamily="Consolas"
+                                            FontSize="11.5"
+                                            Text="{Binding ChipText}" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsGroup}" Value="False">
+                                            <Setter Property="Cursor" Value="Hand" />
+                                        </DataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsGroup}" Value="False" />
+                                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter TargetName="ChipBorder" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                        </MultiDataTrigger>
+                                        <DataTrigger Binding="{Binding IsGroup}" Value="True">
+                                            <Setter Property="Cursor" Value="Arrow" />
+                                            <Setter Property="IsHitTestVisible" Value="False" />
+                                            <Setter Property="Opacity" Value="0.7" />
+                                            <Setter Property="ToolTip" Value="Service load order group" />
+                                        </DataTrigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Button.Style>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <!--  Pinned Header  -->
+        <StackPanel Grid.Row="0" Margin="0 0 3 0">
+            <TextBlock
+                x:Name="DisplayNameTextBlock"
+                FontSize="15"
+                FontWeight="SemiBold"
+                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                TextWrapping="Wrap" />
+
+            <Button
+                Margin="-6 2 0 0"
+                HorizontalAlignment="Left"
+                Click="CopyServiceName_Click"
+                Style="{StaticResource HoverPillButtonStyle}"
+                ToolTip="Click to copy service name">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock
+                        x:Name="ServiceNameTextBlock"
+                        FontFamily="Consolas"
+                        FontSize="11.5"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <pluginsdk:FontIcon
+                        Margin="6 0 0 0"
+                        FontSize="11"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Glyph="&#xE8C8;" />
+                </StackPanel>
+            </Button>
+
+            <!--  Status, Startup Type & Inline Controls  -->
+            <WrapPanel Margin="0 6 0 0" Orientation="Horizontal">
+                <Border
+                    x:Name="StatusBadgeBorder"
+                    Height="24"
+                    Margin="0 0 6 4"
+                    Padding="8 0"
+                    BorderThickness="1"
+                    CornerRadius="10">
+                    <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                        <Ellipse
+                            x:Name="StatusDot"
+                            Width="7"
+                            Height="7"
+                            Margin="0 0 6 0"
+                            VerticalAlignment="Center" />
+                        <TextBlock
+                            x:Name="StatusBadgeTextBlock"
+                            VerticalAlignment="Center"
+                            FontSize="11.5"
+                            FontWeight="SemiBold"
+                            Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    </StackPanel>
+                </Border>
+
+                <Button
+                    x:Name="StartTypeButton"
+                    Height="24"
+                    Padding="8 0"
+                    Click="StartTypeButton_Click"
+                    Style="{StaticResource StartTypeChipButtonStyle}"
+                    ToolTip="Click to change startup type">
+                    <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                        <TextBlock
+                            x:Name="StartTypeBadgeTextBlock"
+                            VerticalAlignment="Center"
+                            FontSize="11.5" />
+                        <pluginsdk:FontIcon
+                            Margin="5 1 0 0"
+                            FontSize="9"
+                            Glyph="&#xE70D;" />
+                    </StackPanel>
+                </Button>
+
+                <Button
+                    x:Name="StartButton"
+                    Click="StartButton_Click"
+                    Style="{StaticResource IconActionButtonStyle}"
+                    ToolTip="Start service"
+                    Visibility="Collapsed">
+                    <pluginsdk:FontIcon FontSize="11" Glyph="&#xE768;" />
+                </Button>
+
+                <Button
+                    x:Name="ResumeButton"
+                    Click="ResumeButton_Click"
+                    Style="{StaticResource IconActionButtonStyle}"
+                    ToolTip="Resume paused service"
+                    Visibility="Collapsed">
+                    <pluginsdk:FontIcon FontSize="11" Glyph="&#xE768;" />
+                </Button>
+
+                <Button
+                    x:Name="StopButton"
+                    Click="StopButton_Click"
+                    Style="{StaticResource IconActionButtonStyle}"
+                    ToolTip="Stop service"
+                    Visibility="Collapsed">
+                    <pluginsdk:FontIcon FontSize="11" Glyph="&#xE71A;" />
+                </Button>
+
+                <Button
+                    x:Name="RestartButton"
+                    Click="RestartButton_Click"
+                    Style="{StaticResource IconActionButtonStyle}"
+                    ToolTip="Restart service"
+                    Visibility="Collapsed">
+                    <pluginsdk:FontIcon FontSize="11" Glyph="&#xE777;" />
+                </Button>
+
+                <Button
+                    x:Name="PauseButton"
+                    Click="PauseButton_Click"
+                    Style="{StaticResource IconActionButtonStyle}"
+                    ToolTip="Pause service"
+                    Visibility="Collapsed">
+                    <pluginsdk:FontIcon FontSize="11" Glyph="&#xE769;" />
+                </Button>
+            </WrapPanel>
+
+            <Popup
+                x:Name="StartTypePopup"
+                Focusable="False"
+                Placement="Bottom"
+                PlacementTarget="{Binding ElementName=StartTypeButton}"
+                StaysOpen="False"
+                VerticalOffset="4">
+                <Border
+                    Background="{DynamicResource PopuBGColor}"
+                    BorderBrush="{DynamicResource SystemThemeBorder}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+                    <StackPanel MinWidth="172" Margin="4">
+                        <Button
+                            Click="StartupOption_Click"
+                            Style="{StaticResource StartupOptionButtonStyle}"
+                            Tag="Automatic">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="18" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <pluginsdk:FontIcon
+                                    x:Name="AutoCheckIcon"
+                                    Grid.Column="0"
+                                    HorizontalAlignment="Left"
+                                    FontSize="10"
+                                    Glyph="&#xE73E;"
+                                    Visibility="Collapsed" />
+                                <TextBlock Grid.Column="1" Text="Automatic" />
+                            </Grid>
+                        </Button>
+                        <Button
+                            Click="StartupOption_Click"
+                            Style="{StaticResource StartupOptionButtonStyle}"
+                            Tag="AutomaticDelayed">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="18" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <pluginsdk:FontIcon
+                                    x:Name="DelayedAutoCheckIcon"
+                                    Grid.Column="0"
+                                    HorizontalAlignment="Left"
+                                    FontSize="10"
+                                    Glyph="&#xE73E;"
+                                    Visibility="Collapsed" />
+                                <TextBlock Grid.Column="1" Text="Automatic (Delayed)" />
+                            </Grid>
+                        </Button>
+                        <Button
+                            Click="StartupOption_Click"
+                            Style="{StaticResource StartupOptionButtonStyle}"
+                            Tag="Manual">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="18" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <pluginsdk:FontIcon
+                                    x:Name="ManualCheckIcon"
+                                    Grid.Column="0"
+                                    HorizontalAlignment="Left"
+                                    FontSize="10"
+                                    Glyph="&#xE73E;"
+                                    Visibility="Collapsed" />
+                                <TextBlock Grid.Column="1" Text="Manual" />
+                            </Grid>
+                        </Button>
+                        <Button
+                            Click="StartupOption_Click"
+                            Style="{StaticResource StartupOptionButtonStyle}"
+                            Tag="Disabled">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="18" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <pluginsdk:FontIcon
+                                    x:Name="DisabledCheckIcon"
+                                    Grid.Column="0"
+                                    HorizontalAlignment="Left"
+                                    FontSize="10"
+                                    Glyph="&#xE73E;"
+                                    Visibility="Collapsed" />
+                                <TextBlock Grid.Column="1" Text="Disabled" />
+                            </Grid>
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </Popup>
+
+            <Rectangle Margin="0 6 0 0" Style="{StaticResource SeparatorStyle}" />
+        </StackPanel>
+
+        <!--  Scrollable Details Body  -->
         <ScrollViewer
             x:Name="PreviewScrollViewer"
-            Grid.Row="0"
+            Grid.Row="1"
             Focusable="False"
             HorizontalScrollBarVisibility="Disabled"
             VerticalScrollBarVisibility="Auto">
             <StackPanel>
                 <StackPanel.Style>
                     <Style TargetType="{x:Type StackPanel}">
-                        <Setter Property="Margin" Value="0 0 3 0" />
+                        <Setter Property="Margin" Value="0 8 3 8" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding ComputedVerticalScrollBarVisibility, ElementName=PreviewScrollViewer}" Value="Visible">
-                                <Setter Property="Margin" Value="0 0 16 0" />
+                                <Setter Property="Margin" Value="0 8 14 8" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </StackPanel.Style>
+
+                <!--  Description  -->
                 <TextBlock
-                    x:Name="TitleTextblock"
-                    Margin="0 5 0 0"
-                    Style="{StaticResource PreviewItemTitleStyle}"
-                    Text="Service Title"
-                    TextAlignment="Center"
+                    x:Name="DescriptionTextBlock"
+                    FontSize="12"
+                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                    LineHeight="18"
                     TextWrapping="Wrap" />
-                <TextBlock
-                    x:Name="DescriptionTextblock"
-                    Margin="0 5 0 0"
-                    Style="{StaticResource PreviewItemSubTitleStyle}"
-                    Text="Service description."
-                    TextWrapping="Wrap" />
+
+                <!--  Details Card  -->
+                <Border
+                    x:Name="DetailsCard"
+                    Margin="0 10 0 0"
+                    Style="{StaticResource CardBorderStyle}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock
+                            x:Name="PidLabel"
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            Style="{StaticResource DetailLabelStyle}"
+                            Text="PID"
+                            Visibility="Collapsed" />
+                        <Button
+                            x:Name="PidButton"
+                            Grid.Row="0"
+                            Grid.Column="1"
+                            Margin="-6 0 0 0"
+                            HorizontalAlignment="Left"
+                            Click="CopyPid_Click"
+                            Style="{StaticResource HoverPillButtonStyle}"
+                            ToolTip="Click to copy PID"
+                            Visibility="Collapsed">
+                            <TextBlock
+                                x:Name="PidValueTextBlock"
+                                FontFamily="Consolas"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                        </Button>
+
+                        <TextBlock
+                            x:Name="LogOnLabel"
+                            Grid.Row="1"
+                            Grid.Column="0"
+                            Style="{StaticResource DetailLabelStyle}"
+                            Text="Log On As"
+                            Visibility="Collapsed" />
+                        <TextBlock
+                            x:Name="LogOnValueTextBlock"
+                            Grid.Row="1"
+                            Grid.Column="1"
+                            Style="{StaticResource DetailValueStyle}"
+                            Visibility="Collapsed" />
+
+                        <TextBlock
+                            x:Name="TypeLabel"
+                            Grid.Row="2"
+                            Grid.Column="0"
+                            Style="{StaticResource DetailLabelStyle}"
+                            Text="Type" />
+                        <TextBlock
+                            x:Name="TypeValueTextBlock"
+                            Grid.Row="2"
+                            Grid.Column="1"
+                            Style="{StaticResource DetailValueStyle}" />
+
+                        <TextBlock
+                            x:Name="TriggersLabel"
+                            Grid.Row="3"
+                            Grid.Column="0"
+                            Style="{StaticResource DetailLabelStyle}"
+                            Text="Triggers"
+                            Visibility="Collapsed" />
+                        <TextBlock
+                            x:Name="TriggersValueTextBlock"
+                            Grid.Row="3"
+                            Grid.Column="1"
+                            Style="{StaticResource DetailValueStyle}"
+                            Visibility="Collapsed" />
+
+                        <TextBlock
+                            x:Name="GroupLabel"
+                            Grid.Row="4"
+                            Grid.Column="0"
+                            Style="{StaticResource DetailLabelStyle}"
+                            Text="Group"
+                            Visibility="Collapsed" />
+                        <TextBlock
+                            x:Name="GroupValueTextBlock"
+                            Grid.Row="4"
+                            Grid.Column="1"
+                            Style="{StaticResource DetailValueStyle}"
+                            Visibility="Collapsed" />
+                    </Grid>
+                </Border>
+
+                <!--  Binary Path  -->
+                <StackPanel x:Name="BinaryPathSection" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="BINARY PATH" />
+                    <Button
+                        Click="CopyBinaryPath_Click"
+                        Style="{StaticResource CopyCardButtonStyle}"
+                        ToolTip="Click to copy binary path">
+                        <TextBlock
+                            x:Name="BinaryPathTextBlock"
+                            FontFamily="Consolas"
+                            FontSize="11.5"
+                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                            TextWrapping="Wrap" />
+                    </Button>
+                </StackPanel>
+
+                <!--  Service DLL  -->
+                <StackPanel x:Name="ServiceDllSection" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="SERVICE DLL" />
+                    <Button
+                        Click="CopyServiceDll_Click"
+                        Style="{StaticResource CopyCardButtonStyle}"
+                        ToolTip="Click to copy ServiceDll path">
+                        <TextBlock
+                            x:Name="ServiceDllTextBlock"
+                            FontFamily="Consolas"
+                            FontSize="11.5"
+                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                            TextWrapping="Wrap" />
+                    </Button>
+                </StackPanel>
+
+                <!--  Registry Path  -->
+                <StackPanel x:Name="RegistryPathSection">
+                    <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="REGISTRY PATH" />
+                    <Button
+                        Click="CopyRegistryPath_Click"
+                        Style="{StaticResource CopyCardButtonStyle}"
+                        ToolTip="Click to copy registry path">
+                        <TextBlock
+                            x:Name="RegistryPathTextBlock"
+                            FontFamily="Consolas"
+                            FontSize="11.5"
+                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                            TextWrapping="Wrap" />
+                    </Button>
+                </StackPanel>
+
+                <!--  Dependencies  -->
+                <StackPanel x:Name="DependenciesSection" Visibility="Collapsed">
+                    <TextBlock x:Name="DependenciesHeader" Style="{StaticResource SectionHeaderStyle}" />
+                    <ItemsControl
+                        x:Name="DependenciesItemsControl"
+                        Focusable="False"
+                        ItemTemplate="{StaticResource DependencyChipTemplate}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
+
+                <!--  Dependents  -->
+                <StackPanel x:Name="DependentsSection" Visibility="Collapsed">
+                    <TextBlock x:Name="DependentsHeader" Style="{StaticResource SectionHeaderStyle}" />
+                    <ItemsControl
+                        x:Name="DependentsItemsControl"
+                        Focusable="False"
+                        ItemTemplate="{StaticResource DependencyChipTemplate}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
             </StackPanel>
         </ScrollViewer>
-
-        <TextBlock
-            x:Name="PathTextblock"
-            Grid.Row="1"
-            Height="18"
-            Margin="0 12 0 3"
-            Style="{StaticResource PreviewItemSubTitleStyle}"
-            Text="Service Path"
-            TextTrimming="CharacterEllipsis" />
     </Grid>
 </UserControl>

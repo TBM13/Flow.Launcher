@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using Flow.Launcher.Interop;
 using Flow.Launcher.Interop.Programs;
+using Flow.Launcher.Interop.Services;
 
 namespace Flow.Launcher.Plugin.ProcessKiller;
 
@@ -10,9 +11,6 @@ internal record ProcessInfo(Process Process, string Path, string? WindowTitle, b
 
 internal static class ProcessUtils
 {
-    private static readonly string SvchostPath =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "svchost.exe");
-
     public static List<ProcessInfo>? GetKillableProcesses(Settings.Settings settings)
     {
         // Get all non-system processes
@@ -38,7 +36,7 @@ internal static class ProcessUtils
 
             // Skip svchost.exe services
             if (settings.FilterSvchostProcesses
-                && path.Equals(SvchostPath, StringComparison.OrdinalIgnoreCase))
+                && path.Equals(ServiceHelper.SvchostPath, StringComparison.OrdinalIgnoreCase))
                 continue;
 
             string? windowTitle;

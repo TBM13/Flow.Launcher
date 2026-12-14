@@ -291,14 +291,6 @@
         "resolved": "6.0.1",
         "contentHash": "IQ4NXP/B3Ayzvw0rDQzVTYsCKyy0Jp9KI6aYcK7UnGVlR9+Awz++TIPCQtPYfLJfOpm8ajowMR09V7quD3sEHw=="
       },
-      "System.ServiceProcess.ServiceController": {
-        "type": "Transitive",
-        "resolved": "11.0.0",
-        "contentHash": "i+z1zYbJ4zOkrsESalw2RzZ3gCPRT7+KxmTjsgKWPg0tX+20s7lq5oQ5zV3FdmXOWqFt0aiAo9cL/XjG1D5Gsw==",
-        "dependencies": {
-          "System.Diagnostics.EventLog": "11.0.0"
-        }
-      },
       "TaskScheduler": {
         "type": "Transitive",
         "resolved": "2.12.2",
@@ -486,8 +478,7 @@
         "type": "Project",
         "dependencies": {
           "Flow.Launcher.Interop": "[1.0.0, )",
-          "Flow.Launcher.PluginSDK": "[1.0.0, )",
-          "System.ServiceProcess.ServiceController": "[11.0.0, )"
+          "Flow.Launcher.PluginSDK": "[1.0.0, )"
         }
       },
       "flow.launcher.plugin.windowssettings": {
