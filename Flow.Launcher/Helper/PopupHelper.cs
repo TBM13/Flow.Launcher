@@ -43,6 +43,9 @@ public static class PopupHelper
 
             if ((bool)e.NewValue)
             {
+                if (popup.Child is ToolTip)
+                    return;
+
                 popup.Initialized += OnPopupInitialized;
                 popup.Loaded += OnPopupLoaded;
                 popup.Unloaded += OnPopupUnloaded;
@@ -97,6 +100,14 @@ public static class PopupHelper
         if (sender is Popup popup)
         {
             popup.Initialized -= OnPopupInitialized;
+            if (popup.Child is ToolTip)
+            {
+                popup.Loaded -= OnPopupLoaded;
+                popup.Unloaded -= OnPopupUnloaded;
+                popup.Opened -= OnPopupOpened;
+                return;
+            }
+
             ConfigurePopup(popup);
         }
     }
@@ -109,23 +120,25 @@ public static class PopupHelper
 
     private static void ConfigurePopup(Popup popup)
     {
+        // ToolTip manages its own layered/hit-test-transparent popup window; forcing
+        // AllowsTransparency=false and DWM backdrop breaks rapid tooltip switches and mouse pass-through.
+        if (popup.Child is null or ToolTip)
+            return;
+
         if (!popup.IsOpen && popup.AllowsTransparency)
             popup.AllowsTransparency = false;
 
-        if (popup.Child is not null)
+        if (popup.Child is Border border)
         {
-            if (popup.Child is Border border)
-            {
-                border.Background = Brushes.Transparent;
-                border.BorderThickness = new Thickness(0);
-                border.CornerRadius = new CornerRadius(0);
-                border.Margin = new Thickness(0);
-                border.Effect = null;
-            }
-
-            PresentationSource.RemoveSourceChangedHandler(popup.Child, OnChildSourceChanged);
-            PresentationSource.AddSourceChangedHandler(popup.Child, OnChildSourceChanged);
+            border.Background = Brushes.Transparent;
+            border.BorderThickness = new Thickness(0);
+            border.CornerRadius = new CornerRadius(0);
+            border.Margin = new Thickness(0);
+            border.Effect = null;
         }
+
+        PresentationSource.RemoveSourceChangedHandler(popup.Child, OnChildSourceChanged);
+        PresentationSource.AddSourceChangedHandler(popup.Child, OnChildSourceChanged);
     }
 
     private static void OnPopupUnloaded(object sender, RoutedEventArgs e)
@@ -136,13 +149,13 @@ public static class PopupHelper
 
     private static void OnChildSourceChanged(object? sender, SourceChangedEventArgs e)
     {
-        if (e.NewSource is HwndSource hs && sender is DependencyObject element)
+        if (e.NewSource is HwndSource hs && sender is DependencyObject element and not ToolTip)
             ApplyBackdrop(hs, IsDarkTheme(element));
     }
 
     private static void OnPopupOpened(object? sender, EventArgs e)
     {
-        if (sender is Popup popup && popup.Child is not null && PresentationSource.FromVisual(popup.Child) is HwndSource hs)
+        if (sender is Popup popup && popup.Child is not null and not ToolTip && PresentationSource.FromVisual(popup.Child) is HwndSource hs)
             ApplyBackdrop(hs, IsDarkTheme(popup));
     }
 
