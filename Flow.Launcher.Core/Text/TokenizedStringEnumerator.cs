@@ -4,7 +4,7 @@ public ref struct TokenizedStringEnumerator(ReadOnlySpan<char> source, ReadOnlyS
 {
     private readonly ReadOnlySpan<char> _source = source;
     private readonly ReadOnlySpan<Range> _tokenRanges = tokenRanges;
-    private int _tokenRangeIndex = 0;
+    private int _tokenRangeIndex = -1;
 
     public ReadOnlySpan<char> Current { get; private set; }
 
@@ -12,7 +12,7 @@ public ref struct TokenizedStringEnumerator(ReadOnlySpan<char> source, ReadOnlyS
 
     public bool MoveNext()
     {
-        if (_tokenRangeIndex++ < _tokenRanges.Length)
+        if (++_tokenRangeIndex < _tokenRanges.Length)
         {
             Current = _source[_tokenRanges[_tokenRangeIndex]];
             return true;
