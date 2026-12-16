@@ -6,6 +6,7 @@ using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
 using Windows.Win32.UI.Shell;
+using Windows.Win32.UI.Shell.Common;
 using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace Flow.Launcher.Interop.Shell;
@@ -115,21 +116,31 @@ public static class ShellImageHelper
     /// Tries to get the icon index and overlay index of a file/directory.
     /// </summary>
     /// <returns>Null if the indexes could not be retrieved.</returns>
-    public static Task<(int iconIndex, int overlayIndex)?> GetIconIndexAsync(string path)
+    public static unsafe Task<(int iconIndex, int overlayIndex)?> GetIconIndexAsync(string path)
     {
         return STADispatcher.InvokeAsync<(int iconIndex, int overlayIndex)?>(() =>
         {
-            SHGFI_FLAGS flags = SHGFI_FLAGS.SHGFI_OVERLAYINDEX
-                // OverlayIndex requires Icon to be passed too
-                | SHGFI_FLAGS.SHGFI_ICON;
-
-            // Since we use SHGFI_ICON, we don't need SHGFI_SYSICONINDEX
-            // flags |= SHGFI_FLAGS.SHGFI_SYSICONINDEX;
-
+            // Resolve through the Shell namespace (same as SHCreateItemFromParsingName) so
+            // special folders like UserProfile get their virtual-folder icon index rather
+            // than the generic filesystem folder index.
+            ITEMIDLIST* pidl = null;
             SHFILEINFOW shfi = default;
             try
             {
-                nuint res = PInvoke.SHGetFileInfo(path, default, ref shfi, flags);
+                HRESULT hr = PInvoke.SHParseDisplayName(path, null, out pidl, 0);
+                if (hr.Failed || pidl is null)
+                    return null;
+
+                SHGFI_FLAGS flags = SHGFI_FLAGS.SHGFI_PIDL
+                    | SHGFI_FLAGS.SHGFI_OVERLAYINDEX
+                    // OverlayIndex requires Icon to be passed too
+                    | SHGFI_FLAGS.SHGFI_ICON;
+
+                // Since we use SHGFI_ICON, we don't need SHGFI_SYSICONINDEX
+                // flags |= SHGFI_FLAGS.SHGFI_SYSICONINDEX;
+
+                nuint res = PInvoke.SHGetFileInfo(
+                    (PCWSTR)(char*)pidl, default, &shfi, (uint)sizeof(SHFILEINFOW), flags);
                 if (res == 0)
                     return null;
             }
@@ -137,6 +148,9 @@ public static class ShellImageHelper
             {
                 if (!shfi.hIcon.IsNull)
                     PInvoke.DestroyIcon(shfi.hIcon);
+
+                if (pidl is not null)
+                    PInvoke.CoTaskMemFree(pidl);
             }
 
             int baseIndex = shfi.iIcon & 0x00FFFFFF;
