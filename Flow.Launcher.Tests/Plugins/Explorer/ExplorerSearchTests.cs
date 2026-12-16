@@ -4,6 +4,7 @@ using Flow.Launcher.Core.Text;
 using Flow.Launcher.Core.UserSettings;
 using Flow.Launcher.Plugin.Explorer.Search;
 using Flow.Launcher.Plugin.Explorer.Search.DirectoryInfo;
+using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
 
 namespace Flow.Launcher.Tests.Plugins.Explorer;
@@ -135,6 +136,47 @@ public sealed class ExplorerSearchTests : IDisposable
 
         Assert.True(isRecursive);
         Assert.Empty(results);
+    }
+
+    [Theory]
+    [InlineData("~", true)]
+    [InlineData("~/", true)]
+    [InlineData("~\\", true)]
+    [InlineData("~/Documents", true)]
+    [InlineData("~\\>notes", true)]
+    [InlineData("~user", false)]
+    [InlineData("C:\\", false)]
+    [InlineData("", false)]
+    public void IsTildePath_RecognizesHomeAndSubpathsOnly(string search, bool expected)
+    {
+        Assert.Equal(expected, SearchManager.IsTildePath(search));
+    }
+
+    [Theory]
+    [InlineData("~", @"C:\Users\Alice", @"C:\Users\Alice\")]
+    [InlineData("~", @"C:\Users\Alice\", @"C:\Users\Alice\")]
+    [InlineData("~/", @"C:\Users\Alice", @"C:\Users\Alice/")]
+    [InlineData("~\\", @"C:\Users\Alice\", @"C:\Users\Alice\")]
+    [InlineData("~/Documents", @"C:\Users\Alice", @"C:\Users\Alice/Documents")]
+    [InlineData("~\\>notes", @"C:\Users\Alice", @"C:\Users\Alice\>notes")]
+    public void ExpandTildePath_ExpandsToProvidedUserProfile(string search, string profilePath, string expected)
+    {
+        Assert.Equal(expected, SearchManager.ExpandTildePath(search, profilePath));
+    }
+
+    [Fact]
+    public void TryCreateTildeResult_ExistingDirectory_ReturnsUserProfileFolderResult()
+    {
+        Result? result = SearchManager.TryCreateTildeResult(_rootDir);
+
+        Assert.NotNull(result);
+        string expectedPath = _rootDir + Path.DirectorySeparatorChar;
+        Assert.Equal("~", result.Title);
+        Assert.Equal(expectedPath, result.SubTitle);
+        Assert.Equal(expectedPath, result.CopyText);
+        Assert.Equal((true, expectedPath), result.AutocompleteText);
+
+        Assert.Null(SearchManager.TryCreateTildeResult(Path.Combine(_rootDir, "DoesNotExist")));
     }
 
     private sealed class FakeSettingsAPI : ISettingsAPI

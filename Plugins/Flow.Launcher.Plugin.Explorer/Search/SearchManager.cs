@@ -38,6 +38,7 @@ public class SearchManager(Settings settings, PluginInitContext context)
         [EnumeratorCancellation] CancellationToken token)
     {
         bool isPathSearch = Path.IsPathFullyQualified(query.Search)
+            || IsTildePath(query.Search)
             || EnvironmentVariables.IsEnvironmentVariableSearch(query.Search)
             || EnvironmentVariables.HasEnvironmentVar(query.Search);
 
@@ -48,11 +49,51 @@ public class SearchManager(Settings settings, PluginInitContext context)
             yield return result;
     }
 
+    internal static bool IsTildePath(ReadOnlySpan<char> search) =>
+        search.Equals("~", StringComparison.Ordinal)
+        || search.StartsWith("~/")
+        || search.StartsWith("~\\");
+
+    internal static string ExpandTildePath(string search, string? userProfilePath = null)
+    {
+        string home = string.IsNullOrEmpty(userProfilePath)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            : userProfilePath;
+
+        if (string.IsNullOrEmpty(home))
+            return search;
+
+        home = home.TrimEnd(Path.DirectorySeparatorChar, Constants.UnixDirectorySeparator);
+
+        if (search == "~")
+            return home + Path.DirectorySeparatorChar;
+
+        if (search.StartsWith("~/") || search.StartsWith("~\\"))
+            return home + search[1..];
+
+        return search;
+    }
+
+    internal static Result? TryCreateTildeResult(string? userProfilePath = null)
+    {
+        string expandedPath = ExpandTildePath("~", userProfilePath);
+        return Directory.Exists(expandedPath)
+            ? ResultManager.CreateFolderResult("~", expandedPath, expandedPath)
+            : null;
+    }
+
     private async IAsyncEnumerable<Result> PathSearchAsync(
         Query query,
         [EnumeratorCancellation] CancellationToken token = default)
     {
         string querySearch = query.Search;
+
+        if (querySearch == "~")
+        {
+            if (TryCreateTildeResult() is { } tildeResult)
+                yield return tildeResult;
+            yield break;
+        }
 
         if (EnvironmentVariables.IsEnvironmentVariableSearch(querySearch))
         {
@@ -64,12 +105,14 @@ public class SearchManager(Settings settings, PluginInitContext context)
             yield break;
         }
 
-        // Query is a location path with a full environment variable, eg. %appdata%\somefolder\, c:\users\%USERNAME%\downloads
-        bool needToExpand = EnvironmentVariables.HasEnvironmentVar(querySearch);
-        string path = needToExpand ? Environment.ExpandEnvironmentVariables(querySearch) : querySearch;
+        string path = IsTildePath(querySearch) ? ExpandTildePath(querySearch) : querySearch;
 
         // if user uses the unix directory separator, we need to convert it to windows directory separator
         path = path.Replace(Constants.UnixDirectorySeparator, Path.DirectorySeparatorChar);
+
+        // Query is a location path with a full environment variable, eg. %appdata%\somefolder\, c:\users\%USERNAME%\downloads
+        if (EnvironmentVariables.HasEnvironmentVar(path))
+            path = Environment.ExpandEnvironmentVariables(path);
 
         // Check that actual location exists, otherwise directory search will throw directory not found exception
         string? parentDir = Path.GetDirectoryName(path);
