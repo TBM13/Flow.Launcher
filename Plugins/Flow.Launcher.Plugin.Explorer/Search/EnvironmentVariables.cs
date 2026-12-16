@@ -1,6 +1,7 @@
 ﻿using System.Collections;
 using System.IO;
 using Flow.Launcher.PluginSDK;
+using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Plugins;
 
 namespace Flow.Launcher.Plugin.Explorer.Search;
@@ -86,11 +87,21 @@ public static class EnvironmentVariables
         bool isSearch = querySearch != "%";
         search = isSearch ? search[1..] : "";
 
+        if (!isSearch || string.IsNullOrWhiteSpace(search))
+        {
+            foreach (var p in EnvStringPaths)
+            {
+                results.Add(ResultManager.CreateFolderResult($"%{p.Key}%", p.Value, p.Value, score: 0, addSelectedCount: false));
+            }
+            return results;
+        }
+
         foreach (var p in EnvStringPaths)
         {
-            if (p.Key.StartsWith(search, StringComparison.InvariantCultureIgnoreCase))
+            MatchResult match = context.API.StringMatcher.FuzzySearch(search, p.Key);
+            if (match.IsThresholdMet)
             {
-                results.Add(ResultManager.CreateFolderResult($"%{p.Key}%", p.Value, p.Value, addSelectedCount: isSearch));
+                results.Add(ResultManager.CreateFolderResult($"%{p.Key}%", p.Value, p.Value, match.Score, addSelectedCount: true));
             }
         }
 

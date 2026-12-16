@@ -69,14 +69,41 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
         if (query.IsHomeQuery)
             yield break;
 
-        bool isGlobalQuery = query.ActionKeyword.Length == 0;
-        if (isGlobalQuery && string.IsNullOrWhiteSpace(query.Search))
+        if (query.ActionKeyword.Length == 0 && string.IsNullOrWhiteSpace(query.Search))
             yield break;
 
         DeviceViewSnapshot snapshot = GetSnapshot(_settings.ShowHiddenDevices);
+        foreach (Result result in ExecuteQuery(query, snapshot, _matcher, token))
+            yield return result;
+    }
 
-        // On empty queries with action keyword, show all root categories
-        if (!isGlobalQuery && string.IsNullOrWhiteSpace(query.Search))
+    internal IEnumerable<Result> ExecuteQuery(
+        Query query,
+        DeviceViewSnapshot snapshot,
+        IStringMatcher matcher,
+        CancellationToken token)
+    {
+        if (query.IsHomeQuery)
+            yield break;
+
+        bool isGlobalQuery = query.ActionKeyword.Length == 0;
+        if (isGlobalQuery)
+        {
+            if (string.IsNullOrWhiteSpace(query.Search))
+                yield break;
+
+            foreach (DeviceEntry entry in snapshot.AllDevices)
+            {
+                token.ThrowIfCancellationRequested();
+                MatchResult match = matcher.FuzzySearch(query.Search, entry.Device.Name);
+                if (match.IsThresholdMet)
+                    yield return entry.Result with { Score = match.Score, AddSelectedCount = true };
+            }
+            yield break;
+        }
+
+        string normalizedSearch = query.Search.Replace('\\', '/');
+        if (string.IsNullOrWhiteSpace(normalizedSearch))
         {
             foreach (CategoryEntry category in snapshot.Categories)
             {
@@ -86,11 +113,7 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
             yield break;
         }
 
-        string search = ResolveCategory(
-            query.Search.Replace('\\', '/'),
-            snapshot,
-            isGlobalQuery,
-            out CategoryEntry? selectedCategory);
+        string search = ResolveCategory(normalizedSearch, snapshot, out CategoryEntry? selectedCategory);
 
         if (selectedCategory is not null)
         {
@@ -104,10 +127,19 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
                 yield break;
             }
 
+            if (search.StartsWith('>'))
+            {
+                string recursiveSearch = search[1..];
+                if (string.IsNullOrWhiteSpace(recursiveSearch))
+                    yield break;
+
+                search = recursiveSearch;
+            }
+
             foreach (DeviceEntry entry in selectedCategory.Devices)
             {
                 token.ThrowIfCancellationRequested();
-                MatchResult match = _matcher.FuzzySearch(search, entry.Device.Name);
+                MatchResult match = matcher.FuzzySearch(search, entry.Device.Name);
                 if (match.IsThresholdMet)
                     yield return entry.Result with { Score = match.Score, AddSelectedCount = true };
             }
@@ -115,26 +147,16 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
             yield break;
         }
 
-        if (string.IsNullOrWhiteSpace(search))
+        if (search.StartsWith('>'))
         {
-            if (!isGlobalQuery)
-            {
-                foreach (CategoryEntry category in snapshot.Categories)
-                {
-                    token.ThrowIfCancellationRequested();
-                    yield return CreateCategoryResult(category, query.ActionKeyword, score: 0, addSelectedCount: false);
-                }
-            }
-            yield break;
-        }
+            string recursiveSearch = search[1..];
+            if (string.IsNullOrWhiteSpace(recursiveSearch))
+                yield break;
 
-        // Include matching categories only when queried with an action keyword
-        if (!isGlobalQuery)
-        {
             foreach (CategoryEntry category in snapshot.Categories)
             {
                 token.ThrowIfCancellationRequested();
-                MatchResult match = _matcher.FuzzySearch(search, category.ClassInfo.Name);
+                MatchResult match = matcher.FuzzySearch(recursiveSearch, category.ClassInfo.Name);
                 if (match.IsThresholdMet)
                 {
                     yield return CreateCategoryResult(
@@ -144,26 +166,39 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
                         addSelectedCount: true);
                 }
             }
+
+            foreach (DeviceEntry entry in snapshot.AllDevices)
+            {
+                token.ThrowIfCancellationRequested();
+                MatchResult match = matcher.FuzzySearch(recursiveSearch, entry.Device.Name);
+                if (match.IsThresholdMet)
+                    yield return entry.Result with { Score = match.Score, AddSelectedCount = true };
+            }
+
+            yield break;
         }
 
-        foreach (DeviceEntry entry in snapshot.AllDevices)
+        foreach (CategoryEntry category in snapshot.Categories)
         {
             token.ThrowIfCancellationRequested();
-            MatchResult match = _matcher.FuzzySearch(search, entry.Device.Name);
+            MatchResult match = matcher.FuzzySearch(search, category.ClassInfo.Name);
             if (match.IsThresholdMet)
-                yield return entry.Result with { Score = match.Score, AddSelectedCount = true };
+            {
+                yield return CreateCategoryResult(
+                    category,
+                    query.ActionKeyword,
+                    score: match.Score,
+                    addSelectedCount: true);
+            }
         }
     }
 
     private static string ResolveCategory(
         string search,
         DeviceViewSnapshot snapshot,
-        bool isGlobalQuery,
         out CategoryEntry? selectedCategory)
     {
         selectedCategory = null;
-        if (isGlobalQuery)
-            return search;
 
         int lastSeparatorIndex = search.LastIndexOf('/');
         if (lastSeparatorIndex != -1)
@@ -281,7 +316,7 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
             WithHidden: BuildViewSnapshot(allEntries));
     }
 
-    private static DeviceViewSnapshot BuildViewSnapshot(List<DeviceEntry> entries)
+    internal static DeviceViewSnapshot BuildViewSnapshot(List<DeviceEntry> entries)
     {
         entries.Sort(static (a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.Device.Name, b.Device.Name));
 
@@ -338,7 +373,7 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
         };
     }
 
-    private Result CreateDeviceResult(DeviceInfo device)
+    internal Result CreateDeviceResult(DeviceInfo device)
     {
         string? overlayIcon = device.HasWarning
             ? WarningOverlayIcon
@@ -476,14 +511,14 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
         return ValueTask.CompletedTask;
     }
 
-    private sealed record DeviceEntry(DeviceInfo Device, Result Result);
+    internal sealed record DeviceEntry(DeviceInfo Device, Result Result);
 
-    private sealed record CategoryEntry(
+    internal sealed record CategoryEntry(
         DeviceClassInfo ClassInfo,
         string LocalPath,
         IReadOnlyList<DeviceEntry> Devices);
 
-    private sealed record DeviceViewSnapshot(
+    internal sealed record DeviceViewSnapshot(
         IReadOnlyList<CategoryEntry> Categories,
         Dictionary<string, CategoryEntry> CategoriesByPath,
         IReadOnlyList<DeviceEntry> AllDevices);

@@ -72,17 +72,26 @@ public class SearchManager(Settings settings, PluginInitContext context)
         path = path.Replace(Constants.UnixDirectorySeparator, Path.DirectorySeparatorChar);
 
         // Check that actual location exists, otherwise directory search will throw directory not found exception
-        string dirPath = Path.GetDirectoryName(path) ?? path;
+        string? parentDir = Path.GetDirectoryName(path);
+        string dirPath = parentDir ?? path;
         if (!Directory.Exists(dirPath))
             yield break;
 
+        string searchPart = parentDir is null
+            ? string.Empty
+            : path[(path.LastIndexOf(Path.DirectorySeparatorChar) + 1)..];
+        bool isBrowse = string.IsNullOrWhiteSpace(searchPart);
+
         HashSet<Result> seenResults = new(PathEqualityComparator.Default);
 
-        if (path.EndsWith('\\'))
+        if (isBrowse)
         {
-            Result headerResult = path.EndsWith(":\\")
-                ? ResultManager.CreateDriveSpaceDisplayResult(path)
-                : ResultManager.CreateOpenCurrentFolderResult(path);
+            string normalizedDirPath = dirPath.EndsWith(Path.DirectorySeparatorChar)
+                ? dirPath
+                : dirPath + Path.DirectorySeparatorChar;
+            Result headerResult = normalizedDirPath.EndsWith(":\\")
+                ? ResultManager.CreateDriveSpaceDisplayResult(normalizedDirPath)
+                : ResultManager.CreateOpenCurrentFolderResult(normalizedDirPath);
 
             if (seenResults.Add(headerResult))
                 yield return headerResult;
@@ -90,14 +99,14 @@ public class SearchManager(Settings settings, PluginInitContext context)
 
         token.ThrowIfCancellationRequested();
 
-        IEnumerable<SearchResult> directoryResult = DirectoryInfoSearch.TopLevelDirectorySearch(path, token, out bool isRecursive);
-        bool isSearch = !path.EndsWith('\\');
+        IEnumerable<SearchResult> directoryResult = DirectoryInfoSearch.Search(
+            dirPath, searchPart, Context.API.StringMatcher, token, out bool isRecursive, Context.Logger);
 
         foreach (SearchResult directory in directoryResult)
         {
             token.ThrowIfCancellationRequested();
 
-            Result result = ResultManager.CreateResult(directory, isRecursive, isSearch);
+            Result result = ResultManager.CreateResult(directory, isRecursive, addSelectedCount: !isBrowse);
             if (seenResults.Add(result))
                 yield return result;
         }

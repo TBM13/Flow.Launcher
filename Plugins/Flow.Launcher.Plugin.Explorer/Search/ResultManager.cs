@@ -173,7 +173,7 @@ public static class ResultManager
         return new Result
         {
             Title = "Open in Default File Manager",
-            SubTitle = "Use '*' as a search wildcard, '>' to include subdirectories.",
+            SubTitle = "Use '>' to search subdirectories.",
             AutocompleteText = GetAutoCompleteText(path, ResultType.Folder),
             IconOrGlyph = folderPath,
             Score = 500,
