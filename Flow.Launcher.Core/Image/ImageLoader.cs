@@ -128,8 +128,8 @@ public class ImageLoader : IImageLoader
 
         ReadOnlySpan<char> extension = Path.GetExtension(normalizedPath);
 
-        // For image files, load the thumbnail or image directly
-        if (FileHelper.IsImageExtension(extension))
+        // For media files, load the thumbnail directly
+        if (FileHelper.IsMediaExtension(extension))
         {
             if (loadFullImage)
             {

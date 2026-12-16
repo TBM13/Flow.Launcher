@@ -34,11 +34,12 @@ public enum FileAttribs
 public static class FileHelper
 {
     /// <summary>
-    /// Checks whether the given extension is a known image extension.
+    /// Checks whether the given extension is a known media extension.
     /// </summary>
     /// <param name="ext">The file extension with the leading dot.</param>
-    public static bool IsImageExtension(ReadOnlySpan<char> ext) => ext switch
+    public static bool IsMediaExtension(ReadOnlySpan<char> ext) => ext switch
     {
+        // Images
         ['.', 'p' or 'P', 'n' or 'N', 'g' or 'G'] => true, // png
         ['.', 'j' or 'J', 'p' or 'P', 'g' or 'G'] => true, // jpg
         ['.', 'j' or 'J', 'p' or 'P', 'e' or 'E', 'g' or 'G'] => true, // jpeg
@@ -46,6 +47,13 @@ public static class FileHelper
         ['.', 'g' or 'G', 'i' or 'I', 'f' or 'F'] => true, // gif
         ['.', 'b' or 'B', 'm' or 'M', 'p' or 'P'] => true, // bmp
         ['.', 't' or 'T', 'i' or 'I', 'f' or 'F', 'f' or 'F'] => true, // tiff
+        ['.', 'w' or 'W', 'e' or 'E', 'b' or 'B', 'p' or 'P'] => true, // webp
+
+        // Video/audio
+        ['.', 'm' or 'M', 'p' or 'P', '3'] => true, // mp3
+        ['.', 'm' or 'M', 'p' or 'P', '4'] => true, // mp4
+        ['.', 'm' or 'M', 'k' or 'K', 'v' or 'V'] => true, // mkv
+        ['.', 'w' or 'W', 'e' or 'E', 'b' or 'B', 'm' or 'M'] => true, // webm
         _ => false,
     };
 
