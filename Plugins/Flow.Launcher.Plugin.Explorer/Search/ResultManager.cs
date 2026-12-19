@@ -86,7 +86,7 @@ public static class ResultManager
                 // Open containing folder
                 if (keys.IsModifierPressed(ModifierKeys.Control))
                 {
-                    OpenFolderAndSelectFile(path);
+                    FileExplorerHelper.OpenFolderAndSelectFile(path);
                     return true;
                 }
 
@@ -184,7 +184,7 @@ public static class ResultManager
                 // Open containing folder
                 if (c.PressedKeys.IsModifierPressed(ModifierKeys.Control))
                 {
-                    OpenFolderAndSelectFile(folderPath);
+                    FileExplorerHelper.OpenFolderAndSelectFile(folderPath);
                     return true;
                 }
 
@@ -223,7 +223,7 @@ public static class ResultManager
                 }
                 else if (keys.IsModifierPressed(ModifierKeys.Control))
                 {
-                    OpenFolderAndSelectFile(filePath);
+                    FileExplorerHelper.OpenFolderAndSelectFile(filePath);
                 }
                 else
                 {
@@ -265,19 +265,6 @@ public static class ResultManager
         catch (Exception e)
         {
             Main.Context.Logger.LogError(e, $"Failed to open folder {folderPath}");
-            Main.Context.API.ShowMsgError("Could not open folder");
-        }
-    }
-
-    private static void OpenFolderAndSelectFile(string filePath)
-    {
-        try
-        {
-            FileExplorerHelper.OpenFolderAndSelectFile(filePath);
-        }
-        catch (Exception e)
-        {
-            Main.Context.Logger.LogError(e, $"Failed to open folder and select file {filePath}");
             Main.Context.API.ShowMsgError("Could not open folder");
         }
     }

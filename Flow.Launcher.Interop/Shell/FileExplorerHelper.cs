@@ -159,18 +159,22 @@ public static class FileExplorerHelper
     /// <summary>
     /// Opens the containing folder of the given file path in explorer.exe and selects the file.
     /// </summary>
-    public static unsafe void OpenFolderAndSelectFile(string filePath)
+    /// <returns>True if the operation succeeded.</returns>
+    public static unsafe bool OpenFolderAndSelectFile(string path)
     {
-        ITEMIDLIST* pidlFile = null;
+        ITEMIDLIST* pidl = null;
         try
         {
-            PInvoke.SHParseDisplayName(filePath, null, out pidlFile, 0).ThrowOnFailure();
-            PInvoke.SHOpenFolderAndSelectItems(pidlFile, 0, null, 0).ThrowOnFailure();
+            HRESULT hr = PInvoke.SHParseDisplayName(path, null, out pidl, 0);
+            if (hr.Failed || pidl is null)
+                return false;
+
+            return PInvoke.SHOpenFolderAndSelectItems(pidl, 0, null, 0).Succeeded;
         }
         finally
         {
-            if (pidlFile is not null)
-                PInvoke.CoTaskMemFree(pidlFile);
+            if (pidl is not null)
+                PInvoke.CoTaskMemFree(pidl);
         }
     }
 }
