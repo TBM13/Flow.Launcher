@@ -5,8 +5,10 @@ using Windows.Win32.UI.Input.KeyboardAndMouse;
 
 namespace Flow.Launcher.Interop.Input;
 
-/// <inheritdoc cref="IPressedKeys{TSelf}"/>
-public readonly struct PressedKeys : IPressedKeys, IEquatable<PressedKeys>
+/// <summary>
+/// Represents the keys that are pressed (down) at a specific moment in time using a 256-bit virtual-key bitmask.
+/// </summary>
+public readonly struct PressedKeys : IEquatable<PressedKeys>
 {
     // Windows has 256 virtual keys so we can represent the pressed keys as 4 ulong values (4 * 64 = 256)
     private readonly ulong _b0;
@@ -14,12 +16,10 @@ public readonly struct PressedKeys : IPressedKeys, IEquatable<PressedKeys>
     private readonly ulong _b2;
     private readonly ulong _b3;
 
-    /// <inheritdoc/>
     public int PressedCount =>
         BitOperations.PopCount(_b0) + BitOperations.PopCount(_b1) +
         BitOperations.PopCount(_b2) + BitOperations.PopCount(_b3);
 
-    /// <inheritdoc/>
     public int PressedModifiersCount
     {
         get
@@ -45,15 +45,6 @@ public readonly struct PressedKeys : IPressedKeys, IEquatable<PressedKeys>
         }
     }
 
-    /// <inheritdoc/>
-    public bool AltPressed => KeyPressed((uint)VIRTUAL_KEY.VK_LMENU) || KeyPressed((uint)VIRTUAL_KEY.VK_RMENU);
-    /// <inheritdoc/>
-    public bool CtrlPressed => KeyPressed((uint)VIRTUAL_KEY.VK_LCONTROL) || KeyPressed((uint)VIRTUAL_KEY.VK_RCONTROL);
-    /// <inheritdoc/>
-    public bool ShiftPressed => KeyPressed((uint)VIRTUAL_KEY.VK_LSHIFT) || KeyPressed((uint)VIRTUAL_KEY.VK_RSHIFT);
-    /// <inheritdoc/>
-    public bool WindowsPressed => KeyPressed((uint)VIRTUAL_KEY.VK_LWIN) || KeyPressed((uint)VIRTUAL_KEY.VK_RWIN);
-
     private PressedKeys(ulong b0, ulong b1, ulong b2, ulong b3)
     {
         _b0 = b0;
@@ -62,9 +53,6 @@ public readonly struct PressedKeys : IPressedKeys, IEquatable<PressedKeys>
         _b3 = b3;
     }
 
-    /// <summary>
-    /// Returns a new instance with the given key marked as pressed.
-    /// </summary>
     internal PressedKeys PressKey(uint vk)
     {
         if (vk <= 0 || vk > 255)
@@ -83,9 +71,6 @@ public readonly struct PressedKeys : IPressedKeys, IEquatable<PressedKeys>
         };
     }
 
-    /// <summary>
-    /// Returns a new instance with the given key not marked as pressed.
-    /// </summary>
     internal PressedKeys ReleaseKey(uint vk)
     {
         if (vk <= 0 || vk > 255)
@@ -104,7 +89,6 @@ public readonly struct PressedKeys : IPressedKeys, IEquatable<PressedKeys>
         };
     }
 
-    /// <inheritdoc cref="IsKeyPressed(Key)"/>
     internal bool KeyPressed(uint vk)
     {
         if (vk <= 0 || vk > 255)
@@ -124,45 +108,6 @@ public readonly struct PressedKeys : IPressedKeys, IEquatable<PressedKeys>
         };
     }
 
-    /// <inheritdoc/>
-    public bool IsKeyPressed(Key key)
-    {
-        int vk = KeyInterop.VirtualKeyFromKey(key);
-        if (vk <= 0 || vk > 255)
-            return false;
-
-        return KeyPressed((uint)vk);
-    }
-    /// <inheritdoc/>
-    public bool IsModifierPressed(ModifierKeys modifiers)
-    {
-        bool res = true;
-        if (modifiers.HasFlag(ModifierKeys.Alt))
-            res &= AltPressed;
-        if (modifiers.HasFlag(ModifierKeys.Control))
-            res &= CtrlPressed;
-        if (modifiers.HasFlag(ModifierKeys.Shift))
-            res &= ShiftPressed;
-        if (modifiers.HasFlag(ModifierKeys.Windows))
-            res &= WindowsPressed;
-
-        return res;
-    }
-
-    /// <inheritdoc/>
-    public bool OnlyKeyPressed(Key key) => IsKeyPressed(key) && PressedCount == 1;
-
-    /// <inheritdoc/>
-    public bool OnlyModifiersPressed(ModifierKeys modifiers)
-    {
-        return PressedCount == PressedModifiersCount &&
-               (modifiers.HasFlag(ModifierKeys.Alt) == AltPressed) &&
-               (modifiers.HasFlag(ModifierKeys.Control) == CtrlPressed) &&
-               (modifiers.HasFlag(ModifierKeys.Shift) == ShiftPressed) &&
-               (modifiers.HasFlag(ModifierKeys.Windows) == WindowsPressed);
-    }
-
-    /// <inheritdoc/>
     public Hotkey ToHotkey()
     {
         ModifierKeys modifiers = ModifierKeys.None;
@@ -202,16 +147,12 @@ public readonly struct PressedKeys : IPressedKeys, IEquatable<PressedKeys>
             }
         }
 
-        return new Hotkey()
+        return new Hotkey
         {
             Modifiers = modifiers,
             MainKey = mainKey
         };
     }
-
-    public ulong[] ToBits() => [_b0, _b1, _b2, _b3];
-
-    public static PressedKeys FromBits(ulong[] bits) => new(bits[0], bits[1], bits[2], bits[3]);
 
     public static bool operator ==(in PressedKeys left, in PressedKeys right) => left.Equals(right);
     public static bool operator !=(in PressedKeys left, in PressedKeys right) => !left.Equals(right);

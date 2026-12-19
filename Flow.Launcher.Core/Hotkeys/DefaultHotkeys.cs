@@ -8,12 +8,37 @@ namespace Flow.Launcher.Core.Hotkeys;
 
 public static class DefaultHotkeys
 {
-    // Global Hotkeys
-    public static readonly GlobalHotkeyInfo
-        ToggleFlowLauncher = new()
+    // Global hotkey IDs
+    public const string ToggleFlowLauncherId = "ToggleFlowLauncher";
+    public const string MagicQueryId = "MagicQuery";
+
+    // App hotkey IDs
+    public const string OpenResultId = "OpenResult";
+    public const string EscapeId = "Escape";
+    public const string TogglePreviewId = "TogglePreview";
+    public const string AutocompleteId = "Autocomplete";
+    public const string SelectNextResultId = "SelectNextResult";
+    public const string SelectPreviousResultId = "SelectPreviousResult";
+    public const string SelectNextPageId = "SelectNextPage";
+    public const string SelectPreviousPageId = "SelectPreviousPage";
+    public const string SelectFirstResultId = "SelectFirstResult";
+    public const string SelectLastResultId = "SelectLastResult";
+    public const string ShowContextMenuId = "ShowContextMenu";
+    public const string HideContextMenuId = "HideContextMenu";
+    public const string RequeryId = "Requery";
+    public const string CopyAlternativeId = "CopyAlternative";
+    public const string IncreaseWindowWidthId = "IncreaseWindowWidth";
+    public const string DecreaseWindowWidthId = "DecreaseWindowWidth";
+    public const string IncreaseMaxResultsId = "IncreaseMaxResults";
+    public const string DecreaseMaxResultsId = "DecreaseMaxResults";
+
+    public static GlobalHotkeyInfo[] CreateGlobalHotkeys() =>
+    [
+        new()
         {
-            Id = "ToggleFlowLauncher",
+            Id = ToggleFlowLauncherId,
             Name = "Toggle Flow Launcher",
+            Description = "Show or hide Flow Launcher.",
             DefaultHotkey = new(modifiers: ModifierKeys.Windows),
             CanBeDisabled = false,
             OnHotkeyTriggered = () =>
@@ -24,10 +49,11 @@ public static class DefaultHotkeys
                     IPublicAPI.Instance.ShowMainWindow();
             }
         },
-        MagicQuery = new()
+        new()
         {
-            Id = "MagicQuery",
+            Id = MagicQueryId,
             Name = "Magic Query",
+            Description = "Show Flow Launcher with a context-aware query (e.g. the active File Explorer folder).",
             DefaultHotkey = new(modifiers: ModifierKeys.Windows | ModifierKeys.Shift),
             OnHotkeyTriggered = () =>
             {
@@ -41,90 +67,127 @@ public static class DefaultHotkeys
                 if (query is not null)
                     IPublicAPI.Instance.ChangeQuery(query);
             }
-        };
+        }
+    ];
 
-    // App hotkeys
-    public static readonly AppHotkeyInfo
-        TogglePreview = new()
+    public static AppHotkeyInfo[] CreateAppHotkeys() =>
+    [
+        new()
         {
-            Id = "TogglePreview",
-            Name = "Toggle preview pane",
-            DefaultHotkey = new(mainKey: Key.F1),
+            Id = OpenResultId,
+            Name = "Open selected result",
+            Description = "Execute the currently selected result.",
+            DefaultHotkey = new(mainKey: Key.Return),
+            CanBeDisabled = false
         },
-        Autocomplete = new()
+        new()
         {
-            Id = "Autocomplete",
+            Id = EscapeId,
+            Name = "Close / Back",
+            Description = "Exit the context menu or hide Flow Launcher.",
+            DefaultHotkey = new(mainKey: Key.Escape),
+            CanBeDisabled = false
+        },
+        new()
+        {
+            Id = TogglePreviewId,
+            Name = "Toggle preview pane",
+            Description = "Show or hide the preview panel in the search window.",
+            DefaultHotkey = new(mainKey: Key.F1)
+        },
+        new()
+        {
+            Id = AutocompleteId,
             Name = "Autocomplete",
+            Description = "Fill the query box with the selected result's autocomplete text.",
             DefaultHotkey = new(mainKey: Key.Tab)
         },
-        SelectNextResult = new()
+        new()
         {
-            Id = "SelectNextResult",
+            Id = SelectNextResultId,
             Name = "Select next result",
             DefaultHotkey = new(mainKey: Key.Down)
         },
-        SelectPreviousResult = new()
+        new()
         {
-            Id = "SelectPreviousResult",
+            Id = SelectPreviousResultId,
             Name = "Select previous result",
             DefaultHotkey = new(mainKey: Key.Up)
         },
-        SelectNextPage = new()
+        new()
         {
-            Id = "SelectNextPage",
+            Id = SelectNextPageId,
             Name = "Select next page",
             DefaultHotkey = new(mainKey: Key.PageDown)
         },
-        SelectPreviousPage = new()
+        new()
         {
-            Id = "SelectPreviousPage",
+            Id = SelectPreviousPageId,
             Name = "Select previous page",
             DefaultHotkey = new(mainKey: Key.PageUp)
         },
-        ShowContextMenu = new()
+        new()
         {
-            Id = "ShowContextMenu",
-            Name = "Show result's context menu",
+            Id = SelectFirstResultId,
+            Name = "Select first result",
+            DefaultHotkey = new(mainKey: Key.Home, modifiers: ModifierKeys.Alt)
+        },
+        new()
+        {
+            Id = SelectLastResultId,
+            Name = "Select last result",
+            DefaultHotkey = new(mainKey: Key.End, modifiers: ModifierKeys.Alt)
+        },
+        new()
+        {
+            Id = ShowContextMenuId,
+            Name = "Show result context menu",
+            Description = "Open the context menu for the selected result.",
             DefaultHotkey = new(mainKey: Key.Right)
         },
-        HideContextMenu = new()
+        new()
         {
-            Id = "HideContextMenu",
-            Name = "Hide result's context menu",
+            Id = HideContextMenuId,
+            Name = "Hide result context menu",
+            Description = "Return from the context menu to the search results.",
             DefaultHotkey = new(mainKey: Key.Left)
-        };
-
-    // TODO: Add more hotkeys
-    /*      new ("Escape", "HotkeyESCDesc"),
-            new ("Alt+Home", "HotkeySelectFirstResult"),
-            new ("Alt+End", "HotkeySelectLastResult"),
-            new ("Ctrl+R", "HotkeyRequery"),
-            new ("Ctrl+OemCloseBrackets", "QuickWidthHotkey"),
-            new ("Ctrl+OemOpenBrackets", "QuickWidthHotkey"),
-            new ("Ctrl+OemPlus", "QuickHeightHotkey"),
-            new ("Ctrl+OemMinus", "QuickHeightHotkey"),
-            new ("Ctrl+Shift+Enter", "HotkeyCtrlShiftEnterDesc"),
-            new ("Shift+Enter", "OpenContextMenuHotkey"),
-            new ("Enter", "HotkeyRunDesc"),
-            new ("Ctrl+Enter", "OpenContainFolderHotkey"),
-            new ("Alt+Enter", "HotkeyOpenResult"),
-            new ("Ctrl+F12", "ToggleGameModeHotkey"),
-            new ("Ctrl+Shift+C", "CopyFilePathHotkey")
-    */
-
-    public static readonly GlobalHotkeyInfo[] GlobalHotkeys = [
-        ToggleFlowLauncher,
-        MagicQuery
-    ];
-
-    public static readonly AppHotkeyInfo[] AppHotkeys = [
-        TogglePreview,
-        Autocomplete,
-        SelectNextResult,
-        SelectPreviousResult,
-        SelectNextPage,
-        SelectPreviousPage,
-        ShowContextMenu,
-        HideContextMenu
+        },
+        new()
+        {
+            Id = RequeryId,
+            Name = "Refresh search results",
+            DefaultHotkey = new(mainKey: Key.R, modifiers: ModifierKeys.Control)
+        },
+        new()
+        {
+            Id = CopyAlternativeId,
+            Name = "Copy result text",
+            Description = "Copy the selected result's text/path to the clipboard as plain text.",
+            DefaultHotkey = new(mainKey: Key.C, modifiers: ModifierKeys.Control | ModifierKeys.Shift)
+        },
+        new()
+        {
+            Id = IncreaseWindowWidthId,
+            Name = "Increase window width",
+            DefaultHotkey = new(mainKey: Key.OemCloseBrackets, modifiers: ModifierKeys.Control)
+        },
+        new()
+        {
+            Id = DecreaseWindowWidthId,
+            Name = "Decrease window width",
+            DefaultHotkey = new(mainKey: Key.OemOpenBrackets, modifiers: ModifierKeys.Control)
+        },
+        new()
+        {
+            Id = IncreaseMaxResultsId,
+            Name = "Increase visible results",
+            DefaultHotkey = new(mainKey: Key.OemPlus, modifiers: ModifierKeys.Control)
+        },
+        new()
+        {
+            Id = DecreaseMaxResultsId,
+            Name = "Decrease visible results",
+            DefaultHotkey = new(mainKey: Key.OemMinus, modifiers: ModifierKeys.Control)
+        }
     ];
 }

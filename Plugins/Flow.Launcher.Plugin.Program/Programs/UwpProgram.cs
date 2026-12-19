@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.IO;
-using System.Windows.Input;
 using Flow.Launcher.Interop.Programs;
 using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.PluginSDK;
@@ -80,30 +79,18 @@ public sealed partial class UwpProgram : IProgram, IEquatable<UwpProgram>
             Score = score,
             ContextData = this,
             ToolTip = string.IsNullOrEmpty(subtitle) ? title : $"{title}\n\n{subtitle}",
-            Action = c =>
+            Action = _ =>
             {
-                if (c.PressedKeys.OnlyModifiersPressed(ModifierKeys.Control))
-                {
-                    if (!string.IsNullOrEmpty(Location))
-                        FileExplorerHelper.OpenFolderAndSelectFile(Location);
-
-                    return true;
-                }
-
-                bool elevated = c.PressedKeys.OnlyModifiersPressed(ModifierKeys.Control | ModifierKeys.Shift);
-                if (elevated && !CanRunElevated)
-                {
-                    context.API.ShowMsgError("Error", "This app is not intended to be run as administrator");
-                    return true;
-                }
-
-                Launch(context, elevated);
+                Launch(context, elevated: false);
                 return true;
             }
         };
     }
 
-    public IEnumerable<Result> CreateContextMenus(PluginInitContext context)
+    public IEnumerable<Result> CreateContextMenus(
+        PluginInitContext context,
+        HotkeyInfo? openContainingFolderHotkey = null,
+        HotkeyInfo? runAsAdminHotkey = null)
     {
         if (!string.IsNullOrEmpty(Location))
         {
@@ -111,6 +98,7 @@ public sealed partial class UwpProgram : IProgram, IEquatable<UwpProgram>
             {
                 Title = "Open containing folder",
                 IconOrGlyph = "\xe838",
+                Hotkey = openContainingFolderHotkey,
                 Action = _ =>
                 {
                     FileExplorerHelper.OpenFolderAndSelectFile(Location);
@@ -125,6 +113,7 @@ public sealed partial class UwpProgram : IProgram, IEquatable<UwpProgram>
             {
                 Title = "Run as administrator",
                 IconOrGlyph = "\xe7ef",
+                Hotkey = runAsAdminHotkey,
                 Action = _ =>
                 {
                     Launch(context, elevated: true);
@@ -134,7 +123,7 @@ public sealed partial class UwpProgram : IProgram, IEquatable<UwpProgram>
         }
     }
 
-    private void Launch(PluginInitContext context, bool elevated)
+    internal void Launch(PluginInitContext context, bool elevated)
     {
         string command = $"shell:AppsFolder\\{UserModelId}";
         _ = Task.Run(() =>

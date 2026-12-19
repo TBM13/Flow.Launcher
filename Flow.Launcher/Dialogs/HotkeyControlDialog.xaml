@@ -32,13 +32,18 @@
                     FontWeight="SemiBold"
                     Text="{Binding WindowTitle}"
                     TextAlignment="Left" />
-                <TextBlock FontSize="14" Text="Press the keys you want to use for this function." />
+                <TextBlock
+                    Margin="0 4 0 0"
+                    FontSize="14"
+                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                    Text="{Binding InstructionsText}"
+                    TextWrapping="Wrap" />
             </StackPanel>
             <Border
                 Grid.Row="1"
                 Width="450"
                 Height="100"
-                Margin="0 100 0 0"
+                Margin="0 64 0 0"
                 Padding="26 12 26 0">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                     <ItemsControl ItemsSource="{Binding KeysToDisplay}">

@@ -1,8 +1,10 @@
-﻿using System.IO.Pipes;
+﻿using System.Collections.Frozen;
+using System.IO.Pipes;
 using System.Security.Principal;
 using System.Text.Json;
 using System.Threading.Channels;
 using System.Windows.Input;
+using Flow.Launcher.Interop;
 using Flow.Launcher.Interop.Input;
 using Flow.Launcher.Interop.Programs;
 using Flow.Launcher.PluginSDK.Hotkeys;
@@ -11,6 +13,9 @@ namespace Flow.Launcher.AdminHelper.IPC;
 
 public sealed class AdminHelperServer : IDisposable
 {
+    // Unassigned virtual key used to suppress Win Start Menu / Alt menu bar activation when swallowing a chord
+    private const ushort MenuMaskVirtualKey = 0xFF;
+
     private readonly uint _clientProcessId;
     private readonly SecurityIdentifier _clientSid;
     private readonly StreamReader _reader;
@@ -19,8 +24,10 @@ public sealed class AdminHelperServer : IDisposable
     private readonly Channel<string> _outboundChannel = Channel.CreateUnbounded<string>(
         new UnboundedChannelOptions { SingleReader = true });
 
-    private int _nextRequestId;
-    private volatile bool _blockWindowsKey;
+    private volatile FrozenSet<Hotkey> _registeredHotkeys = FrozenSet<Hotkey>.Empty;
+    private volatile bool _isRecording;
+    private volatile bool _isPaused;
+    private volatile bool _ignoreOnFullscreen;
 
     public AdminHelperServer(NamedPipeServerStream pipe, uint clientProcessId, SecurityIdentifier clientSid)
     {
@@ -28,7 +35,8 @@ public sealed class AdminHelperServer : IDisposable
         _clientSid = clientSid;
         _reader = new StreamReader(pipe, leaveOpen: true);
         _writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
-        _keyboardManager.OnHotkeyTriggered += OnHotkeyTriggered;
+        _keyboardManager.OnKeyDownHotkey += OnKeyDownHotkey;
+        _keyboardManager.OnKeyUpHotkey += OnKeyUpHotkey;
     }
 
     public async Task RunAsync(CancellationToken cancellationToken)
@@ -57,16 +65,25 @@ public sealed class AdminHelperServer : IDisposable
 
                 switch (message.Type)
                 {
-                    case AdminHelperMessageType.GetPressedKeys:
-                        EnqueueMessage(AdminHelperProtocol.CreatePressedKeysResult(
-                            message.RequestId, _keyboardManager.GetPressedKeys()));
+                    case AdminHelperMessageType.SetRegisteredHotkeys:
+                        _registeredHotkeys = message.Hotkeys is { Length: > 0 } hotkeys
+                            ? hotkeys
+                                .Select(static h => new Hotkey((Key)h.MainKey, (ModifierKeys)h.Modifiers))
+                                .Where(static h => h.IsValid && h.Modifiers != ModifierKeys.None)
+                                .ToFrozenSet()
+                            : FrozenSet<Hotkey>.Empty;
                         break;
 
-                    case AdminHelperMessageType.BlockWindowsKey:
-                        _blockWindowsKey = true;
+                    case AdminHelperMessageType.SetRecordingMode:
+                        _isRecording = message.Enabled;
                         break;
-                    case AdminHelperMessageType.DontBlockWindowsKey:
-                        _blockWindowsKey = false;
+
+                    case AdminHelperMessageType.SetPaused:
+                        _isPaused = message.Enabled;
+                        break;
+
+                    case AdminHelperMessageType.SetIgnoreHotkeysOnFullscreen:
+                        _ignoreOnFullscreen = message.Enabled;
                         break;
 
                     case AdminHelperMessageType.RegisterScheduledTask:
@@ -76,6 +93,7 @@ public sealed class AdminHelperServer : IDisposable
                                 AdminHelperTask.TryRegister(_clientSid);
                         }
                         break;
+
                     case AdminHelperMessageType.UnregisterScheduledTask:
                         AdminHelperTask.TryDelete(_clientSid);
                         break;
@@ -112,40 +130,86 @@ public sealed class AdminHelperServer : IDisposable
         }
     }
 
-    private bool OnHotkeyTriggered(Hotkey hotkey)
+    private bool OnKeyDownHotkey(Hotkey hotkey)
     {
-        bool isWindowsKey = _blockWindowsKey
-            && hotkey.MainKey == Key.None
-            && hotkey.Modifiers == ModifierKeys.Windows;
-
-        if (isWindowsKey)
+        if (_isRecording)
         {
-            // Since we will block the KEYUP event, the OS will think it's still being
-            // held down and will trigger respective shortcuts when another key is pressed.
-            // To prevent this, simulate Alt Key press to trigger Windows + Alt shortcut (which does nothing).
-            KeyboardManager.SimulateKeyEvent(Key.LeftAlt, isKeyUp: false);
-
-            // Simulate release of both the Windows and Alt keys
-            // TODO: Support right windows key
-            KeyboardManager.SimulateKeyEvent(Key.LWin, isKeyUp: true);
-            KeyboardManager.SimulateKeyEvent(Key.LeftAlt, isKeyUp: true);
+            MaskModifierMenuIfNeeded(hotkey.Modifiers);
+            EnqueueHotkey(AdminHelperMessageType.HotkeyRecorded, hotkey);
+            return true;
         }
 
-        // Grant the client the ability to set the foreground window in case
-        // it wants to bring its own window to the front in response to the hotkey.
-        ProcessHelper.AllowSetForegroundWindow(_clientProcessId);
+        if (_isPaused || !_registeredHotkeys.Contains(hotkey))
+            return false;
 
-        int requestId = Interlocked.Increment(ref _nextRequestId);
+        if (_ignoreOnFullscreen && WindowHelper.IsWindowFullscreen(WindowHelper.GetForegroundWindow()))
+            return false;
+
+        MaskModifierMenuIfNeeded(hotkey.Modifiers);
+        ProcessHelper.AllowSetForegroundWindow(_clientProcessId);
+        EnqueueHotkey(AdminHelperMessageType.HotkeyTriggered, hotkey);
+        return true;
+    }
+
+    private bool OnKeyUpHotkey(Hotkey hotkey, Key releasedKey)
+    {
+        // Modifier + MainKey hotkeys are triggered and suppressed on KeyDown.
+        // KeyUp only handles modifier-only hotkeys (e.g. Win, Win+Shift).
+        if (hotkey.MainKey != Key.None)
+            return false;
+
+        if (_isRecording)
+        {
+            bool isStandaloneWin = hotkey.Modifiers == ModifierKeys.Windows;
+            if (isStandaloneWin)
+                SuppressWindowsKeyStartMenu(releasedKey);
+
+            EnqueueHotkey(AdminHelperMessageType.HotkeyRecorded, hotkey);
+            return isStandaloneWin;
+        }
+
+        if (_isPaused || !_registeredHotkeys.Contains(hotkey))
+            return false;
+
+        if (_ignoreOnFullscreen && WindowHelper.IsWindowFullscreen(WindowHelper.GetForegroundWindow()))
+            return false;
+
+        bool isWindowsKey = hotkey.Modifiers == ModifierKeys.Windows;
+        if (isWindowsKey)
+            SuppressWindowsKeyStartMenu(releasedKey);
+
+        ProcessHelper.AllowSetForegroundWindow(_clientProcessId);
+        EnqueueHotkey(AdminHelperMessageType.HotkeyTriggered, hotkey);
+        return isWindowsKey;
+    }
+
+    private static void MaskModifierMenuIfNeeded(ModifierKeys modifiers)
+    {
+        if (modifiers.HasFlag(ModifierKeys.Windows) || modifiers.HasFlag(ModifierKeys.Alt))
+        {
+            KeyboardManager.SimulateVirtualKeyEvent(MenuMaskVirtualKey, isKeyUp: false);
+            KeyboardManager.SimulateVirtualKeyEvent(MenuMaskVirtualKey, isKeyUp: true);
+        }
+    }
+
+    private static void SuppressWindowsKeyStartMenu(Key releasedKey)
+    {
+        // Since we block the Windows key's KEYUP event, simulate Alt+Win release
+        // so the OS releases the key without opening the Start Menu.
+        Key winKey = releasedKey is Key.LWin or Key.RWin ? releasedKey : Key.LWin;
+        KeyboardManager.SimulateKeyEvent(Key.LeftAlt, isKeyUp: false);
+        KeyboardManager.SimulateKeyEvent(winKey, isKeyUp: true);
+        KeyboardManager.SimulateKeyEvent(Key.LeftAlt, isKeyUp: true);
+    }
+
+    private void EnqueueHotkey(AdminHelperMessageType type, Hotkey hotkey)
+    {
         EnqueueMessage(new AdminHelperMessage
         {
-            Type = AdminHelperMessageType.HotkeyTriggered,
-            RequestId = requestId,
+            Type = type,
             MainKey = (int)hotkey.MainKey,
             Modifiers = (int)hotkey.Modifiers
         });
-
-        // Block the Windows key's KEYUP event so the start menu doesn't open
-        return isWindowsKey;
     }
 
     private void EnqueueMessage(AdminHelperMessage message)
@@ -156,7 +220,8 @@ public sealed class AdminHelperServer : IDisposable
 
     public void Dispose()
     {
-        _keyboardManager.OnHotkeyTriggered -= OnHotkeyTriggered;
+        _keyboardManager.OnKeyDownHotkey -= OnKeyDownHotkey;
+        _keyboardManager.OnKeyUpHotkey -= OnKeyUpHotkey;
         _keyboardManager.Dispose();
         _reader.Dispose();
         _writer.Dispose();

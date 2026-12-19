@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Flow.Launcher.Core.Hotkeys;
 using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.Core.Settings;
 using Flow.Launcher.PluginSDK.API;
@@ -25,7 +26,7 @@ public enum PluginDisplayMode
 
 public partial class SettingsPluginsViewModel(
     ILoggerFactory loggerFactory, ISettingsAPI settings, IImageLoader imageLoader,
-    PluginManager pluginManager) : BaseSettingsPageViewModel
+    PluginManager pluginManager, HotkeyManager hotkeyManager) : BaseSettingsPageViewModel
 {
     public override string Title => "Plugins";
     public override string IconPath => "pack://application:,,,/Images/plugins.png";
@@ -35,6 +36,7 @@ public partial class SettingsPluginsViewModel(
         .Select(plugin => new PluginViewModel(
             new(loggerFactory),
             imageLoader,
+            hotkeyManager,
             plugin,
             settings.PluginSettings.GetPluginSettings(plugin.ID)
                 ?? throw new InvalidOperationException($"Settings not found for plugin '{plugin.ID}'")))];

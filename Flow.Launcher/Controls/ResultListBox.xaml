@@ -83,6 +83,39 @@
                     TextAlignment="Center"
                     Visibility="{Binding ShowGlyph}" />
 
+                <!--  Optional hotkey badge (e.g. context menu shortcuts)  -->
+                <ItemsControl
+                    Margin="8 0 12 0"
+                    VerticalAlignment="Center"
+                    DockPanel.Dock="Right"
+                    Focusable="False"
+                    IsHitTestVisible="False"
+                    ItemsSource="{Binding HotkeyDisplayParts}"
+                    Visibility="{Binding ShowHotkey}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border
+                                Margin="2 0"
+                                Padding="6 2"
+                                Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4">
+                                <TextBlock
+                                    FontSize="11"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    Text="{Binding}" />
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
                 <StackPanel
                     Margin="6 0 10 0"
                     VerticalAlignment="Center"

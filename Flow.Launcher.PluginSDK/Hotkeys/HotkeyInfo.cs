@@ -3,15 +3,61 @@
 namespace Flow.Launcher.PluginSDK.Hotkeys;
 
 /// <summary>
+/// Represents the scope in which a hotkey can be triggered.
+/// </summary>
+public enum HotkeyScope
+{
+    Global,
+    App,
+    Result
+}
+
+/// <summary>
+/// Wraps a synchronous or asynchronous per-result hotkey handler.
+/// </summary>
+public readonly struct ResultHotkeyHandler
+{
+    private readonly Func<ActionContext, bool>? _syncAction;
+    private readonly Func<ActionContext, ValueTask<bool>>? _asyncAction;
+
+    public bool HasHandler => _syncAction is not null || _asyncAction is not null;
+
+    public ResultHotkeyHandler(Func<ActionContext, bool> action) => _syncAction = action;
+    public ResultHotkeyHandler(Func<ActionContext, ValueTask<bool>> asyncAction) => _asyncAction = asyncAction;
+
+    public ValueTask<bool> ExecuteAsync(ActionContext context) =>
+        _asyncAction?.Invoke(context) ?? ValueTask.FromResult(_syncAction?.Invoke(context) ?? false);
+
+    public static implicit operator ResultHotkeyHandler(Func<ActionContext, bool> action) => new(action);
+    public static implicit operator ResultHotkeyHandler(Func<ActionContext, ValueTask<bool>> asyncAction) => new(asyncAction);
+}
+
+/// <summary>
 /// Represents the information of a hotkey that can be triggered even when
 /// Flow Launcher is not focused and not visible.
 /// </summary>
 public class GlobalHotkeyInfo : HotkeyInfo
 {
+    public override HotkeyScope Scope => HotkeyScope.Global;
+
     /// <summary>
     /// The action that will be executed when the hotkey is triggered.
     /// </summary>
-    public required Action OnHotkeyTriggered { get; init; }
+    public Action? OnHotkeyTriggered { get; init; }
+
+    /// <summary>
+    /// The asynchronous action that will be executed when the hotkey is triggered.
+    /// </summary>
+    public Func<ValueTask>? OnHotkeyTriggeredAsync { get; init; }
+
+    public ValueTask ExecuteAsync()
+    {
+        if (OnHotkeyTriggeredAsync is not null)
+            return OnHotkeyTriggeredAsync();
+
+        OnHotkeyTriggered?.Invoke();
+        return ValueTask.CompletedTask;
+    }
 }
 
 /// <summary>
@@ -19,12 +65,34 @@ public class GlobalHotkeyInfo : HotkeyInfo
 /// </summary>
 public class AppHotkeyInfo : HotkeyInfo
 {
+    public override HotkeyScope Scope => HotkeyScope.App;
+
+    /// <summary>
+    /// Optional synchronous predicate evaluated before consuming the key event.
+    /// Return false to let the key press fall through to the query box.
+    /// </summary>
+    public Func<bool>? CanExecute { get; set; }
+
     /// <summary>
     /// The action that will be executed when the hotkey is triggered.
     /// </summary>
-    // public required Action OnHotkeyTriggered { get; init; }
+    public Action? OnHotkeyTriggered { get; set; }
 
-    // TODO: Properly integrate WPF hotkeys into HotkeyManager (and use OnHotkeyTriggered)
+    /// <summary>
+    /// The asynchronous action that will be executed when the hotkey is triggered.
+    /// </summary>
+    public Func<ValueTask>? OnHotkeyTriggeredAsync { get; set; }
+
+    public bool HasHandler => OnHotkeyTriggered is not null || OnHotkeyTriggeredAsync is not null;
+
+    public ValueTask ExecuteAsync()
+    {
+        if (OnHotkeyTriggeredAsync is not null)
+            return OnHotkeyTriggeredAsync();
+
+        OnHotkeyTriggered?.Invoke();
+        return ValueTask.CompletedTask;
+    }
 }
 
 /// <summary>
@@ -32,15 +100,42 @@ public class AppHotkeyInfo : HotkeyInfo
 /// </summary>
 /// <remarks>
 /// The hotkey will only be triggerable when one of the plugin's results is selected.
+/// Plugins can provide a shared handler via <see cref="OnHotkeyTriggered"/> / <see cref="OnHotkeyTriggeredAsync"/>
+/// (optionally guarded by <see cref="CanExecute"/>), and/or attach per-result handlers on individual
+/// <see cref="Result"/> instances via <see cref="Result.HotkeyActions"/>.
 /// </remarks>
 public class ResultHotkeyInfo : HotkeyInfo
 {
+    public override HotkeyScope Scope => HotkeyScope.Result;
+
     /// <summary>
-    /// The function that will be executed when the hotkey is triggered.
+    /// Optional synchronous predicate evaluated for the shared handler before consuming the key event.
+    /// </summary>
+    public Func<Result, bool>? CanExecute { get; init; }
+
+    /// <summary>
+    /// The shared function executed when the hotkey is triggered on a selected result.
     /// <para/>
     /// If the function returns true, Flow Launcher's window will be hidden.
     /// </summary>
-    public required Func<Result, ActionContext, bool> OnHotkeyTriggered { get; init; }
+    public Func<Result, ActionContext, bool>? OnHotkeyTriggered { get; init; }
+
+    /// <summary>
+    /// The asynchronous shared function executed when the hotkey is triggered on a selected result.
+    /// <para/>
+    /// If the function returns true, Flow Launcher's window will be hidden.
+    /// </summary>
+    public Func<Result, ActionContext, ValueTask<bool>>? OnHotkeyTriggeredAsync { get; init; }
+
+    public bool HasHandler => OnHotkeyTriggered is not null || OnHotkeyTriggeredAsync is not null;
+
+    public ValueTask<bool> ExecuteAsync(Result result, ActionContext context)
+    {
+        if (OnHotkeyTriggeredAsync is not null)
+            return OnHotkeyTriggeredAsync(result, context);
+
+        return ValueTask.FromResult(OnHotkeyTriggered?.Invoke(result, context) ?? false);
+    }
 }
 
 /// <summary>
@@ -49,16 +144,21 @@ public class ResultHotkeyInfo : HotkeyInfo
 public abstract partial class HotkeyInfo : ObservableObject
 {
     /// <summary>
-    /// An unique ID that identifies this hotkey.
+    /// The scope of this hotkey.
+    /// </summary>
+    public abstract HotkeyScope Scope { get; }
+
+    /// <summary>
+    /// A unique ID that identifies this hotkey.
     /// </summary>
     /// <remarks>
     /// Must not collide with any other hotkey's ID, so it is suggested
-    /// to include an unique string like the plugin ID.
+    /// to include a unique string like the plugin ID.
     /// </remarks>
     public required string Id { get; init; }
 
     /// <summary>
-    /// An user-friendly name of the hotkey.
+    /// A user-friendly name of the hotkey.
     /// </summary>
     public required string Name { get; init; }
 
@@ -80,9 +180,15 @@ public abstract partial class HotkeyInfo : ObservableObject
     /// <summary>
     /// The hotkey that is currently assigned. This can be changed by the user.
     /// </summary>
-    /// <remarks>If the hotkey is disabled, the value of this will be <see langword="default"/></remarks>
+    /// <remarks>If the hotkey is disabled, the value of this will be <see langword="default"/>.</remarks>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEnabled))]
     public partial Hotkey Hotkey { get; internal set; }
+
+    /// <summary>
+    /// Whether a valid hotkey is currently assigned.
+    /// </summary>
+    public bool IsEnabled => Hotkey.IsValid;
 
     public override string ToString()
     {

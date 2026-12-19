@@ -1,5 +1,6 @@
 ﻿using System.Collections.ObjectModel;
 using System.Windows;
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Flow.Launcher.Core.Hotkeys;
 using Flow.Launcher.PluginSDK.Hotkeys;
@@ -8,11 +9,13 @@ namespace Flow.Launcher.Dialogs;
 
 public partial class HotkeyControlDialog : Window
 {
-    // TODO: Check if there is any better alternative
     private readonly HotkeyManager _hotkeyManager = Ioc.Default.GetRequiredService<HotkeyManager>();
+    private readonly bool _isGlobalHotkey;
     private Hotkey _newHotkey;
+    private bool _recordingStopped;
 
     public string WindowTitle { get; }
+    public string InstructionsText { get; }
     public HotkeyInfo Hotkey { get; init; }
     public ObservableCollection<string> KeysToDisplay { get; } = [];
 
@@ -21,29 +24,57 @@ public partial class HotkeyControlDialog : Window
         WindowTitle = hotkey.Name;
         Hotkey = hotkey;
         _newHotkey = hotkey.Hotkey;
+        _isGlobalHotkey = hotkey is GlobalHotkeyInfo;
+
+        InstructionsText = _isGlobalHotkey
+            ? "Press a key combination with at least one modifier (Ctrl, Alt, Shift, or Win)."
+            : "Press the key or shortcut you want to assign.";
 
         InitializeComponent();
         UpdateUI();
 
-        _hotkeyManager.IgnoreGlobalHotkeys = true;
-        PreviewKeyDown += (_, e) =>
+        if (_isGlobalHotkey)
         {
-            // Prevent the key event from being handled by other controls in the dialog
-            e.Handled = true;
-        };
-        PreviewKeyUp += (_, e) =>
+            _hotkeyManager.OnGlobalHotkeyRecorded += OnGlobalHotkeyRecorded;
+            _hotkeyManager.StartGlobalHotkeyRecording();
+        }
+        else
         {
-            // TODO: This is fine for global hotkeys, but WPF hotkeys should use the future wpf hotkey manager
-            // Also we should probably make LastGlobalHotkey an observable property and subscribe to its changes
-            Hotkey lastHotkey = _hotkeyManager.GetLastGlobalHotkey();
-            if (lastHotkey != default)
-            {
-                _newHotkey = lastHotkey;
-                UpdateUI();
+            _hotkeyManager.SetGlobalHotkeysPaused(true);
+        }
 
-                e.Handled = true;
-            }
-        };
+        PreviewKeyDown += OnDialogPreviewKeyDown;
+    }
+
+    private void OnDialogPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        // Prevent keys like Enter, Space, Tab, or Escape from activating dialog buttons
+        e.Handled = true;
+
+        if (_isGlobalHotkey)
+            return;
+
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key is Key.None or Key.ImeProcessed or Key.DeadCharProcessed || key.IsModifierKey())
+            return;
+
+        _newHotkey = new Hotkey(key, Keyboard.Modifiers);
+        UpdateUI();
+    }
+
+    private void OnGlobalHotkeyRecorded(Hotkey recorded)
+    {
+        if (!recorded.IsValid)
+            return;
+
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (_recordingStopped)
+                return;
+
+            _newHotkey = recorded;
+            UpdateUI();
+        });
     }
 
     private void Reset(object sender, RoutedEventArgs routedEventArgs)
@@ -60,21 +91,45 @@ public partial class HotkeyControlDialog : Window
 
     private void Cancel(object sender, RoutedEventArgs routedEventArgs)
     {
-        _hotkeyManager.IgnoreGlobalHotkeys = false;
+        StopRecording();
         Close();
     }
 
     private void Save(object sender, RoutedEventArgs routedEventArgs)
     {
-        _hotkeyManager.UpdateHotkey(Hotkey.Id, _newHotkey);
-        _hotkeyManager.IgnoreGlobalHotkeys = false;
+        if (!_hotkeyManager.UpdateHotkey(Hotkey.Id, _newHotkey, out string? errorReason))
+        {
+            tbMsg.Text = errorReason ?? "Unable to save hotkey";
+            SaveBtn.IsEnabled = false;
+            Alert.Visibility = Visibility.Visible;
+            return;
+        }
+
+        StopRecording();
         Close();
     }
 
     protected override void OnClosed(EventArgs e)
     {
-        _hotkeyManager.IgnoreGlobalHotkeys = false;
+        StopRecording();
         base.OnClosed(e);
+    }
+
+    private void StopRecording()
+    {
+        if (_recordingStopped)
+            return;
+
+        _recordingStopped = true;
+        if (_isGlobalHotkey)
+        {
+            _hotkeyManager.OnGlobalHotkeyRecorded -= OnGlobalHotkeyRecorded;
+            _hotkeyManager.StopGlobalHotkeyRecording();
+        }
+        else
+        {
+            _hotkeyManager.SetGlobalHotkeysPaused(false);
+        }
     }
 
     private void UpdateUI()
@@ -91,21 +146,11 @@ public partial class HotkeyControlDialog : Window
             return;
         }
 
-        foreach (var key in _newHotkey.ToString().Split('+'))
+        foreach (string key in _newHotkey.ToDisplayParts())
             KeysToDisplay.Add(key);
 
-        bool hotkeyChanged = _newHotkey != Hotkey.Hotkey;
-        string? unavailabilityReason = null;
-        bool hotkeyAvailable = Hotkey switch
-        {
-            GlobalHotkeyInfo => _hotkeyManager.IsGlobalHotkeyAvailable(_newHotkey, out unavailabilityReason),
-            AppHotkeyInfo => _hotkeyManager.IsAppHotkeyAvailable(_newHotkey, out unavailabilityReason),
-            // TODO:
-            //ResultHotkeyInfo => _hotkeyManager.IsResultHotkeyAvailable(_newHotkey, out unavailabilityReason),
-            _ => throw new InvalidOperationException("Unknown hotkey type")
-        };
-
-        if (hotkeyChanged && !hotkeyAvailable)
+        bool hotkeyAvailable = _hotkeyManager.IsHotkeyAvailable(Hotkey.Id, _newHotkey, out string? unavailabilityReason);
+        if (!hotkeyAvailable)
         {
             tbMsg.Text = unavailabilityReason;
             SaveBtn.IsEnabled = false;

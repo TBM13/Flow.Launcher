@@ -2,15 +2,19 @@
 using Flow.Launcher.Core.Settings;
 using Flow.Launcher.Interop.Hardware;
 using Flow.Launcher.PluginSDK.API;
+using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Logging;
 using Flow.Launcher.PluginSDK.UI;
 
 namespace Flow.Launcher.Settings.Pages;
 
 public partial class SettingsGeneralViewModel(
-    Logger<SettingsGeneralViewModel> logger, ISettingsAPI settings) : BaseSettingsPageViewModel
+    Logger<SettingsGeneralViewModel> logger,
+    ISettingsAPI settings,
+    HotkeyManager hotkeyManager) : BaseSettingsPageViewModel
 {
     private readonly Logger<SettingsGeneralViewModel> _logger = logger;
+    private readonly HotkeyManager _hotkeyManager = hotkeyManager;
 
     public override string Title => "General";
     public override string IconPath => "pack://application:,,,/Images/settings.png";
@@ -41,6 +45,14 @@ public partial class SettingsGeneralViewModel(
 
     public IReadOnlyList<LocalizedEnumItem<LastQueryMode>> LastQueryModeItems => EnumLocalization<LastQueryMode>.Items;
 
-    public static string AlwaysPreviewToolTip
-        => $"Always open preview panel when Flow activates. Press {DefaultHotkeys.TogglePreview.Hotkey} to toggle preview.";
+    public string AlwaysPreviewDescription
+    {
+        get
+        {
+            Hotkey togglePreview = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.TogglePreviewId).Hotkey;
+            return togglePreview.IsValid
+                ? $"Always open preview panel when Flow activates. Press {togglePreview.ToDisplayString()} to toggle preview."
+                : "Always open preview panel when Flow activates.";
+        }
+    }
 }

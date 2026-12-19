@@ -1,168 +1,191 @@
-﻿using System.Diagnostics.CodeAnalysis;
+﻿using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
-using Flow.Launcher.AdminHelper.IPC;
 using Flow.Launcher.Core.Settings;
-using Flow.Launcher.Interop;
-using Flow.Launcher.Interop.Input;
+using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Logging;
 using Flow.Launcher.PluginSDK.Plugins;
 
 namespace Flow.Launcher.Core.Hotkeys;
 
+public sealed record HotkeyConflict(
+    string HotkeyId,
+    string HotkeyName,
+    string? PluginName,
+    Hotkey ConflictingHotkey,
+    string Reason);
+
 /// <summary>
-/// Manages and keeps track of all the registered hotkeys in Flow Launcher.
+/// Manages, validates, persists, and dispatches all registered hotkeys in Flow Launcher.
 /// </summary>
 public sealed class HotkeyManager : IDisposable
 {
+    private sealed class RegisteredHotkey(string? pluginId, string? pluginName, HotkeyInfo info, bool isPluginEnabled)
+    {
+        public string? PluginId { get; } = pluginId;
+        public string? PluginName { get; } = pluginName;
+        public HotkeyInfo Info { get; } = info;
+        public bool IsPluginEnabled { get; set; } = isPluginEnabled;
+        public Hotkey ActiveHotkey { get; set; }
+    }
+
     private readonly Logger<HotkeyManager> _logger;
     private readonly ISettingsAPI _settings;
-    private readonly AdminHelperClient _adminHelperClient;
+    private readonly IGlobalHotkeyService _globalHotkeyService;
+    private readonly Lock _lock = new();
 
-    private static readonly Hotkey _startMenuHotkey = new(modifiers: ModifierKeys.Windows);
-    private Hotkey _lastGlobalHotkey;
-    private readonly Lock _lastGlobalHotkeyLock = new();
+    private readonly Dictionary<string, RegisteredHotkey> _allHotkeys = new(StringComparer.Ordinal);
+    private readonly List<RegisteredHotkey> _orderedHotkeys = [];
 
-    /// <summary>
-    /// All the registered hotkeys. Key is hotkey ID.
-    /// <para/>
-    /// Value is a tuple with the plugin ID and hotkey info.
-    /// </summary>
-    private readonly Dictionary<string, (string? pluginId, HotkeyInfo info)> _allHotkeys = [];
+    // Active (currently dispatchable) hotkeys
+    private readonly Dictionary<Hotkey, RegisteredHotkey> _enabledGlobalHotkeys = [];
+    private readonly Dictionary<Hotkey, RegisteredHotkey> _enabledAppHotkeys = [];
+    private readonly Dictionary<string, Dictionary<Hotkey, RegisteredHotkey>> _enabledResultHotkeys = new(StringComparer.Ordinal);
 
-    // Enabled hotkeys
-    private readonly Dictionary<Hotkey, GlobalHotkeyInfo> _enabledGlobalHotkeys = [];
-    private readonly Dictionary<Hotkey, AppHotkeyInfo> _enabledAppHotkeys = [];
-    /// <summary>
-    /// Key is plugin ID.
-    /// </summary>
-    private readonly Dictionary<string, Dictionary<Hotkey, ResultHotkeyInfo>> _enabledResultHotkeys = [];
+    private bool _disposed;
 
     /// <summary>
-    /// If true, global hotkeys will not be triggered.
+    /// Raised when a global hotkey combination is captured while global hotkey recording mode is active.
     /// </summary>
-    public bool IgnoreGlobalHotkeys { get; set; }
+    public event Action<Hotkey>? OnGlobalHotkeyRecorded;
 
-    public HotkeyManager(Logger<HotkeyManager> logger, ISettingsAPI settings, AdminHelperClient adminHelperClient)
+    /// <summary>
+    /// Raised when hotkeys are registered, unregistered, or plugin hotkey activation changes.
+    /// </summary>
+    public event Action? HotkeysChanged;
+
+    public HotkeyManager(
+        Logger<HotkeyManager> logger,
+        ISettingsAPI settings,
+        IGlobalHotkeyService globalHotkeyService)
     {
         _logger = logger;
         _settings = settings;
-        _adminHelperClient = adminHelperClient;
+        _globalHotkeyService = globalHotkeyService;
 
-        _adminHelperClient.InitializeAsync().GetAwaiter().GetResult();
+        _globalHotkeyService.Initialize();
+        _globalHotkeyService.SetIgnoreHotkeysOnFullscreen(_settings.IgnoreHotkeysOnFullscreen);
+        _settings.PropertyChanged += OnSettingsPropertyChanged;
 
-        // Register global hotkeys
-        foreach (GlobalHotkeyInfo hotkey in DefaultHotkeys.GlobalHotkeys)
-            RegisterHotkey(hotkey, null);
-        // Register app hotkeys
-        foreach (AppHotkeyInfo hotkey in DefaultHotkeys.AppHotkeys)
-            RegisterHotkey(hotkey, null);
+        foreach (GlobalHotkeyInfo hotkey in DefaultHotkeys.CreateGlobalHotkeys())
+            RegisterHotkeyInternal(hotkey, plugin: null, syncGlobalService: false);
 
-        // Start listening for hotkeys
-        _adminHelperClient.OnHotkeyTriggered += OnGlobalHotkeyTriggered;
+        foreach (AppHotkeyInfo hotkey in DefaultHotkeys.CreateAppHotkeys())
+            RegisterHotkeyInternal(hotkey, plugin: null, syncGlobalService: false);
+
+        SyncGlobalHotkeys();
+
+        _globalHotkeyService.OnHotkeyTriggered += OnGlobalHotkeyTriggered;
+        _globalHotkeyService.OnHotkeyRecorded += HandleGlobalHotkeyRecorded;
     }
 
-    private bool ShouldIgnoreHotkeys()
+    private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        return _settings.IgnoreHotkeysOnFullscreen
-            && WindowHelper.IsWindowFullscreen(WindowHelper.GetForegroundWindow());
+        if (e.PropertyName == nameof(ISettingsAPI.IgnoreHotkeysOnFullscreen))
+            _globalHotkeyService.SetIgnoreHotkeysOnFullscreen(_settings.IgnoreHotkeysOnFullscreen);
+    }
+
+    private void HandleGlobalHotkeyRecorded(Hotkey hotkey)
+    {
+        OnGlobalHotkeyRecorded?.Invoke(hotkey);
     }
 
     private void OnGlobalHotkeyTriggered(Hotkey hotkey)
     {
+        GlobalHotkeyInfo? hotkeyInfo;
+        lock (_lock)
+        {
+            if (!_enabledGlobalHotkeys.TryGetValue(hotkey, out RegisteredHotkey? entry)
+                || entry.Info is not GlobalHotkeyInfo globalInfo)
+            {
+                return;
+            }
+
+            hotkeyInfo = globalInfo;
+        }
+
+        Dispatcher? dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is not null)
+        {
+            dispatcher.BeginInvoke(DispatcherPriority.Normal, () => _ = ExecuteGlobalHotkeyAsync(hotkeyInfo));
+        }
+        else
+        {
+            _ = ExecuteGlobalHotkeyAsync(hotkeyInfo);
+        }
+    }
+
+    private async Task ExecuteGlobalHotkeyAsync(GlobalHotkeyInfo hotkeyInfo)
+    {
         try
         {
-            lock (_lastGlobalHotkeyLock)
-                _lastGlobalHotkey = hotkey;
-
-            if (IgnoreGlobalHotkeys || ShouldIgnoreHotkeys())
-                return;
-
-            Application.Current?.Dispatcher.BeginInvoke(DispatcherPriority.Normal, () =>
-            {
-                if (_enabledGlobalHotkeys.TryGetValue(hotkey, out GlobalHotkeyInfo? hotkeyInfo))
-                    hotkeyInfo.OnHotkeyTriggered.Invoke();
-            });
+            await hotkeyInfo.ExecuteAsync();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, $"Error while handling global hotkey {hotkey}");
+            _logger.LogError(ex, $"Error while executing global hotkey '{hotkeyInfo}'");
         }
     }
 
     /// <summary>
-    /// Checks whether the given global hotkey is valid and does not conflict with any other hotkey.
+    /// Starts capturing global hotkeys in AdminHelper without triggering registered global hotkeys.
     /// </summary>
-    /// <param name="reason">The reason why the hotkey is not available.</param>
-    public bool IsGlobalHotkeyAvailable(Hotkey hotkey, [NotNullWhen(false)] out string? reason)
+    public void StartGlobalHotkeyRecording() => _globalHotkeyService.SetRecordingMode(true);
+
+    /// <summary>
+    /// Stops capturing global hotkeys in AdminHelper and resumes normal triggering.
+    /// </summary>
+    public void StopGlobalHotkeyRecording() => _globalHotkeyService.SetRecordingMode(false);
+
+    /// <summary>
+    /// Temporarily pauses or resumes global hotkey triggering (e.g. while recording an app/result hotkey).
+    /// </summary>
+    public void SetGlobalHotkeysPaused(bool paused) => _globalHotkeyService.SetPaused(paused);
+
+    /// <summary>
+    /// Attaches runtime handlers to a built-in core <see cref="AppHotkeyInfo"/>.
+    /// </summary>
+    public void BindCoreAppHotkey(
+        string hotkeyId,
+        Action? onTriggered = null,
+        Func<ValueTask>? onTriggeredAsync = null,
+        Func<bool>? canExecute = null)
     {
-        if (!hotkey.IsValid)
+        lock (_lock)
         {
-            reason = "Invalid hotkey";
-            return false;
-        }
-        if (hotkey.Modifiers == ModifierKeys.None)
-        {
-            reason = "Global hotkeys must contain at least one modifier (CTRL/ALT/SHIFT/WINDOWS)";
-            return false;
-        }
+            if (!_allHotkeys.TryGetValue(hotkeyId, out RegisteredHotkey? entry)
+                || entry.Info is not AppHotkeyInfo appInfo)
+            {
+                throw new KeyNotFoundException($"Core app hotkey '{hotkeyId}' not registered");
+            }
 
-        // Check for conflicting global hotkey
-        HotkeyInfo? existing = _enabledGlobalHotkeys.GetValueOrDefault(hotkey);
-        // Check for conflicting app or result hotkey
-        existing ??= _enabledAppHotkeys.GetValueOrDefault(hotkey);
-        existing ??= _enabledResultHotkeys.Values
-            .Select(resultHotkeys => resultHotkeys.GetValueOrDefault(hotkey))
-            .FirstOrDefault(info => info is not null);
-
-        if (existing is not null)
-        {
-            reason = $"Hotkey already used by \"{existing.Name}\"";
-            return false;
+            appInfo.OnHotkeyTriggered = onTriggered;
+            appInfo.OnHotkeyTriggeredAsync = onTriggeredAsync;
+            appInfo.CanExecute = canExecute;
         }
-
-        reason = null;
-        return true;
     }
 
     /// <summary>
-    /// Checks whether the given app hotkey is valid and does not conflict with any other hotkey.
+    /// Checks whether the given hotkey can be assigned to the registered hotkey with <paramref name="hotkeyId"/>.
     /// </summary>
-    /// <param name="reason">The reason why the hotkey is not available.</param>
-    public bool IsAppHotkeyAvailable(Hotkey hotkey, [NotNullWhen(false)] out string? reason)
+    public bool IsHotkeyAvailable(string hotkeyId, Hotkey hotkey, [NotNullWhen(false)] out string? reason)
     {
-        if (!hotkey.IsValid)
+        lock (_lock)
         {
-            reason = "Invalid hotkey";
-            return false;
+            if (!_allHotkeys.TryGetValue(hotkeyId, out RegisteredHotkey? entry))
+            {
+                reason = $"Hotkey '{hotkeyId}' is not registered";
+                return false;
+            }
+
+            return IsHotkeyAvailableNoLock(entry, hotkey, out reason);
         }
-
-        // Check for conflicting app or result hotkey
-        HotkeyInfo? existing = _enabledAppHotkeys.GetValueOrDefault(hotkey);
-        existing ??= _enabledResultHotkeys.Values
-            .Select(resultHotkeys => resultHotkeys.GetValueOrDefault(hotkey))
-            .FirstOrDefault(info => info is not null);
-
-        // Check for conflicting global hotkey
-        existing ??= _enabledGlobalHotkeys.GetValueOrDefault(hotkey);
-
-        if (existing is not null)
-        {
-            reason = $"Hotkey already used by \"{existing.Name}\"";
-            return false;
-        }
-
-        reason = null;
-        return true;
     }
 
-    /// <summary>
-    /// Checks whether a plugin's result hotkey is valid and does not conflict with any other hotkey.
-    /// </summary>
-    /// <param name="reason">The reason why the hotkey is not available.</param>
-    public bool IsResultHotkeyAvailable(string pluginId, Hotkey hotkey, [NotNullWhen(false)] out string? reason)
+    private bool IsHotkeyAvailableNoLock(RegisteredHotkey entry, Hotkey hotkey, [NotNullWhen(false)] out string? reason)
     {
         if (!hotkey.IsValid)
         {
@@ -170,18 +193,28 @@ public sealed class HotkeyManager : IDisposable
             return false;
         }
 
-        // Check for conflicting app hotkey
-        HotkeyInfo? existing = _enabledAppHotkeys.GetValueOrDefault(hotkey);
-        // Check for conflicting result hotkey from the same plugin
-        if (_enabledResultHotkeys.TryGetValue(pluginId, out var pluginResultHotkeys))
-            existing ??= pluginResultHotkeys.GetValueOrDefault(hotkey);
-
-        // Check for conflicting global hotkey
-        existing ??= _enabledGlobalHotkeys.GetValueOrDefault(hotkey);
-
-        if (existing is not null)
+        switch (entry.Info)
         {
-            reason = $"Hotkey already used by \"{existing.Name}\"";
+            case GlobalHotkeyInfo:
+                if (hotkey.Modifiers == ModifierKeys.None)
+                {
+                    reason = "Global hotkeys must contain at least one modifier (Ctrl, Alt, Shift, or Win)";
+                    return false;
+                }
+                break;
+
+            case AppHotkeyInfo or ResultHotkeyInfo:
+                if (!hotkey.IsSafeForAppOrResultHotkey(out reason))
+                    return false;
+                break;
+        }
+
+        RegisteredHotkey? conflicting = FindConflictingEntryNoLock(entry, hotkey);
+        if (conflicting is not null)
+        {
+            reason = conflicting.PluginName is not null
+                ? $"Hotkey already used by \"{conflicting.Info.Name}\" ({conflicting.PluginName})"
+                : $"Hotkey already used by \"{conflicting.Info.Name}\"";
             return false;
         }
 
@@ -189,195 +222,617 @@ public sealed class HotkeyManager : IDisposable
         return true;
     }
 
-    /// <summary>
-    /// Returns a valid hotkey that should be used for the given hotkey info,
-    /// or <see langword="default"/> if the hotkey is disabled.
-    /// </summary>
-    private Hotkey GetHotkey(HotkeyInfo hotkeyInfo)
+    private RegisteredHotkey? FindConflictingEntryNoLock(RegisteredHotkey candidate, Hotkey hotkey)
     {
-        // Read user hotkey from settings
+        static bool IsOther(RegisteredHotkey? existing, RegisteredHotkey candidate)
+            => existing is not null && !ReferenceEquals(existing, candidate);
+
+        if (_enabledGlobalHotkeys.TryGetValue(hotkey, out RegisteredHotkey? global) && IsOther(global, candidate))
+            return global;
+
+        if (_enabledAppHotkeys.TryGetValue(hotkey, out RegisteredHotkey? app) && IsOther(app, candidate))
+            return app;
+
+        if (candidate.Info is ResultHotkeyInfo)
+        {
+            if (candidate.PluginId is not null
+                && _enabledResultHotkeys.TryGetValue(candidate.PluginId, out var pluginMap)
+                && pluginMap.TryGetValue(hotkey, out RegisteredHotkey? samePluginResult)
+                && IsOther(samePluginResult, candidate))
+            {
+                return samePluginResult;
+            }
+        }
+        else
+        {
+            foreach (var pluginMap in _enabledResultHotkeys.Values)
+            {
+                if (pluginMap.TryGetValue(hotkey, out RegisteredHotkey? resultEntry) && IsOther(resultEntry, candidate))
+                    return resultEntry;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Returns the configured hotkey for <paramref name="hotkeyInfo"/>, or <see langword="default"/> if disabled.
+    /// </summary>
+    private Hotkey ResolveConfiguredHotkey(HotkeyInfo hotkeyInfo)
+    {
         if (_settings.Hotkeys.TryGetValue(hotkeyInfo.Id, out string? userHotkey))
         {
             userHotkey = userHotkey.Trim();
             if (string.IsNullOrEmpty(userHotkey) && hotkeyInfo.CanBeDisabled)
-                // An empty string means the hotkey is disabled
                 return default;
 
-            if (Hotkey.TryParse(userHotkey, out Hotkey h))
-                return h;
+            if (Hotkey.TryParse(userHotkey, out Hotkey parsed))
+                return parsed;
 
-            _logger.LogError($"Invalid hotkey '{userHotkey}' for {hotkeyInfo}. Falling back to default");
+            _logger.LogError($"Invalid saved hotkey '{userHotkey}' for {hotkeyInfo}. Falling back to default");
         }
 
         if (!hotkeyInfo.DefaultHotkey.IsValid)
         {
-            _logger.LogError($"The default hotkey for {hotkeyInfo} is invalid: {hotkeyInfo.DefaultHotkey}");
+            if (hotkeyInfo.DefaultHotkey != default)
+                _logger.LogError($"The default hotkey for {hotkeyInfo} is invalid: {hotkeyInfo.DefaultHotkey}");
             return default;
         }
 
         return hotkeyInfo.DefaultHotkey;
     }
 
-    public void RegisterHotkey(GlobalHotkeyInfo hotkeyInfo, PluginMetadata? plugin) => RegisterHotkeyInternal(hotkeyInfo, plugin);
-    public void RegisterHotkey(AppHotkeyInfo hotkeyInfo, PluginMetadata? plugin) => RegisterHotkeyInternal(hotkeyInfo, plugin);
-    public void RegisterHotkey(ResultHotkeyInfo hotkeyInfo, PluginMetadata plugin) => RegisterHotkeyInternal(hotkeyInfo, plugin);
-    private void RegisterHotkeyInternal(HotkeyInfo hotkeyInfo, PluginMetadata? plugin)
+    public HotkeyConflict? RegisterHotkey(HotkeyInfo hotkeyInfo, PluginMetadata? plugin = null)
     {
-        // Register hotkey
-        if (!_allHotkeys.TryAdd(hotkeyInfo.Id, new(plugin?.ID, hotkeyInfo)))
+        HotkeyConflict? conflict = RegisterHotkeyInternal(hotkeyInfo, plugin, syncGlobalService: true);
+        HotkeysChanged?.Invoke();
+        return conflict;
+    }
+
+    public IReadOnlyList<HotkeyConflict> RegisterPluginHotkeys(PluginMetadata plugin, IEnumerable<HotkeyInfo> hotkeys)
+    {
+        List<HotkeyConflict> conflicts = [];
+        bool anyGlobal = false;
+
+        foreach (HotkeyInfo hotkeyInfo in hotkeys)
         {
-            _logger.LogError($"Failed to register hotkey {hotkeyInfo}: ID already registered");
-            return;
+            if (hotkeyInfo is GlobalHotkeyInfo)
+                anyGlobal = true;
+
+            HotkeyConflict? conflict = RegisterHotkeyInternal(hotkeyInfo, plugin, syncGlobalService: false);
+            if (conflict is not null)
+                conflicts.Add(conflict);
         }
 
-        // Get the hotkey that should be used
-        Hotkey hotkey = GetHotkey(hotkeyInfo);
-        if (!hotkey.IsValid)
-            return;     // Hotkey is disabled or invalid
+        if (anyGlobal)
+            SyncGlobalHotkeys();
 
-        // Enable the hotkey
-        UpdateHotkey(hotkeyInfo.Id, hotkey);
+        HotkeysChanged?.Invoke();
+        return conflicts;
+    }
+
+    private HotkeyConflict? RegisterHotkeyInternal(HotkeyInfo hotkeyInfo, PluginMetadata? plugin, bool syncGlobalService)
+    {
+        if (hotkeyInfo is ResultHotkeyInfo && plugin is null)
+        {
+            _logger.LogError($"Failed to register result hotkey '{hotkeyInfo.Id}': plugin metadata is required");
+            return null;
+        }
+
+        bool isPluginEnabled = plugin is null || !plugin.Disabled;
+        RegisteredHotkey entry = new(plugin?.ID, plugin?.Name, hotkeyInfo, isPluginEnabled);
+
+        Hotkey desiredHotkey;
+        Hotkey assignedHotkey = default;
+        HotkeyConflict? conflict = null;
+        bool activatedGlobal = false;
+
+        lock (_lock)
+        {
+            if (!_allHotkeys.TryAdd(hotkeyInfo.Id, entry))
+            {
+                _logger.LogError($"Failed to register hotkey '{hotkeyInfo.Id}': ID already registered");
+                return null;
+            }
+
+            _orderedHotkeys.Add(entry);
+            desiredHotkey = ResolveConfiguredHotkey(hotkeyInfo);
+
+            if (desiredHotkey.IsValid)
+            {
+                if (!isPluginEnabled)
+                {
+                    // Keep configured hotkey visible in Settings while plugin is disabled, without activating it
+                    assignedHotkey = desiredHotkey;
+                }
+                else if (IsHotkeyAvailableNoLock(entry, desiredHotkey, out string? reason))
+                {
+                    ActivateEntryNoLock(entry, desiredHotkey);
+                    assignedHotkey = desiredHotkey;
+                    activatedGlobal = hotkeyInfo is GlobalHotkeyInfo;
+                }
+                else
+                {
+                    _logger.LogError($"Failed to activate hotkey '{hotkeyInfo}' ({desiredHotkey}): {reason}");
+                    conflict = new HotkeyConflict(hotkeyInfo.Id, hotkeyInfo.Name, plugin?.Name, desiredHotkey, reason);
+                }
+            }
+        }
+
+        SetHotkeyProperty(hotkeyInfo, assignedHotkey);
+
+        if (syncGlobalService && activatedGlobal)
+            SyncGlobalHotkeys();
+
+        return conflict;
+    }
+
+    /// <summary>
+    /// Activates or deactivates all hotkeys registered by a plugin without erasing the user's saved bindings.
+    /// </summary>
+    public IReadOnlyList<HotkeyConflict> SetPluginHotkeysEnabled(string pluginId, bool enabled)
+    {
+        List<HotkeyConflict> conflicts = [];
+        List<(HotkeyInfo Info, Hotkey Value)> propertyUpdates = [];
+        bool globalChanged = false;
+
+        lock (_lock)
+        {
+            foreach (RegisteredHotkey entry in _orderedHotkeys)
+            {
+                if (!string.Equals(entry.PluginId, pluginId, StringComparison.Ordinal))
+                    continue;
+
+                if (entry.IsPluginEnabled == enabled)
+                    continue;
+
+                entry.IsPluginEnabled = enabled;
+
+                if (!enabled)
+                {
+                    if (entry.ActiveHotkey != default)
+                    {
+                        DeactivateEntryNoLock(entry);
+                        if (entry.Info is GlobalHotkeyInfo)
+                            globalChanged = true;
+                    }
+                }
+                else
+                {
+                    Hotkey desired = entry.Info.Hotkey.IsValid
+                        ? entry.Info.Hotkey
+                        : ResolveConfiguredHotkey(entry.Info);
+
+                    if (!desired.IsValid)
+                        continue;
+
+                    if (IsHotkeyAvailableNoLock(entry, desired, out string? reason))
+                    {
+                        ActivateEntryNoLock(entry, desired);
+                        propertyUpdates.Add((entry.Info, desired));
+                        if (entry.Info is GlobalHotkeyInfo)
+                            globalChanged = true;
+                    }
+                    else
+                    {
+                        _logger.LogError($"Failed to re-enable hotkey '{entry.Info}' ({desired}): {reason}");
+                        propertyUpdates.Add((entry.Info, default));
+                        conflicts.Add(new HotkeyConflict(entry.Info.Id, entry.Info.Name, entry.PluginName, desired, reason));
+                    }
+                }
+            }
+        }
+
+        foreach (var (info, value) in propertyUpdates)
+            SetHotkeyProperty(info, value);
+
+        if (globalChanged)
+            SyncGlobalHotkeys();
+
+        HotkeysChanged?.Invoke();
+        return conflicts;
     }
 
     public void UnregisterHotkey(string hotkeyId)
     {
-        // Get registered hotkey
-        if (!_allHotkeys.ContainsKey(hotkeyId))
+        bool globalChanged = false;
+        HotkeyInfo? removedInfo = null;
+
+        lock (_lock)
         {
-            _logger.LogError($"Cannot un-register non-registered hotkey '{hotkeyId}'");
-            return;
+            if (!_allHotkeys.Remove(hotkeyId, out RegisteredHotkey? entry))
+            {
+                _logger.LogError($"Cannot unregister non-registered hotkey '{hotkeyId}'");
+                return;
+            }
+
+            _orderedHotkeys.Remove(entry);
+
+            if (entry.ActiveHotkey != default)
+            {
+                DeactivateEntryNoLock(entry);
+                if (entry.Info is GlobalHotkeyInfo)
+                    globalChanged = true;
+            }
+
+            removedInfo = entry.Info;
         }
 
-        // Disable hotkey
-        UpdateHotkey(hotkeyId, default, forceDisable: true);
-        _allHotkeys.Remove(hotkeyId);
+        if (removedInfo is not null)
+            SetHotkeyProperty(removedInfo, default);
+
+        if (globalChanged)
+            SyncGlobalHotkeys();
+
+        HotkeysChanged?.Invoke();
     }
 
-    public void UpdateHotkey(string hotkeyId, Hotkey newHotkey) => UpdateHotkey(hotkeyId, newHotkey, forceDisable: false);
-    private void UpdateHotkey(string hotkeyId, Hotkey newHotkey, bool forceDisable)
+    public bool UpdateHotkey(string hotkeyId, Hotkey newHotkey) => UpdateHotkey(hotkeyId, newHotkey, out _);
+
+    public bool UpdateHotkey(string hotkeyId, Hotkey newHotkey, out string? errorReason)
     {
-        bool disabling = newHotkey == default;
+        bool globalChanged = false;
+        bool shouldSaveSettings = false;
+        HotkeyInfo? updatedInfo = null;
 
-        // Get registered hotkey
-        if (!_allHotkeys.TryGetValue(hotkeyId, out var registeredHotkey))
+        lock (_lock)
         {
-            _logger.LogError($"Cannot update non-registered hotkey '{hotkeyId}'");
+            if (!_allHotkeys.TryGetValue(hotkeyId, out RegisteredHotkey? entry))
+            {
+                errorReason = $"Hotkey '{hotkeyId}' is not registered";
+                _logger.LogError($"Cannot update non-registered hotkey '{hotkeyId}'");
+                return false;
+            }
+
+            bool disabling = newHotkey == default;
+
+            if (entry.Info.Hotkey == newHotkey && (!entry.IsPluginEnabled || entry.ActiveHotkey == newHotkey))
+            {
+                errorReason = null;
+                return true;
+            }
+
+            if (disabling)
+            {
+                if (!entry.Info.CanBeDisabled)
+                {
+                    errorReason = "This hotkey cannot be disabled";
+                    _logger.LogError($"Tried to disable non-disablable hotkey '{entry.Info}'");
+                    return false;
+                }
+            }
+            else if (!IsHotkeyAvailableNoLock(entry, newHotkey, out string? reason))
+            {
+                errorReason = reason;
+                _logger.LogError($"Cannot update hotkey '{entry.Info}' to '{newHotkey}': {reason}");
+                return false;
+            }
+
+            if (entry.ActiveHotkey != default)
+            {
+                DeactivateEntryNoLock(entry);
+                if (entry.Info is GlobalHotkeyInfo)
+                    globalChanged = true;
+            }
+
+            updatedInfo = entry.Info;
+
+            if (!disabling && entry.IsPluginEnabled)
+            {
+                ActivateEntryNoLock(entry, newHotkey);
+                if (entry.Info is GlobalHotkeyInfo)
+                    globalChanged = true;
+            }
+
+            // Persist user customization (omit entry when it matches default to keep Settings.json clean)
+            if (newHotkey == entry.Info.DefaultHotkey)
+                _settings.Hotkeys.Remove(hotkeyId);
+            else
+                _settings.Hotkeys[hotkeyId] = disabling ? string.Empty : newHotkey.ToString();
+
+            shouldSaveSettings = true;
+        }
+
+        if (updatedInfo is not null)
+            SetHotkeyProperty(updatedInfo, newHotkey);
+
+        if (shouldSaveSettings)
+            _settings.Save();
+
+        if (globalChanged)
+            SyncGlobalHotkeys();
+
+        errorReason = null;
+        return true;
+    }
+
+    private void ActivateEntryNoLock(RegisteredHotkey entry, Hotkey hotkey)
+    {
+        entry.ActiveHotkey = hotkey;
+
+        switch (entry.Info)
+        {
+            case GlobalHotkeyInfo:
+                _enabledGlobalHotkeys[hotkey] = entry;
+                break;
+
+            case AppHotkeyInfo:
+                _enabledAppHotkeys[hotkey] = entry;
+                break;
+
+            case ResultHotkeyInfo:
+                if (!_enabledResultHotkeys.TryGetValue(entry.PluginId!, out var pluginMap))
+                {
+                    pluginMap = [];
+                    _enabledResultHotkeys[entry.PluginId!] = pluginMap;
+                }
+                pluginMap[hotkey] = entry;
+                break;
+
+            default:
+                throw new InvalidOperationException($"Unknown hotkey type: {entry.Info.GetType().Name}");
+        }
+    }
+
+    private void DeactivateEntryNoLock(RegisteredHotkey entry)
+    {
+        Hotkey previous = entry.ActiveHotkey;
+        if (previous == default)
             return;
-        }
-        // Don't do anything if the new hotkey is the same
-        if (registeredHotkey.info.Hotkey == newHotkey)
-            return;
 
-        // Ensure the new hotkey does not conflict with an existing one
-        if (!disabling)
-        {
-            string? nonAvailabilityReason;
-            bool hotkeyAvailable = registeredHotkey.info switch
-            {
-                GlobalHotkeyInfo => IsGlobalHotkeyAvailable(newHotkey, out nonAvailabilityReason),
-                AppHotkeyInfo => IsAppHotkeyAvailable(newHotkey, out nonAvailabilityReason),
-                ResultHotkeyInfo => IsResultHotkeyAvailable(registeredHotkey.pluginId!, newHotkey, out nonAvailabilityReason),
-                _ => throw new InvalidOperationException()
-            };
-            if (!hotkeyAvailable)
-            {
-                _logger.LogError(
-                    $"Cannot update hotkey '{registeredHotkey.info}' to '{newHotkey}': {nonAvailabilityReason}");
-                return;
-            }
-        }
-        // Ensure the hotkey can be disabled
-        else
-        {
-            if (!registeredHotkey.info.CanBeDisabled && !forceDisable)
-            {
-                _logger.LogError($"Tried to disable non-disablable hotkey '{registeredHotkey.info}'");
-                return;
-            }
-        }
+        entry.ActiveHotkey = default;
 
-        // Disable previous hotkey
-        if (registeredHotkey.info.Hotkey != default)
+        switch (entry.Info)
         {
-            switch (registeredHotkey.info)
-            {
-                case GlobalHotkeyInfo globalInfo:
-                    _enabledGlobalHotkeys.Remove(globalInfo.Hotkey);
+            case GlobalHotkeyInfo:
+                _enabledGlobalHotkeys.Remove(previous);
+                break;
 
-                    if (globalInfo.Hotkey == _startMenuHotkey)
-                        _adminHelperClient.SetBlockWindowsKey(false);
-                    break;
-                case AppHotkeyInfo appInfo:
-                    _enabledAppHotkeys.Remove(appInfo.Hotkey);
-                    break;
-                case ResultHotkeyInfo resultInfo:
-                    _enabledResultHotkeys[registeredHotkey.pluginId!].Remove(resultInfo.Hotkey);
-                    break;
-                default:
-                    throw new InvalidOperationException();
-            }
+            case AppHotkeyInfo:
+                _enabledAppHotkeys.Remove(previous);
+                break;
+
+            case ResultHotkeyInfo:
+                if (entry.PluginId is not null
+                    && _enabledResultHotkeys.TryGetValue(entry.PluginId, out var pluginMap))
+                {
+                    pluginMap.Remove(previous);
+                }
+                break;
+
+            default:
+                throw new InvalidOperationException($"Unknown hotkey type: {entry.Info.GetType().Name}");
+        }
+    }
+
+    private void SyncGlobalHotkeys()
+    {
+        Hotkey[] snapshot;
+        lock (_lock)
+        {
+            snapshot = [.. _enabledGlobalHotkeys.Keys];
         }
 
-        registeredHotkey.info.Hotkey = newHotkey;
-        if (!disabling)
+        try
         {
-            // Update & enable new hotkey
-            switch (registeredHotkey.info)
-            {
-                case GlobalHotkeyInfo globalInfo:
-                    if (newHotkey == _startMenuHotkey)
-                        _adminHelperClient.SetBlockWindowsKey(true);
+            _globalHotkeyService.SetRegisteredHotkeys(snapshot);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, $"Failed to synchronize registered global hotkeys with AdminHelper");
+        }
+    }
 
-                    _enabledGlobalHotkeys[newHotkey] = globalInfo;
-                    break;
-                case AppHotkeyInfo appInfo:
-                    _enabledAppHotkeys[newHotkey] = appInfo;
-                    break;
-                case ResultHotkeyInfo resultInfo:
-                    if (!_enabledResultHotkeys.TryGetValue(registeredHotkey.pluginId!, out var pluginResultHotkeys))
-                    {
-                        pluginResultHotkeys = [];
-                        _enabledResultHotkeys[registeredHotkey.pluginId!] = pluginResultHotkeys;
-                    }
-                    pluginResultHotkeys[newHotkey] = resultInfo;
-                    break;
-                default:
-                    throw new InvalidOperationException();
+    /// <summary>
+    /// Attempts to handle a key press inside Flow Launcher's main window by matching registered
+    /// Result or App hotkeys.
+    /// </summary>
+    /// <returns>True if the key event was consumed and should be marked handled.</returns>
+    public bool TryHandleKeyDown(
+        Hotkey pressedHotkey,
+        Result? selectedResult,
+        string? selectedPluginId,
+        bool isContextMenuSelected,
+        Func<ActionContext> createActionContext,
+        Action hideWindow)
+    {
+        if (!pressedHotkey.IsValid || pressedHotkey.MainKey == Key.None)
+            return false;
+
+        ResultHotkeyInfo? matchedResultHotkey = null;
+        AppHotkeyInfo? matchedAppHotkey = null;
+
+        lock (_lock)
+        {
+            if (!isContextMenuSelected
+                && selectedResult is not null
+                && selectedPluginId is not null
+                && _enabledResultHotkeys.TryGetValue(selectedPluginId, out var pluginMap)
+                && pluginMap.TryGetValue(pressedHotkey, out RegisteredHotkey? resultEntry))
+            {
+                matchedResultHotkey = (ResultHotkeyInfo)resultEntry.Info;
             }
+            else if (_enabledAppHotkeys.TryGetValue(pressedHotkey, out RegisteredHotkey? appEntry))
+            {
+                matchedAppHotkey = (AppHotkeyInfo)appEntry.Info;
+            }
+        }
+
+        if (matchedResultHotkey is not null && selectedResult is not null)
+        {
+            // Hybrid Option C: per-result handler takes precedence over the plugin's shared handler
+            if (selectedResult.HotkeyActions is { } actions
+                && actions.TryGetValue(matchedResultHotkey.Id, out ResultHotkeyHandler perResultHandler)
+                && perResultHandler.HasHandler)
+            {
+                ActionContext context = createActionContext();
+                _ = ExecuteResultHotkeyAsync(matchedResultHotkey, () => perResultHandler.ExecuteAsync(context), hideWindow);
+                return true;
+            }
+
+            if (matchedResultHotkey.HasHandler && SafeCanExecuteResult(matchedResultHotkey, selectedResult))
+            {
+                ActionContext context = createActionContext();
+                _ = ExecuteResultHotkeyAsync(
+                    matchedResultHotkey,
+                    () => matchedResultHotkey.ExecuteAsync(selectedResult, context),
+                    hideWindow);
+                return true;
+            }
+
+            return false;
+        }
+
+        if (matchedAppHotkey is not null)
+        {
+            if (!matchedAppHotkey.HasHandler || !SafeCanExecuteApp(matchedAppHotkey))
+                return false;
+
+            _ = ExecuteAppHotkeyAsync(matchedAppHotkey);
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool SafeCanExecuteResult(ResultHotkeyInfo hotkeyInfo, Result result)
+    {
+        if (hotkeyInfo.CanExecute is null)
+            return true;
+
+        try
+        {
+            return hotkeyInfo.CanExecute(result);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, $"Error in CanExecute for result hotkey '{hotkeyInfo}'");
+            return false;
+        }
+    }
+
+    private bool SafeCanExecuteApp(AppHotkeyInfo hotkeyInfo)
+    {
+        if (hotkeyInfo.CanExecute is null)
+            return true;
+
+        try
+        {
+            return hotkeyInfo.CanExecute();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, $"Error in CanExecute for app hotkey '{hotkeyInfo}'");
+            return false;
+        }
+    }
+
+    private async Task ExecuteResultHotkeyAsync(
+        ResultHotkeyInfo hotkeyInfo,
+        Func<ValueTask<bool>> invoke,
+        Action hideWindow)
+    {
+        try
+        {
+            bool shouldHide = await invoke();
+            if (shouldHide)
+                hideWindow();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, $"Error while executing result hotkey '{hotkeyInfo}'");
+        }
+    }
+
+    private async Task ExecuteAppHotkeyAsync(AppHotkeyInfo hotkeyInfo)
+    {
+        try
+        {
+            await hotkeyInfo.ExecuteAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, $"Error while executing app hotkey '{hotkeyInfo}'");
         }
     }
 
     /// <summary>
     /// Gets the hotkey information for the given hotkey ID.
     /// </summary>
-    /// <exception cref="KeyNotFoundException"></exception>
+    /// <exception cref="KeyNotFoundException"/>
     public HotkeyInfo GetHotkeyInformation(string id)
     {
-        if (_allHotkeys.TryGetValue(id, out var hotkeyInfo))
-            return hotkeyInfo.info;
+        if (TryGetHotkeyInformation(id, out HotkeyInfo? info))
+            return info;
 
         throw new KeyNotFoundException($"Hotkey '{id}' not registered");
     }
 
-    /// <inheritdoc cref="KeyboardManager.GetPressedKeys"/>
-    public Task<PressedKeys> GetPressedKeysAsync(CancellationToken cancellationToken = default)
+    public bool TryGetHotkeyInformation(string id, [NotNullWhen(true)] out HotkeyInfo? info)
     {
-        return _adminHelperClient.GetPressedKeysAsync(cancellationToken);
+        lock (_lock)
+        {
+            if (_allHotkeys.TryGetValue(id, out RegisteredHotkey? entry))
+            {
+                info = entry.Info;
+                return true;
+            }
+        }
+
+        info = null;
+        return false;
     }
 
-    /// <summary>
-    /// Returns the last global hotkey combination that was pressed, regardless of whether it is registered or not.
-    /// </summary>
-    /// <remarks>If no global hotkey was triggered yet, returns <see langword="default"/>.</remarks>
-    public Hotkey GetLastGlobalHotkey()
+    public IReadOnlyList<GlobalHotkeyInfo> GetCoreGlobalHotkeys()
     {
-        lock (_lastGlobalHotkeyLock)
-            return _lastGlobalHotkey;
+        lock (_lock)
+        {
+            return [.. _orderedHotkeys
+                .Where(static e => e.PluginId is null && e.Info is GlobalHotkeyInfo)
+                .Select(static e => (GlobalHotkeyInfo)e.Info)];
+        }
+    }
+
+    public IReadOnlyList<AppHotkeyInfo> GetCoreAppHotkeys()
+    {
+        lock (_lock)
+        {
+            return [.. _orderedHotkeys
+                .Where(static e => e.PluginId is null && e.Info is AppHotkeyInfo)
+                .Select(static e => (AppHotkeyInfo)e.Info)];
+        }
+    }
+
+    public IReadOnlyList<HotkeyInfo> GetPluginHotkeys(string pluginId)
+    {
+        lock (_lock)
+        {
+            return [.. _orderedHotkeys
+                .Where(e => string.Equals(e.PluginId, pluginId, StringComparison.Ordinal))
+                .Select(static e => e.Info)];
+        }
+    }
+
+    private static void SetHotkeyProperty(HotkeyInfo info, Hotkey value)
+    {
+        if (info.Hotkey == value)
+            return;
+
+        Dispatcher? dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+            dispatcher.Invoke(() => info.Hotkey = value);
+        else
+            info.Hotkey = value;
     }
 
     public void Dispose()
     {
-        _adminHelperClient.OnHotkeyTriggered -= OnGlobalHotkeyTriggered;
-        _adminHelperClient.Dispose();
+        if (Interlocked.Exchange(ref _disposed, true))
+            return;
+
+        _settings.PropertyChanged -= OnSettingsPropertyChanged;
+        _globalHotkeyService.OnHotkeyTriggered -= OnGlobalHotkeyTriggered;
+        _globalHotkeyService.OnHotkeyRecorded -= HandleGlobalHotkeyRecorded;
+        _globalHotkeyService.Dispose();
     }
 }

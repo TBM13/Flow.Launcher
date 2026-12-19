@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.IO;
-using System.Windows.Input;
 using Flow.Launcher.Interop.Programs;
 using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.PluginSDK;
@@ -158,27 +157,24 @@ public sealed partial class Win32Program : IProgram, IEquatable<Win32Program>
             ToolTip = string.IsNullOrEmpty(subtitle)
                 ? $"{title}\n{ExecutablePath}"
                 : $"{title}\n{ExecutablePath}\n\n{subtitle}",
-            Action = c =>
+            Action = _ =>
             {
-                if (c.PressedKeys.OnlyModifiersPressed(ModifierKeys.Control))
-                {
-                    FileExplorerHelper.OpenFolderAndSelectFile(FullPath);
-                    return true;
-                }
-
-                bool runAsAdmin = c.PressedKeys.OnlyModifiersPressed(ModifierKeys.Control | ModifierKeys.Shift);
-                Launch(context, runAsAdmin ? "runas" : string.Empty);
+                Launch(context, string.Empty);
                 return true;
             }
         };
     }
 
-    public IEnumerable<Result> CreateContextMenus(PluginInitContext context)
+    public IEnumerable<Result> CreateContextMenus(
+        PluginInitContext context,
+        HotkeyInfo? openContainingFolderHotkey = null,
+        HotkeyInfo? runAsAdminHotkey = null)
     {
         yield return new Result
         {
             Title = "Run as administrator",
             IconOrGlyph = "\xe7ef",
+            Hotkey = runAsAdminHotkey,
             Action = _ =>
             {
                 Launch(context, "runas");
@@ -201,6 +197,7 @@ public sealed partial class Win32Program : IProgram, IEquatable<Win32Program>
         {
             Title = "Open containing folder",
             IconOrGlyph = "\xe838",
+            Hotkey = openContainingFolderHotkey,
             Action = _ =>
             {
                 FileExplorerHelper.OpenFolderAndSelectFile(FullPath);
@@ -223,7 +220,7 @@ public sealed partial class Win32Program : IProgram, IEquatable<Win32Program>
         }
     }
 
-    private void Launch(PluginInitContext context, string verb)
+    internal void Launch(PluginInitContext context, string verb)
     {
         _ = Task.Run(() =>
         {

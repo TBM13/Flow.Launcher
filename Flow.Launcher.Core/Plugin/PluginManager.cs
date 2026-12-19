@@ -1,8 +1,10 @@
 ﻿using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
+using Flow.Launcher.Core.Hotkeys;
 using Flow.Launcher.Core.UserSettings;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
+using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Plugins;
 using Flow.Launcher.PluginSDK.Plugins.Interfaces;
 using Microsoft.Extensions.Logging;
@@ -43,6 +45,7 @@ public class PluginManager : IAsyncDisposable
 
     private readonly ILoggerFactory _loggerFactory;
     private readonly PluginSDK.Logging.Logger<PluginManager> _logger;
+    private readonly HotkeyManager? _hotkeyManager;
     private readonly PluginMetadata[] _plugins;
     private readonly PluginEntry[] _entries;
     private readonly FrozenDictionary<string, PluginEntry> _pluginsById;
@@ -54,15 +57,16 @@ public class PluginManager : IAsyncDisposable
     private volatile PluginMetadata[] _initializedPlugins = [];
     private bool _disposed;
 
-    public PluginManager(ILoggerFactory loggerFactory)
-        : this(loggerFactory, DefaultPlugins)
+    public PluginManager(ILoggerFactory loggerFactory, HotkeyManager hotkeyManager)
+        : this(loggerFactory, DefaultPlugins, hotkeyManager)
     {
     }
 
-    internal PluginManager(ILoggerFactory loggerFactory, IEnumerable<PluginMetadata> plugins)
+    internal PluginManager(ILoggerFactory loggerFactory, IEnumerable<PluginMetadata> plugins, HotkeyManager? hotkeyManager = null)
     {
         _loggerFactory = loggerFactory;
         _logger = new(loggerFactory);
+        _hotkeyManager = hotkeyManager;
         _plugins = [.. plugins];
         _entries = new PluginEntry[_plugins.Length];
 
@@ -159,6 +163,8 @@ public class PluginManager : IAsyncDisposable
             .Where(e => e.State == PluginInitState.Initialized)
             .Select(e => e.Metadata)];
 
+        RegisterInitializedPluginHotkeys(api);
+
         List<string> failed = [.. _entries
             .Where(p => p.State == PluginInitState.Failed)
             .Select(p => p.Metadata.Name)];
@@ -169,6 +175,49 @@ public class PluginManager : IAsyncDisposable
             api?.ShowMsg(
                 "Fail to Init Plugins",
                 $"Plugins: {string.Join(",", failed)} - fail to load and would be disabled, please contact plugin creator for help",
+                string.Empty,
+                false);
+        }
+    }
+
+    private void RegisterInitializedPluginHotkeys(IPublicAPI? api)
+    {
+        if (_hotkeyManager is null)
+            return;
+
+        List<HotkeyConflict> allConflicts = [];
+
+        // Register in deterministic plugin order after concurrent initialization completes
+        foreach (PluginEntry entry in _entries)
+        {
+            if (entry.State != PluginInitState.Initialized)
+                continue;
+
+            if (entry.Metadata.Plugin is not IHotkeysProvider provider)
+                continue;
+
+            try
+            {
+                IEnumerable<HotkeyInfo> hotkeys = provider.RegisterHotkeys();
+                IReadOnlyList<HotkeyConflict> conflicts = _hotkeyManager.RegisterPluginHotkeys(entry.Metadata, hotkeys);
+                allConflicts.AddRange(conflicts);
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, $"Failed to register hotkeys for plugin <{entry.Metadata.Name}>");
+            }
+        }
+
+        if (allConflicts.Count > 0)
+        {
+            string summary = string.Join(
+                "\n",
+                allConflicts.Select(static c =>
+                    $"{(c.PluginName is not null ? $"{c.PluginName}: " : string.Empty)}{c.HotkeyName} ({c.ConflictingHotkey.ToDisplayString()}) - {c.Reason}"));
+
+            api?.ShowMsg(
+                "Hotkey Conflict",
+                $"Some plugin hotkeys were disabled due to conflicts:\n{summary}",
                 string.Empty,
                 false);
         }

@@ -26,7 +26,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly PluginSDK.Logging.Logger<MainViewModel> _logger;
     private readonly ISettingsAPI _settings;
     private readonly PluginManager _pluginManager;
-    private readonly HotkeyManager _hotkeyManager;
     private readonly IImageLoader _imageLoader;
 
     private Query? _lastQuery;
@@ -43,12 +42,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool _taskbarShownByFlow = false;
 
     public MainViewModel(ILoggerFactory loggerFactory,
-        ISettingsAPI settings, PluginManager pluginManager, HotkeyManager hotkeyManager,
+        ISettingsAPI settings, PluginManager pluginManager,
         IImageLoader imageLoader)
     {
         _logger = new(loggerFactory);
         _pluginManager = pluginManager;
-        _hotkeyManager = hotkeyManager;
         _imageLoader = imageLoader;
 
         _queryText = "";
@@ -141,7 +139,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private async Task LoadContextMenuAsync()
+    internal async Task LoadContextMenuAsync()
     {
         if (!ContextMenuSelected)
         {
@@ -152,10 +150,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 || _pluginManager.GetPluginForId(selected.PluginID)?.Plugin is not IContextMenu)
                 return;
 
-            var context = await CreateActionContextAsync(selected);
-            if (ContextMenuSelected || _results.SelectedItem != selected)
-                return;
-
+            var context = CreateActionContext(selected);
             var results = await _pluginManager.GetContextMenusForPluginAsync(selected.PluginID, selected.Result, context);
             if (ContextMenuSelected || _results.SelectedItem != selected || results.Count == 0)
                 return;
@@ -191,7 +186,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void AutocompleteQuery()
+    internal void AutocompleteQuery()
     {
         Result? result = SelectedResults.SelectedItem?.Result;
         if (result is not null && !ContextMenuSelected)
@@ -214,14 +209,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private async Task OpenResultAsync()
+    internal async Task OpenResultAsync()
     {
         var selectedItem = SelectedResults.SelectedItem;
         if (selectedItem is null)
             return;
 
         var result = selectedItem.Result;
-        var context = await CreateActionContextAsync(selectedItem);
+        var context = CreateActionContext(selectedItem);
         var hideWindow = await result.ExecuteAsync(context);
 
         if (hideWindow)
@@ -231,7 +226,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _userSelectedRecord.Add(result, _lastQuery);
     }
 
-    private async Task<ActionContext> CreateActionContextAsync(ResultViewModel selectedItem)
+    internal ActionContext CreateActionContext(ResultViewModel selectedItem)
     {
         var positionFunc = selectedItem.GetScreenCenterPoint
             ?? throw new NullReferenceException(nameof(selectedItem.GetScreenCenterPoint));
@@ -239,8 +234,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         return new ActionContext
         {
-            // not null means pressing modifier key + number, should ignore the modifier key
-            PressedKeys = await _hotkeyManager.GetPressedKeysAsync(),
             ResultPosition = position
         };
     }
@@ -254,7 +247,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void Esc()
+    internal void Esc()
     {
         if (ContextMenuSelected)
             SelectedResults = _results;
@@ -286,14 +279,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void IncreaseWidth()
+    internal void IncreaseWidth()
     {
         MainWindowWidth += 100;
         MainWindowLeft -= 50;
     }
 
     [RelayCommand]
-    private void DecreaseWidth()
+    internal void DecreaseWidth()
     {
         if (MainWindowWidth - 100 < 400)
             MainWindowWidth = 400;
@@ -305,14 +298,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void IncreaseMaxResult()
+    internal void IncreaseMaxResult()
     {
         if (_settings.MaxResultsToShow < 17)
             _settings.MaxResultsToShow++;
     }
 
     [RelayCommand]
-    private void DecreaseMaxResult()
+    internal void DecreaseMaxResult()
     {
         if (_settings.MaxResultsToShow > 2)
             _settings.MaxResultsToShow--;
@@ -555,7 +548,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void TogglePreview()
+    internal void TogglePreview()
     {
         if (InternalPreviewVisible)
             HidePreview();

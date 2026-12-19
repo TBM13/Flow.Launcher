@@ -2,30 +2,32 @@
 using System.Security.Principal;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Flow.Launcher.Interop.Input;
 
 namespace Flow.Launcher.AdminHelper.IPC;
 
 public enum AdminHelperMessageType
 {
     HotkeyTriggered,
-    GetPressedKeys,
-    PressedKeysResult,
+    HotkeyRecorded,
 
-    BlockWindowsKey,
-    DontBlockWindowsKey,
+    SetRegisteredHotkeys,
+    SetRecordingMode,
+    SetPaused,
+    SetIgnoreHotkeysOnFullscreen,
 
     RegisterScheduledTask,
     UnregisterScheduledTask
 }
 
+public readonly record struct AdminHelperHotkey(int MainKey, int Modifiers);
+
 public sealed record AdminHelperMessage
 {
     public AdminHelperMessageType Type { get; init; }
-    public int RequestId { get; init; }
     public int MainKey { get; init; }
     public int Modifiers { get; init; }
-    public ulong[]? PressedKeys { get; init; }
+    public bool Enabled { get; init; }
+    public AdminHelperHotkey[]? Hotkeys { get; init; }
 }
 
 public static class AdminHelperProtocol
@@ -35,22 +37,6 @@ public static class AdminHelperProtocol
 
     public static AdminHelperMessage? Deserialize(string json) =>
         JsonSerializer.Deserialize(json, AdminHelperJsonContext.Default.AdminHelperMessage);
-
-    public static AdminHelperMessage CreatePressedKeysResult(int requestId, PressedKeys pressedKeys) => new()
-    {
-        Type = AdminHelperMessageType.PressedKeysResult,
-        RequestId = requestId,
-        PressedKeys = pressedKeys.ToBits()
-    };
-
-    public static PressedKeys GetPressedKeys(AdminHelperMessage message)
-    {
-        ulong[] bits = message.PressedKeys ?? throw new InvalidDataException("Pressed-key state is missing");
-        if (bits.Length != 4)
-            throw new InvalidDataException("Pressed-key state must contain four bitmap segments");
-
-        return PressedKeys.FromBits(bits);
-    }
 
     public static string GetCurrentUserPipeName()
     {

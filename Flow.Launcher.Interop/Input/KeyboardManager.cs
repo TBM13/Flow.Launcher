@@ -11,21 +11,33 @@ using Windows.Win32.UI.WindowsAndMessaging;
 namespace Flow.Launcher.Interop.Input;
 
 /// <summary>
-/// Manages global keyboard hooks to detect hotkeys, pressed keys, etc.
+/// Manages global keyboard hooks to detect and optionally suppress global hotkeys.
 /// </summary>
 /// <remarks>Only one instance of this class can be active at a time.</remarks>
 public sealed class KeyboardManager : IDisposable
 {
     /// <summary>
-    /// Invoked when a hotkey is triggered.
+    /// Invoked on non-repeat KeyDown for modifier + main-key combinations.
     /// <para/>
-    /// If the subscriber returns true, the KeyUp event from the hotkey's last pressed key
+    /// If the subscriber returns true, the KeyDown (along with repeats and matching KeyUp)
     /// will be blocked from reaching the OS and other apps.
     /// </summary>
     /// <remarks>
-    /// Invoked from the hook callback directly, so subscribers must execute as quick as possible.
+    /// Invoked from the hook callback directly, so subscribers must execute as quickly as possible.
     /// </remarks>
-    public event Func<Hotkey, bool>? OnHotkeyTriggered;
+    public event Func<Hotkey, bool>? OnKeyDownHotkey;
+
+    /// <summary>
+    /// Invoked on KeyUp for hotkey combinations that were not already suppressed on KeyDown
+    /// (notably modifier-only combinations such as Win or Win+Shift).
+    /// <para/>
+    /// If the subscriber returns true, the KeyUp event from the released key
+    /// will be blocked from reaching the OS and other apps.
+    /// </summary>
+    /// <remarks>
+    /// Invoked from the hook callback directly, so subscribers must execute as quickly as possible.
+    /// </remarks>
+    public event Func<Hotkey, Key, bool>? OnKeyUpHotkey;
 
     private static KeyboardManager? _activeInstance;
     private uint _hookThreadId;
@@ -33,7 +45,7 @@ public sealed class KeyboardManager : IDisposable
     private Exception? _threadInitException;
     private const nuint SIMULATED_KEY_SIGNATURE = 0x4067AA5;
 
-    private PressedKeys _pressedKeys, _lastHotkeyKeys;
+    private PressedKeys _pressedKeys, _lastHotkeyKeys, _suppressedKeys;
     private bool _modifierPressedAfterKey;
     private readonly Lock _pressedKeysLock = new();
     private ManagerState _state;
@@ -138,7 +150,6 @@ public sealed class KeyboardManager : IDisposable
         }
         finally
         {
-            // Unhook
             hookId.Dispose();
         }
     }
@@ -155,7 +166,6 @@ public sealed class KeyboardManager : IDisposable
             catch { }
         }
 
-        // Let the next hook in the chain receive the key event (OS, some other app, etc.)
         return PInvoke.CallNextHookEx(default, nCode, wParam, lParam);
     }
 
@@ -179,11 +189,13 @@ public sealed class KeyboardManager : IDisposable
         uint msg = (uint)wParam.Value;
         if (msg is PInvoke.WM_KEYDOWN or PInvoke.WM_SYSKEYDOWN)
         {
+            Hotkey keyDownHotkey = default;
+            bool shouldEvaluateKeyDown = false;
+
             lock (_pressedKeysLock)
             {
                 // Since it is normal for us to miss KEYUP events of modifiers
-                // (e.g. when pressing CTRL+ALT+SUPR), lets ensure that our state
-                // matches their physical press state
+                // (e.g. when pressing CTRL+ALT+DEL), ensure our state matches physical press state
                 ReadOnlySpan<int> modifierVKs = [
                     (int)VIRTUAL_KEY.VK_LSHIFT,
                     (int)VIRTUAL_KEY.VK_RSHIFT,
@@ -197,7 +209,6 @@ public sealed class KeyboardManager : IDisposable
                 bool invalidState = false;
                 foreach (int vk in modifierVKs)
                 {
-                    // If modifier is pressed but physically up, our state is invalid
                     if (_pressedKeys.KeyPressed((uint)vk) && (PInvoke.GetAsyncKeyState(vk) & 0x8000) == 0)
                     {
                         _pressedKeys = _pressedKeys.ReleaseKey((uint)vk);
@@ -205,18 +216,22 @@ public sealed class KeyboardManager : IDisposable
                     }
                 }
 
-                // If a modifier's state was desynced and there are still keys pressed, lets reset
                 if (invalidState && _pressedKeys.PressedCount > 0)
                 {
                     _pressedKeys = default;
                     _lastHotkeyKeys = default;
+                    _suppressedKeys = default;
                     _modifierPressedAfterKey = false;
                     return PInvoke.CallNextHookEx(default, nCode, wParam, lParam);
                 }
 
-                // Windows sends continuous KEYDOWN events when a non-modifier key is held down
+                // Windows sends continuous KEYDOWN events when a key is held down
                 if (_pressedKeys.KeyPressed(vkCode))
-                    return PInvoke.CallNextHookEx(default, nCode, wParam, lParam);
+                {
+                    return _suppressedKeys.KeyPressed(vkCode)
+                        ? new LRESULT(1)
+                        : PInvoke.CallNextHookEx(default, nCode, wParam, lParam);
+                }
 
                 _pressedKeys = _pressedKeys.PressKey(vkCode);
                 if (key.IsModifierKey() && _pressedKeys.PressedModifiersCount < _pressedKeys.PressedCount)
@@ -225,6 +240,25 @@ public sealed class KeyboardManager : IDisposable
                 // Whatever key from the previous hotkey is still being pressed
                 // will now be part of a new hotkey
                 _lastHotkeyKeys = default;
+
+                if (!key.IsModifierKey() && !_modifierPressedAfterKey)
+                {
+                    keyDownHotkey = _pressedKeys.ToHotkey();
+                    shouldEvaluateKeyDown = keyDownHotkey.IsValid
+                        && keyDownHotkey.Modifiers != ModifierKeys.None
+                        && keyDownHotkey.MainKey != Key.None;
+                }
+            }
+
+            if (shouldEvaluateKeyDown && (OnKeyDownHotkey?.Invoke(keyDownHotkey) ?? false))
+            {
+                lock (_pressedKeysLock)
+                {
+                    _suppressedKeys = _suppressedKeys.PressKey(vkCode);
+                    _lastHotkeyKeys = _pressedKeys.ReleaseKey(vkCode);
+                }
+
+                return new LRESULT(1);
             }
         }
         else if (msg is PInvoke.WM_KEYUP or PInvoke.WM_SYSKEYUP)
@@ -232,12 +266,24 @@ public sealed class KeyboardManager : IDisposable
             Hotkey hotkey;
             lock (_pressedKeysLock)
             {
+                // If this key was suppressed on KeyDown, suppress its KeyUp as well and do not double-fire
+                if (_suppressedKeys.KeyPressed(vkCode))
+                {
+                    _suppressedKeys = _suppressedKeys.ReleaseKey(vkCode);
+                    _pressedKeys = _pressedKeys.ReleaseKey(vkCode);
+                    if (_pressedKeys.PressedModifiersCount == _pressedKeys.PressedCount)
+                        _modifierPressedAfterKey = false;
+
+                    return new LRESULT(1);
+                }
+
                 // Check if our state is valid
                 if (!_pressedKeys.KeyPressed(vkCode))
                 {
-                    // We missed the key down event for this key. Lets reset our state and ignore
+                    // We missed the key down event for this key. Reset state and ignore
                     _pressedKeys = default;
                     _lastHotkeyKeys = default;
+                    _suppressedKeys = default;
                     _modifierPressedAfterKey = false;
 
                     return PInvoke.CallNextHookEx(default, nCode, wParam, lParam);
@@ -246,10 +292,9 @@ public sealed class KeyboardManager : IDisposable
                 hotkey = _pressedKeys.ToHotkey();
                 bool wasModifierPressedAfterKey = _modifierPressedAfterKey;
 
-                // Update our state
+                // Update state
                 _pressedKeys = _pressedKeys.ReleaseKey(vkCode);
                 if (_pressedKeys.PressedModifiersCount == _pressedKeys.PressedCount)
-                    // Released all non-modifier keys
                     _modifierPressedAfterKey = false;
 
                 // If we are releasing a key from the last hotkey, ignore this event
@@ -259,21 +304,19 @@ public sealed class KeyboardManager : IDisposable
                     return PInvoke.CallNextHookEx(default, nCode, wParam, lParam);
                 }
 
-                // The key must be pressed after all the modifiers. E.g: Shift+K+Alt is not a hotkey
-                // The hotkey must also be valid and contain at least one modifier
+                // The key must be pressed after all modifiers. E.g: Shift+K+Alt is not a hotkey.
+                // Global hotkeys must also be valid and contain at least one modifier.
                 if (wasModifierPressedAfterKey || !hotkey.IsValid || hotkey.Modifiers == ModifierKeys.None)
                     return PInvoke.CallNextHookEx(default, nCode, wParam, lParam);
 
                 _lastHotkeyKeys = _pressedKeys;
             }
 
-            bool block = OnHotkeyTriggered?.Invoke(hotkey) ?? false;
+            bool block = OnKeyUpHotkey?.Invoke(hotkey, key) ?? false;
             if (block)
-                // Block the key event from reaching the OS and other apps
                 return new LRESULT(1);
         }
 
-        // Let the next hook in the chain receive the key event (OS, some other app, etc.)
         return PInvoke.CallNextHookEx(default, nCode, wParam, lParam);
     }
 
@@ -281,8 +324,13 @@ public sealed class KeyboardManager : IDisposable
     /// Sends the key event for the specified key to the OS, without processing it ourselves.
     /// </summary>
     public static void SimulateKeyEvent(Key key, bool isKeyUp)
+        => SimulateVirtualKeyEvent((ushort)KeyInterop.VirtualKeyFromKey(key), isKeyUp);
+
+    /// <summary>
+    /// Sends the key event for the specified virtual key code to the OS, without processing it ourselves.
+    /// </summary>
+    public static void SimulateVirtualKeyEvent(ushort vKey, bool isKeyUp)
     {
-        int vKey = KeyInterop.VirtualKeyFromKey(key);
         INPUT input = new()
         {
             type = INPUT_TYPE.INPUT_KEYBOARD,
@@ -304,15 +352,6 @@ public sealed class KeyboardManager : IDisposable
         }
     }
 
-    /// <summary>
-    /// Gets the keys that are currently pressed (down).
-    /// </summary>
-    public PressedKeys GetPressedKeys()
-    {
-        lock (_pressedKeysLock)
-            return _pressedKeys;
-    }
-
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _state, ManagerState.Disposed) == ManagerState.Disposed)
@@ -324,7 +363,6 @@ public sealed class KeyboardManager : IDisposable
 
     private void StopHookThread()
     {
-        // Tell the hook thread's message loop to wake up and exit
         uint threadId = Interlocked.Exchange(ref _hookThreadId, 0);
         if (threadId != 0)
             PInvoke.PostThreadMessage(threadId, PInvoke.WM_QUIT, default, default);

@@ -1,4 +1,5 @@
 ﻿using System.Windows.Controls;
+using Flow.Launcher.PluginSDK.Hotkeys;
 
 namespace Flow.Launcher.PluginSDK;
 
@@ -70,6 +71,37 @@ public record Result
     /// If the result of the function is true, Flow Launcher's window will be hidden.
     /// </remarks>
     public Func<ActionContext, ValueTask<bool>>? AsyncAction { get; set; }
+
+    /// <summary>
+    /// Optional per-result handlers for plugin-registered <see cref="ResultHotkeyInfo"/>s, keyed by hotkey ID.
+    /// <para/>
+    /// When present for a triggered hotkey ID, this handler takes precedence over the hotkey's
+    /// shared <see cref="ResultHotkeyInfo.OnHotkeyTriggered"/> handler.
+    /// </summary>
+    public Dictionary<string, ResultHotkeyHandler>? HotkeyActions { get; set; }
+
+    /// <summary>
+    /// Registers a synchronous per-result handler for a plugin-registered <see cref="ResultHotkeyInfo"/>.
+    /// </summary>
+    public Result AddHotkeyAction(string hotkeyId, Func<ActionContext, bool> action)
+    {
+        (HotkeyActions ??= new(StringComparer.Ordinal))[hotkeyId] = new ResultHotkeyHandler(action);
+        return this;
+    }
+
+    /// <summary>
+    /// Registers an asynchronous per-result handler for a plugin-registered <see cref="ResultHotkeyInfo"/>.
+    /// </summary>
+    public Result AddHotkeyAction(string hotkeyId, Func<ActionContext, ValueTask<bool>> asyncAction)
+    {
+        (HotkeyActions ??= new(StringComparer.Ordinal))[hotkeyId] = new ResultHotkeyHandler(asyncAction);
+        return this;
+    }
+
+    /// <summary>
+    /// Optional hotkey associated with this result (e.g., on context menu items) to render as a shortcut badge.
+    /// </summary>
+    public HotkeyInfo? Hotkey { get; set; }
 
     /// <summary>
     /// Priority of the current result.

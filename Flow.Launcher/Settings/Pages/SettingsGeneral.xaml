@@ -98,13 +98,13 @@
 
         <pluginsdk:SettingsCard
             Margin="0 14 0 0"
-            Description="Always open preview panel when Flow activates. Press {0} to toggle preview."
+            Description="{Binding AlwaysPreviewDescription}"
             Header="Always Preview">
             <pluginsdk:SettingsCard.HeaderIcon>
                 <pluginsdk:FontIcon Glyph="&#xe8a1;" />
             </pluginsdk:SettingsCard.HeaderIcon>
 
-            <pluginsdk:ToggleSwitch IsOn="{Binding Settings.AlwaysPreview}" ToolTip="{Binding AlwaysPreviewToolTip}" />
+            <pluginsdk:ToggleSwitch IsOn="{Binding Settings.AlwaysPreview}" />
         </pluginsdk:SettingsCard>
 
         <pluginsdk:SettingsCard

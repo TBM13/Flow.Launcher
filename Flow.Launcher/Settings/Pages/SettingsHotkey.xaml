@@ -4,7 +4,6 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="clr-namespace:Flow.Launcher.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:hotkeys="clr-namespace:Flow.Launcher.Core.Hotkeys;assembly=Flow.Launcher.Core"
     xmlns:local="clr-namespace:Flow.Launcher.Settings.Pages"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:pluginsdk="http://schemas.flowlauncher.com/pluginsdk"
@@ -18,163 +17,52 @@
             FontSize="30"
             Text="Hotkeys" />
 
-        <pluginsdk:SettingsExpander Description="Enter shortcut to show/hide Flow Launcher." Header="Open Flow Launcher">
-            <pluginsdk:SettingsExpander.HeaderIcon>
-                <pluginsdk:FontIcon Glyph="&#xeda7;" />
-            </pluginsdk:SettingsExpander.HeaderIcon>
+        <TextBlock
+            Margin="5 0 0 8"
+            FontSize="14"
+            FontWeight="SemiBold"
+            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+            Text="Global Hotkeys" />
 
-            <controls:HotkeyControl HotkeyInfo="{x:Static hotkeys:DefaultHotkeys.ToggleFlowLauncher}" />
+        <ItemsControl Focusable="False" ItemsSource="{Binding GlobalHotkeys}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <pluginsdk:SettingsCard
+                        Margin="0 0 0 4"
+                        Description="{Binding HotkeyInfo.Description}"
+                        Header="{Binding HotkeyInfo.Name}">
+                        <pluginsdk:SettingsCard.HeaderIcon>
+                            <pluginsdk:FontIcon Glyph="{Binding IconGlyph}" />
+                        </pluginsdk:SettingsCard.HeaderIcon>
 
-            <pluginsdk:SettingsExpander.Items>
-                <pluginsdk:SettingsCard Description="Show Flow Launcher with a magic query depending on the computer's context (e.g. the explorer's path if a folder is opened and focused)." Header="Magic Query">
-                    <pluginsdk:SettingsCard.HeaderIcon>
-                        <pluginsdk:FontIcon Glyph="&#xeda7;" />
-                    </pluginsdk:SettingsCard.HeaderIcon>
+                        <controls:HotkeyControl HotkeyInfo="{Binding HotkeyInfo}" />
+                    </pluginsdk:SettingsCard>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
 
-                    <controls:HotkeyControl HotkeyInfo="{x:Static hotkeys:DefaultHotkeys.MagicQuery}" />
-                </pluginsdk:SettingsCard>
-            </pluginsdk:SettingsExpander.Items>
-        </pluginsdk:SettingsExpander>
+        <TextBlock
+            Margin="5 16 0 8"
+            FontSize="14"
+            FontWeight="SemiBold"
+            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+            Text="App Hotkeys" />
 
-        <pluginsdk:SettingsCard
-            Margin="0 4 0 0"
-            Description="Enter shortcut to show/hide preview in search window."
-            Header="Toggle Preview">
-            <pluginsdk:SettingsCard.HeaderIcon>
-                <pluginsdk:FontIcon Glyph="&#xe8a1;" />
-            </pluginsdk:SettingsCard.HeaderIcon>
+        <ItemsControl Focusable="False" ItemsSource="{Binding AppHotkeys}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <pluginsdk:SettingsCard
+                        Margin="0 0 0 4"
+                        Description="{Binding HotkeyInfo.Description}"
+                        Header="{Binding HotkeyInfo.Name}">
+                        <pluginsdk:SettingsCard.HeaderIcon>
+                            <pluginsdk:FontIcon Glyph="{Binding IconGlyph}" />
+                        </pluginsdk:SettingsCard.HeaderIcon>
 
-            <controls:HotkeyControl HotkeyInfo="{x:Static hotkeys:DefaultHotkeys.TogglePreview}" />
-        </pluginsdk:SettingsCard>
-
-        <pluginsdk:SettingsExpander
-            Margin="0 14 0 0"
-            Description="List of currently registered hotkeys"
-            Header="Hotkey Presets">
-            <pluginsdk:SettingsExpander.HeaderIcon>
-                <pluginsdk:FontIcon Glyph="&#xf0e2;" />
-            </pluginsdk:SettingsExpander.HeaderIcon>
-
-            <pluginsdk:SettingsExpander.Items>
-                <pluginsdk:SettingsCard Header="Open Containing Folder">
-                    <pluginsdk:SettingsCard.HeaderIcon>
-                        <pluginsdk:FontIcon Glyph="&#xe8b7;" />
-                    </pluginsdk:SettingsCard.HeaderIcon>
-
-                    <controls:HotkeyControl Keys="Ctrl+Enter" />
-                </pluginsdk:SettingsCard>
-                <pluginsdk:SettingsCard Header="Run As Admin">
-                    <pluginsdk:SettingsCard.HeaderIcon>
-                        <pluginsdk:FontIcon Glyph="&#xe7ef;" />
-                    </pluginsdk:SettingsCard.HeaderIcon>
-
-                    <controls:HotkeyControl Keys="Ctrl+Shift+Enter" />
-                </pluginsdk:SettingsCard>
-                <pluginsdk:SettingsCard Header="Copy File Path">
-                    <pluginsdk:SettingsCard.HeaderIcon>
-                        <pluginsdk:FontIcon Glyph="&#xe8c8;" />
-                    </pluginsdk:SettingsCard.HeaderIcon>
-
-                    <controls:HotkeyControl Keys="Ctrl+Shift+C" />
-                </pluginsdk:SettingsCard>
-                <pluginsdk:SettingsCard Header="Open Context Menu">
-                    <pluginsdk:SettingsCard.HeaderIcon>
-                        <pluginsdk:FontIcon Glyph="&#xede3;" />
-                    </pluginsdk:SettingsCard.HeaderIcon>
-
-                    <controls:HotkeyControl Keys="Shift+Enter" />
-                </pluginsdk:SettingsCard>
-                <pluginsdk:SettingsCard Header="Open Native Context Menu">
-                    <pluginsdk:SettingsCard.HeaderIcon>
-                        <pluginsdk:FontIcon Glyph="&#xede3;" />
-                    </pluginsdk:SettingsCard.HeaderIcon>
-
-                    <controls:HotkeyControl Keys="Alt+Enter" />
-                </pluginsdk:SettingsCard>
-                <pluginsdk:SettingsCard Header="Toggle Game Mode">
-                    <pluginsdk:SettingsCard.HeaderIcon>
-                        <pluginsdk:FontIcon Glyph="&#xe7fc;" />
-                    </pluginsdk:SettingsCard.HeaderIcon>
-
-                    <controls:HotkeyControl Keys="Ctrl+F12" />
-                </pluginsdk:SettingsCard>
-                <pluginsdk:SettingsCard Header="Refresh Search Results">
-                    <pluginsdk:SettingsCard.HeaderIcon>
-                        <pluginsdk:FontIcon Glyph="&#xe72c;" />
-                    </pluginsdk:SettingsCard.HeaderIcon>
-
-                    <controls:HotkeyControl Keys="Ctrl+R" />
-                </pluginsdk:SettingsCard>
-                <pluginsdk:SettingsCard Description="Use when require plugins to reload and update their existing data." Header="Reload Plugins Data">
-                    <pluginsdk:SettingsCard.HeaderIcon>
-                        <pluginsdk:FontIcon Glyph="&#xe72c;" />
-                    </pluginsdk:SettingsCard.HeaderIcon>
-
-                    <controls:HotkeyControl Keys="F5" />
-                </pluginsdk:SettingsCard>
-                <pluginsdk:SettingsCard Header="Previous Page">
-                    <pluginsdk:SettingsCard.HeaderIcon>
-                        <pluginsdk:FontIcon Glyph="&#xf0ad;" />
-                    </pluginsdk:SettingsCard.HeaderIcon>
-
-                    <controls:HotkeyControl HotkeyInfo="{x:Static hotkeys:DefaultHotkeys.SelectPreviousPage}" />
-                </pluginsdk:SettingsCard>
-                <pluginsdk:SettingsCard Header="Next Page">
-                    <pluginsdk:SettingsCard.HeaderIcon>
-                        <pluginsdk:FontIcon Glyph="&#xf0ae;" />
-                    </pluginsdk:SettingsCard.HeaderIcon>
-
-                    <controls:HotkeyControl HotkeyInfo="{x:Static hotkeys:DefaultHotkeys.SelectNextPage}" />
-                </pluginsdk:SettingsCard>
-
-                <pluginsdk:SettingsCard Header="Quick Adjust Window Width">
-                    <pluginsdk:SettingsCard.HeaderIcon>
-                        <pluginsdk:FontIcon Glyph="&#xe7ea;" />
-                    </pluginsdk:SettingsCard.HeaderIcon>
-
-                    <StackPanel Orientation="Horizontal">
-                        <controls:HotkeyControl Keys="Ctrl+[" />
-                        <controls:HotkeyControl Margin="4 0 0 0" Keys="Ctrl+]" />
-                    </StackPanel>
-                </pluginsdk:SettingsCard>
-                <pluginsdk:SettingsCard Header="Quick Adjust Window Height">
-                    <pluginsdk:SettingsCard.HeaderIcon>
-                        <pluginsdk:FontIcon Glyph="&#xe7eb;" />
-                    </pluginsdk:SettingsCard.HeaderIcon>
-
-                    <StackPanel Orientation="Horizontal">
-                        <controls:HotkeyControl Keys="Ctrl+Plus" />
-                        <controls:HotkeyControl Margin="4 0 0 0" Keys="Ctrl+Minus" />
-                    </StackPanel>
-                </pluginsdk:SettingsCard>
-            </pluginsdk:SettingsExpander.Items>
-        </pluginsdk:SettingsExpander>
-
-        <pluginsdk:SettingsCard
-            Margin="0 14 0 0"
-            Description="Runs autocomplete for the selected items."
-            Header="Auto Complete">
-            <pluginsdk:SettingsCard.HeaderIcon>
-                <pluginsdk:FontIcon Glyph="&#xe893;" />
-            </pluginsdk:SettingsCard.HeaderIcon>
-
-            <controls:HotkeyControl HotkeyInfo="{x:Static hotkeys:DefaultHotkeys.Autocomplete}" />
-        </pluginsdk:SettingsCard>
-
-        <pluginsdk:SettingsCard Margin="0 4 0 0" Header="Select Previous Item">
-            <pluginsdk:SettingsCard.HeaderIcon>
-                <pluginsdk:FontIcon Glyph="&#xe74a;" />
-            </pluginsdk:SettingsCard.HeaderIcon>
-
-            <controls:HotkeyControl HotkeyInfo="{x:Static hotkeys:DefaultHotkeys.SelectPreviousResult}" />
-        </pluginsdk:SettingsCard>
-
-        <pluginsdk:SettingsCard Margin="0 4 0 0" Header="Select Next Item">
-            <pluginsdk:SettingsCard.HeaderIcon>
-                <pluginsdk:FontIcon Glyph="&#xe74b;" />
-            </pluginsdk:SettingsCard.HeaderIcon>
-
-            <controls:HotkeyControl HotkeyInfo="{x:Static hotkeys:DefaultHotkeys.SelectNextResult}" />
-        </pluginsdk:SettingsCard>
+                        <controls:HotkeyControl HotkeyInfo="{Binding HotkeyInfo}" />
+                    </pluginsdk:SettingsCard>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
     </StackPanel>
 </UserControl>

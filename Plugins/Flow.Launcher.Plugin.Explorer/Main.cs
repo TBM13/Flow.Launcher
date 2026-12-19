@@ -1,11 +1,13 @@
 ﻿using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.Plugin.Explorer.Search;
 using Flow.Launcher.Plugin.Explorer.ViewModels;
 using Flow.Launcher.Plugin.Explorer.Views;
 using Flow.Launcher.PluginSDK;
+using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Plugins;
 using Flow.Launcher.PluginSDK.Plugins.Interfaces;
 
@@ -27,7 +29,7 @@ public static class PluginMetadataDefinition
     };
 }
 
-public class Main : ISettingProvider, IPlugin, IContextMenu, IMagicQueryProvider
+public class Main : ISettingProvider, IPlugin, IContextMenu, IMagicQueryProvider, IHotkeysProvider
 {
     internal static PluginInitContext Context { get; private set; } = null!;
 
@@ -52,6 +54,67 @@ public class Main : ISettingProvider, IPlugin, IContextMenu, IMagicQueryProvider
         return ValueTask.CompletedTask;
     }
 
+    public IEnumerable<HotkeyInfo> RegisterHotkeys()
+    {
+        string pluginId = PluginMetadataDefinition.Metadata.ID;
+
+        yield return new ResultHotkeyInfo
+        {
+            Id = $"{pluginId}.OpenContainingFolder",
+            Name = "Open containing folder",
+            Description = "Opens the folder containing the selected file or folder in File Explorer.",
+            DefaultHotkey = new(Key.Return, ModifierKeys.Control),
+            CanExecute = static r => r.ContextData is SearchResult { Type: ResultType.File or ResultType.Folder },
+            OnHotkeyTriggered = static (r, _) =>
+            {
+                if (r.ContextData is SearchResult sr)
+                {
+                    FileExplorerHelper.OpenFolderAndSelectFile(sr.FullPath);
+                    return true;
+                }
+
+                return false;
+            }
+        };
+
+        yield return new ResultHotkeyInfo
+        {
+            Id = $"{pluginId}.RunAsAdministrator",
+            Name = "Run as administrator",
+            Description = "Opens the selected file with administrator privileges.",
+            DefaultHotkey = new(Key.Return, ModifierKeys.Control | ModifierKeys.Shift),
+            CanExecute = static r => r.ContextData is SearchResult { Type: ResultType.File },
+            OnHotkeyTriggered = static (r, _) =>
+            {
+                if (r.ContextData is SearchResult sr)
+                {
+                    ResultManager.OpenFileAsAdmin(sr.FullPath);
+                    return true;
+                }
+
+                return false;
+            }
+        };
+
+        yield return new ResultHotkeyInfo
+        {
+            Id = $"{pluginId}.OpenExtendedContextMenu",
+            Name = "Show extended context menu",
+            Description = "Opens the extended Windows File Explorer context menu for the selected item.",
+            DefaultHotkey = new(Key.Right, ModifierKeys.Shift),
+            CanExecute = static r => r.ContextData is SearchResult,
+            OnHotkeyTriggered = static (r, c) =>
+            {
+                if (r.ContextData is SearchResult sr)
+                {
+                    ResultManager.ShowNativeContextMenu(sr.FullPath, sr.Type, c.ResultPosition, showExtendedmenu: true);
+                }
+
+                return false;
+            }
+        };
+    }
+
     public async IAsyncEnumerable<Result> LoadContextMenusAsync(
         Result selectedResult,
         ActionContext context,
@@ -62,7 +125,7 @@ public class Main : ISettingProvider, IPlugin, IContextMenu, IMagicQueryProvider
         {
             ResultManager.ShowNativeContextMenu(
                 record.FullPath, record.Type, context.ResultPosition,
-                showExtendedmenu: context.PressedKeys.ShiftPressed);
+                showExtendedmenu: false);
         }
 
         yield break;

@@ -175,7 +175,6 @@ public class WindowsTasksSearchTests
         Main plugin = new();
         ActionContext ctx = new()
         {
-            PressedKeys = new FakePressedKeys(),
             ResultPosition = default
         };
 
@@ -204,21 +203,6 @@ public class WindowsTasksSearchTests
 
         Result enableMenu = Assert.Single(disabledMenus);
         Assert.Equal("Enable", enableMenu.Title);
-    }
-
-    private sealed class FakePressedKeys : IPressedKeys
-    {
-        public int PressedCount => 0;
-        public int PressedModifiersCount => 0;
-        public bool AltPressed => false;
-        public bool CtrlPressed => false;
-        public bool ShiftPressed => false;
-        public bool WindowsPressed => false;
-        public bool IsKeyPressed(Key key) => false;
-        public bool IsModifierPressed(ModifierKeys modifiers) => false;
-        public bool OnlyKeyPressed(Key key) => false;
-        public bool OnlyModifiersPressed(ModifierKeys modifiers) => false;
-        public Hotkey ToHotkey() => default;
     }
 
     private sealed class FakeSettingsAPI : ISettingsAPI

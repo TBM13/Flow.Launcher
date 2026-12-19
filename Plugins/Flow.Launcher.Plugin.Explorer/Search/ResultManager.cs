@@ -1,13 +1,11 @@
 ﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using Flow.Launcher.Interop.Files;
 using Flow.Launcher.Interop.Programs;
 using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.Plugin.Explorer.Views;
 using Flow.Launcher.PluginSDK;
-using Flow.Launcher.PluginSDK.Hotkeys;
 
 namespace Flow.Launcher.Plugin.Explorer.Search;
 
@@ -80,16 +78,8 @@ public static class ResultManager
             AutocompleteText = GetAutoCompleteText(path, ResultType.Folder),
             CopyText = path,
             PreviewPanel = new Lazy<UserControl>(() => new PreviewPanel(Main.Settings, path, ResultType.Folder)),
-            Action = c =>
+            Action = _ =>
             {
-                IPressedKeys keys = c.PressedKeys;
-                // Open containing folder
-                if (keys.IsModifierPressed(ModifierKeys.Control))
-                {
-                    FileExplorerHelper.OpenFolderAndSelectFile(path);
-                    return true;
-                }
-
                 try
                 {
                     OpenFolder(path);
@@ -104,7 +94,7 @@ public static class ResultManager
             },
             Score = score,
             AddSelectedCount = addSelectedCount,
-            ToolTip = $"Ctrl + Enter to open the directory\n\n{path}",
+            ToolTip = path,
             ContextData = new SearchResult { Type = ResultType.Folder, FullPath = path }
         };
     }
@@ -179,15 +169,8 @@ public static class ResultManager
             Score = 500,
             AddSelectedCount = false,
             CopyText = folderPath,
-            Action = c =>
+            Action = _ =>
             {
-                // Open containing folder
-                if (c.PressedKeys.IsModifierPressed(ModifierKeys.Control))
-                {
-                    FileExplorerHelper.OpenFolderAndSelectFile(folderPath);
-                    return true;
-                }
-
                 OpenFolder(folderPath);
                 return true;
             },
@@ -214,29 +197,22 @@ public static class ResultManager
             AddSelectedCount = addSelectedCount,
             CopyText = filePath,
             PreviewPanel = new Lazy<UserControl>(() => new PreviewPanel(Main.Settings, filePath, ResultType.File)),
-            Action = c =>
+            Action = _ =>
             {
-                IPressedKeys keys = c.PressedKeys;
-                if (keys.OnlyModifiersPressed(ModifierKeys.Shift))
-                {
-                    OpenFile(filePath, Main.Settings.UseLocationAsWorkingDir ? directory : string.Empty, true);
-                }
-                else if (keys.IsModifierPressed(ModifierKeys.Control))
-                {
-                    FileExplorerHelper.OpenFolderAndSelectFile(filePath);
-                }
-                else
-                {
-                    OpenFile(filePath, Main.Settings.UseLocationAsWorkingDir ? directory : string.Empty);
-                }
-
+                OpenFile(filePath, Main.Settings.UseLocationAsWorkingDir ? directory : string.Empty);
                 return true;
             },
-            ToolTip = $"Ctrl + Enter to open the containing folder\n\n{filePath}",
+            ToolTip = filePath,
             ContextData = new SearchResult { Type = ResultType.File, FullPath = filePath }
         };
 
         return result;
+    }
+
+    internal static void OpenFileAsAdmin(string filePath)
+    {
+        string directory = Path.GetDirectoryName(filePath) ?? string.Empty;
+        OpenFile(filePath, Main.Settings.UseLocationAsWorkingDir ? directory : string.Empty, asAdmin: true);
     }
 
     private static void OpenFile(string filePath, string workingDir = "", bool asAdmin = false)

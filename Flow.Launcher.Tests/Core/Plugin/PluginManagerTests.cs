@@ -249,7 +249,6 @@ public class PluginManagerTests
         Result dummyResult = new() { Title = "Item" };
         ActionContext dummyContext = new()
         {
-            PressedKeys = new FakePressedKeys(),
             ResultPosition = new Point(0, 0)
         };
 
@@ -384,20 +383,5 @@ public class PluginManagerTests
 
             return MagicResult;
         }
-    }
-
-    private sealed class FakePressedKeys : IPressedKeys
-    {
-        public int PressedCount => 0;
-        public int PressedModifiersCount => 0;
-        public bool AltPressed => false;
-        public bool CtrlPressed => false;
-        public bool ShiftPressed => false;
-        public bool WindowsPressed => false;
-        public bool IsKeyPressed(Key key) => false;
-        public bool IsModifierPressed(ModifierKeys modifiers) => false;
-        public bool OnlyKeyPressed(Key key) => false;
-        public bool OnlyModifiersPressed(ModifierKeys modifiers) => false;
-        public Hotkey ToHotkey() => default;
     }
 }

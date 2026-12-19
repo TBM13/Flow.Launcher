@@ -1,4 +1,4 @@
-﻿using System.Collections.Immutable;
+﻿using System.Diagnostics.CodeAnalysis;
 using System.Windows.Input;
 
 namespace Flow.Launcher.PluginSDK.Hotkeys;
@@ -10,6 +10,7 @@ public readonly record struct Hotkey
     /// </summary>
     /// <remarks>Global hotkeys must contain at least one modifier.</remarks>
     public ModifierKeys Modifiers { get; init; }
+
     /// <summary>
     /// The main key that needs to be pressed for the hotkey to be triggered.
     /// E.g. K in Ctrl+Alt+K.
@@ -41,6 +42,66 @@ public readonly record struct Hotkey
     {
         MainKey = mainKey;
         Modifiers = modifiers;
+    }
+
+    /// <summary>
+    /// Validates whether this hotkey is safe to use as an app or result hotkey without breaking
+    /// typing or standard text editing in the query box.
+    /// </summary>
+    public bool IsSafeForAppOrResultHotkey([NotNullWhen(false)] out string? reason)
+    {
+        if (!IsValid)
+        {
+            reason = "Invalid hotkey";
+            return false;
+        }
+
+        if (MainKey == Key.None)
+        {
+            reason = "App and result hotkeys must include a non-modifier key";
+            return false;
+        }
+
+        if (Modifiers is ModifierKeys.None or ModifierKeys.Shift)
+        {
+            if (!IsAllowedWithoutCommandModifier(MainKey))
+            {
+                reason = "This key is reserved for typing in the search box. Add Ctrl, Alt, or Win.";
+                return false;
+            }
+        }
+        else if (Modifiers == ModifierKeys.Control)
+        {
+            if (MainKey is Key.A or Key.C or Key.V or Key.X or Key.Z or Key.Y or Key.Back)
+            {
+                reason = "This shortcut is reserved for text editing in the search box";
+                return false;
+            }
+        }
+
+        reason = null;
+        return true;
+    }
+
+    private static bool IsAllowedWithoutCommandModifier(Key key)
+    {
+        return key is Key.Escape
+            or Key.Tab
+            or Key.Return
+            or Key.Up
+            or Key.Down
+            or Key.Left
+            or Key.Right
+            or Key.PageUp
+            or Key.PageDown
+            or Key.Home
+            or Key.End
+            or Key.Insert
+            or Key.Delete
+            or Key.Apps
+            or Key.Pause
+            or Key.PrintScreen
+            or (>= Key.F1 and <= Key.F24);
     }
 
     /// <summary>
@@ -134,7 +195,73 @@ public readonly record struct Hotkey
     }
 
     /// <summary>
-    /// Converts the hotkey to a string representation.
+    /// Returns user-friendly display labels for each key in this hotkey (e.g. ["Ctrl", "Shift", "Enter"]).
+    /// </summary>
+    public string[] ToDisplayParts()
+    {
+        if (!IsValid)
+            return [];
+
+        List<string> parts = new(5);
+        if (Modifiers.HasFlag(ModifierKeys.Control))
+            parts.Add("Ctrl");
+        if (Modifiers.HasFlag(ModifierKeys.Alt))
+            parts.Add("Alt");
+        if (Modifiers.HasFlag(ModifierKeys.Shift))
+            parts.Add("Shift");
+        if (Modifiers.HasFlag(ModifierKeys.Windows))
+            parts.Add("Win");
+
+        if (MainKey != Key.None)
+            parts.Add(FormatKeyForDisplay(MainKey));
+
+        return [.. parts];
+    }
+
+    /// <summary>
+    /// Converts the hotkey to a user-friendly display string (e.g. "Ctrl+Shift+Enter").
+    /// </summary>
+    public string ToDisplayString()
+    {
+        string[] parts = ToDisplayParts();
+        return parts.Length == 0 ? string.Empty : string.Join('+', parts);
+    }
+
+    private static string FormatKeyForDisplay(Key key)
+    {
+        return key switch
+        {
+            Key.Return => "Enter",
+            Key.Escape => "Esc",
+            Key.Back => "Backspace",
+            Key.PageUp => "PgUp",
+            Key.PageDown => "PgDn",
+            Key.Delete => "Del",
+            Key.Insert => "Ins",
+            Key.OemOpenBrackets => "[",
+            Key.OemCloseBrackets => "]",
+            Key.OemPlus => "+",
+            Key.OemMinus => "-",
+            Key.OemComma => ",",
+            Key.OemPeriod => ".",
+            Key.OemQuestion => "/",
+            Key.Oem5 => "\\",
+            Key.Oem1 => ";",
+            Key.Oem7 => "'",
+            Key.Oem3 => "`",
+            Key.Add => "Num +",
+            Key.Subtract => "Num -",
+            Key.Multiply => "Num *",
+            Key.Divide => "Num /",
+            Key.Decimal => "Num .",
+            >= Key.D0 and <= Key.D9 => ((char)('0' + (key - Key.D0))).ToString(),
+            >= Key.NumPad0 and <= Key.NumPad9 => $"Num {(int)(key - Key.NumPad0)}",
+            _ => key.ToString()
+        };
+    }
+
+    /// <summary>
+    /// Converts the hotkey to a canonical string representation suitable for serialization.
     /// </summary>
     /// <returns>An empty string if the hotkey is not valid.</returns>
     public override string ToString()

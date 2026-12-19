@@ -4,11 +4,13 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Shell;
 using System.Windows.Threading;
+using Flow.Launcher.Core.Hotkeys;
 using Flow.Launcher.Core.Settings;
 using Flow.Launcher.Helper;
 using Flow.Launcher.Interop;
 using Flow.Launcher.Interop.Hardware;
 using Flow.Launcher.PluginSDK.API;
+using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Logging;
 using Flow.Launcher.ViewModel;
 using DataObject = System.Windows.DataObject;
@@ -21,6 +23,7 @@ public partial class MainWindow : Window
     private readonly Logger<MainWindow> _logger;
     private readonly MainViewModel _vm;
     private readonly ISettingsAPI _settings;
+    private readonly HotkeyManager _hotkeyManager;
 
     private HwndSource? _hwndSource;
     private int _initialWidth;
@@ -30,16 +33,127 @@ public partial class MainWindow : Window
     private bool _isArrowKeyPressed = false;
     private double _resultListboxVerticalOffset = 0;
 
-    public MainWindow(Logger<MainWindow> logger, MainViewModel viewModel, ISettingsAPI settings)
+    public MainWindow(
+        Logger<MainWindow> logger,
+        MainViewModel viewModel,
+        ISettingsAPI settings,
+        HotkeyManager hotkeyManager)
     {
         _logger = logger;
         _vm = viewModel;
         _settings = settings;
+        _hotkeyManager = hotkeyManager;
         DataContext = _vm;
 
         InitializeComponent();
+        BindCoreAppHotkeys();
 
         DataObject.AddPastingHandler(QueryTextBox, QueryTextBox_OnPaste);
+    }
+
+    private void BindCoreAppHotkeys()
+    {
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.OpenResultId,
+            onTriggeredAsync: async () => await _vm.OpenResultAsync());
+
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.EscapeId,
+            onTriggered: _vm.Esc);
+
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.TogglePreviewId,
+            onTriggered: _vm.TogglePreview);
+
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.AutocompleteId,
+            onTriggered: _vm.AutocompleteQuery);
+
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.SelectNextResultId,
+            onTriggered: () =>
+            {
+                _isArrowKeyPressed = true;
+                _vm.SelectedResults.SelectNextResult();
+            });
+
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.SelectPreviousResultId,
+            onTriggered: () =>
+            {
+                _isArrowKeyPressed = true;
+                _vm.SelectedResults.SelectPrevResult();
+            });
+
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.SelectNextPageId,
+            onTriggered: () => _vm.SelectedResults.SelectNextPage());
+
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.SelectPreviousPageId,
+            onTriggered: () => _vm.SelectedResults.SelectPrevPage());
+
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.SelectFirstResultId,
+            onTriggered: () => _vm.SelectedResults.SelectFirstResult());
+
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.SelectLastResultId,
+            onTriggered: () => _vm.SelectedResults.SelectLastResult());
+
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.ShowContextMenuId,
+            onTriggeredAsync: async () => await _vm.LoadContextMenuAsync(),
+            canExecute: () =>
+            {
+                if (_vm.ContextMenuSelected)
+                    return false;
+
+                Hotkey assigned = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.ShowContextMenuId).Hotkey;
+                if (assigned.Modifiers == ModifierKeys.None && assigned.MainKey == Key.Right)
+                    return QueryTextBox.CaretIndex == QueryTextBox.Text.Length;
+
+                return true;
+            });
+
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.HideContextMenuId,
+            onTriggered: _vm.Esc,
+            canExecute: () =>
+            {
+                if (!_vm.ContextMenuSelected)
+                    return false;
+
+                Hotkey assigned = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.HideContextMenuId).Hotkey;
+                if (assigned.Modifiers == ModifierKeys.None && assigned.MainKey == Key.Left)
+                    return QueryTextBox.CaretIndex == 0;
+
+                return true;
+            });
+
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.RequeryId,
+            onTriggered: _vm.ReQuery);
+
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.CopyAlternativeId,
+            onTriggered: _vm.CopyAlternative);
+
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.IncreaseWindowWidthId,
+            onTriggered: _vm.IncreaseWidth);
+
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.DecreaseWindowWidthId,
+            onTriggered: _vm.DecreaseWidth);
+
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.IncreaseMaxResultsId,
+            onTriggered: _vm.IncreaseMaxResult);
+
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.DecreaseMaxResultsId,
+            onTriggered: _vm.DecreaseMaxResult);
     }
 
     private void OnSourceInitialized(object sender, EventArgs e)
@@ -197,67 +311,51 @@ public partial class MainWindow : Window
 
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
-        switch (e.Key)
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+        // Special query-box path-segment backspace behavior
+        if (key == Key.Back && Keyboard.Modifiers == ModifierKeys.Control)
         {
-            case Key.Down:
-                _isArrowKeyPressed = true;
-                _vm.SelectedResults.SelectNextResult();
+            if (!_vm.ContextMenuSelected
+                && QueryTextBox.Text.Length > 0
+                && QueryTextBox.CaretIndex == QueryTextBox.Text.Length
+                && (QueryTextBox.Text.Contains('\\') || QueryTextBox.Text.Contains('/')))
+            {
+                _vm.BackspaceCommand.Execute(null);
                 e.Handled = true;
-                break;
-            case Key.Up:
-                _isArrowKeyPressed = true;
-                _vm.SelectedResults.SelectPrevResult();
-                e.Handled = true;
-                break;
-            case Key.PageDown:
-                _vm.SelectedResults.SelectNextPage();
-                e.Handled = true;
-                break;
-            case Key.PageUp:
-                _vm.SelectedResults.SelectPrevPage();
-                e.Handled = true;
-                break;
-            case Key.Right:
-                if (!_vm.ContextMenuSelected
-                    && QueryTextBox.CaretIndex == QueryTextBox.Text.Length)
-                {
-                    _vm.LoadContextMenuCommand.Execute(null);
-                    e.Handled = true;
-                }
-                break;
-            case Key.Left:
-                if (_vm.ContextMenuSelected && QueryTextBox.CaretIndex == 0)
-                {
-                    _vm.EscCommand.Execute(null);
-                    e.Handled = true;
-                }
-                break;
-            case Key.Back:
-                if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
-                {
-                    if (!_vm.ContextMenuSelected
-                        && QueryTextBox.Text.Length > 0
-                        && QueryTextBox.CaretIndex == QueryTextBox.Text.Length)
-                    {
-                        if (QueryTextBox.Text.Contains('\\') || QueryTextBox.Text.Contains('/'))
-                        {
-                            _vm.BackspaceCommand.Execute(null);
-                            e.Handled = true;
-                        }
-                    }
-                }
-                break;
-            default:
-                break;
+                return;
+            }
+        }
+
+        if (key is Key.None or Key.ImeProcessed or Key.DeadCharProcessed || key.IsModifierKey())
+            return;
+
+        Hotkey pressed = new(key, Keyboard.Modifiers);
+        ResultViewModel? selectedItem = _vm.SelectedResults.SelectedItem;
+
+        if (_hotkeyManager.TryHandleKeyDown(
+            pressed,
+            selectedItem?.Result,
+            selectedItem?.PluginID,
+            _vm.ContextMenuSelected,
+            () => _vm.CreateActionContext(selectedItem!),
+            _vm.Hide))
+        {
+            e.Handled = true;
         }
     }
 
     private void OnKeyUp(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Up || e.Key == Key.Down)
-        {
+        if (!_isArrowKeyPressed)
+            return;
+
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        Key nextKey = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.SelectNextResultId).Hotkey.MainKey;
+        Key prevKey = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.SelectPreviousResultId).Hotkey.MainKey;
+
+        if (key == nextKey || key == prevKey)
             _isArrowKeyPressed = false;
-        }
     }
 
     private void OnPreviewMouseMove(object sender, MouseEventArgs e)

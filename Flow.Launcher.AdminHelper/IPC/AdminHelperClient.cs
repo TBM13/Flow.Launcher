@@ -1,29 +1,31 @@
-﻿using System.Collections.Concurrent;
-using System.IO.Pipes;
+﻿using System.IO.Pipes;
 using System.Text.Json;
 using System.Windows.Input;
-using Flow.Launcher.Interop.Input;
 using Flow.Launcher.PluginSDK.Hotkeys;
 
 namespace Flow.Launcher.AdminHelper.IPC;
 
 public sealed class AdminHelperClient : IDisposable
 {
-    private readonly ConcurrentDictionary<int, TaskCompletionSource<PressedKeys>> _pendingPressedKeys = new();
     private readonly Lock _writeLock = new();
     private readonly CancellationTokenSource _cancellationTokenSource = new();
     private NamedPipeClientStream? _pipe;
     private StreamReader? _reader;
     private StreamWriter? _writer;
-    private int _nextRequestId;
     private bool _initialized;
     private volatile bool _isDisposed;
 
     /// <summary>
-    /// Invoked when a hotkey is triggered.
+    /// Invoked when a registered global hotkey is triggered.
     /// </summary>
     /// <remarks>Subscribers should catch and log exceptions.</remarks>
     public event Action<Hotkey>? OnHotkeyTriggered;
+
+    /// <summary>
+    /// Invoked when a global hotkey combination is captured while recording mode is active.
+    /// </summary>
+    /// <remarks>Subscribers should catch and log exceptions.</remarks>
+    public event Action<Hotkey>? OnHotkeyRecorded;
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
@@ -72,27 +74,11 @@ public sealed class AdminHelperClient : IDisposable
                 switch (message.Type)
                 {
                     case AdminHelperMessageType.HotkeyTriggered:
-                        Hotkey hotkey = new((Key)message.MainKey, (ModifierKeys)message.Modifiers);
-                        OnHotkeyTriggered?.Invoke(hotkey);
+                        OnHotkeyTriggered?.Invoke(new Hotkey((Key)message.MainKey, (ModifierKeys)message.Modifiers));
                         break;
 
-                    case AdminHelperMessageType.PressedKeysResult:
-                        if (_pendingPressedKeys.TryRemove(message.RequestId, out TaskCompletionSource<PressedKeys>? result))
-                        {
-                            PressedKeys pressedKeys;
-                            try
-                            {
-                                pressedKeys = AdminHelperProtocol.GetPressedKeys(message);
-                            }
-                            catch (InvalidDataException ex)
-                            {
-                                result.TrySetException(ex);
-                                break;
-                            }
-
-                            result.TrySetResult(pressedKeys);
-                        }
-
+                    case AdminHelperMessageType.HotkeyRecorded:
+                        OnHotkeyRecorded?.Invoke(new Hotkey((Key)message.MainKey, (ModifierKeys)message.Modifiers));
                         break;
                 }
             }
@@ -100,57 +86,57 @@ public sealed class AdminHelperClient : IDisposable
         catch (IOException) { }
         catch (ObjectDisposedException) { }
         catch (OperationCanceledException) { }
-        finally
-        {
-            IOException exception = new("AdminHelper connection was closed");
-            foreach (TaskCompletionSource<PressedKeys> pending in _pendingPressedKeys.Values)
-                pending.TrySetException(exception);
-
-            _pendingPressedKeys.Clear();
-        }
-    }
-
-    /// <inheritdoc cref="KeyboardManager.GetPressedKeys"/>
-    public async Task<PressedKeys> GetPressedKeysAsync(CancellationToken cancellationToken = default)
-    {
-        ObjectDisposedException.ThrowIf(_isDisposed, this);
-        if (!_initialized)
-            throw new InvalidOperationException("Not initialized");
-
-        int requestId = Interlocked.Increment(ref _nextRequestId);
-        TaskCompletionSource<PressedKeys> result = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        _pendingPressedKeys[requestId] = result;
-
-        try
-        {
-            SendMessage(new AdminHelperMessage
-            {
-                Type = AdminHelperMessageType.GetPressedKeys,
-                RequestId = requestId
-            });
-
-            return await result.Task
-                .WaitAsync(TimeSpan.FromSeconds(3), cancellationToken)
-                .ConfigureAwait(false);
-        }
-        finally
-        {
-            _pendingPressedKeys.TryRemove(requestId, out _);
-        }
     }
 
     /// <summary>
-    /// Sets whether the Windows key should be blocked to prevent the start menu from opening.
+    /// Updates the set of active global hotkeys monitored and suppressed by AdminHelper.
     /// </summary>
-    public void SetBlockWindowsKey(bool block)
+    public void SetRegisteredHotkeys(IReadOnlyCollection<Hotkey> hotkeys)
     {
-        ObjectDisposedException.ThrowIf(_isDisposed, this);
-        if (!_initialized)
-            throw new InvalidOperationException("Not initialized");
-
+        EnsureInitialized();
         SendMessage(new AdminHelperMessage
         {
-            Type = block ? AdminHelperMessageType.BlockWindowsKey : AdminHelperMessageType.DontBlockWindowsKey
+            Type = AdminHelperMessageType.SetRegisteredHotkeys,
+            Hotkeys = [.. hotkeys.Select(static h => new AdminHelperHotkey((int)h.MainKey, (int)h.Modifiers))]
+        });
+    }
+
+    /// <summary>
+    /// Enables or disables global hotkey recording mode.
+    /// </summary>
+    public void SetRecordingMode(bool enabled)
+    {
+        EnsureInitialized();
+        SendMessage(new AdminHelperMessage
+        {
+            Type = AdminHelperMessageType.SetRecordingMode,
+            Enabled = enabled
+        });
+    }
+
+    /// <summary>
+    /// Pauses or resumes global hotkey triggering and suppression.
+    /// </summary>
+    public void SetPaused(bool paused)
+    {
+        EnsureInitialized();
+        SendMessage(new AdminHelperMessage
+        {
+            Type = AdminHelperMessageType.SetPaused,
+            Enabled = paused
+        });
+    }
+
+    /// <summary>
+    /// Configures whether global hotkeys should be ignored when a fullscreen window is active.
+    /// </summary>
+    public void SetIgnoreHotkeysOnFullscreen(bool ignore)
+    {
+        EnsureInitialized();
+        SendMessage(new AdminHelperMessage
+        {
+            Type = AdminHelperMessageType.SetIgnoreHotkeysOnFullscreen,
+            Enabled = ignore
         });
     }
 
@@ -159,14 +145,18 @@ public sealed class AdminHelperClient : IDisposable
     /// </summary>
     public void SetScheduledTask(bool enabled)
     {
-        ObjectDisposedException.ThrowIf(_isDisposed, this);
-        if (!_initialized)
-            throw new InvalidOperationException("Not initialized");
-
+        EnsureInitialized();
         SendMessage(new AdminHelperMessage
         {
             Type = enabled ? AdminHelperMessageType.RegisterScheduledTask : AdminHelperMessageType.UnregisterScheduledTask
         });
+    }
+
+    private void EnsureInitialized()
+    {
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
+        if (!_initialized)
+            throw new InvalidOperationException("Not initialized");
     }
 
     private void SendMessage(AdminHelperMessage message)

@@ -1,5 +1,4 @@
 ﻿using System.Windows;
-using Flow.Launcher.PluginSDK.Hotkeys;
 
 namespace Flow.Launcher.PluginSDK;
 
@@ -8,12 +7,6 @@ namespace Flow.Launcher.PluginSDK;
 /// </summary>
 public record ActionContext
 {
-    /// <summary>
-    /// Contains the keys that were pressed when the result was triggered (excluding the key(s) that triggered it).
-    /// </summary>
-    // TODO: Remove this, let plugins register their hotkeys
-    public required IPressedKeys PressedKeys { get; init; }
-
     /// <summary>
     /// The screen coordinates of the result's center.
     /// <para/>

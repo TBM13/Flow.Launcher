@@ -4,7 +4,6 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="clr-namespace:Flow.Launcher.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:hotkeys="clr-namespace:Flow.Launcher.Core.Hotkeys;assembly=Flow.Launcher.Core"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:pluginsdk="http://schemas.flowlauncher.com/pluginsdk"
     xmlns:root="clr-namespace:Flow.Launcher"
@@ -37,69 +36,6 @@
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="9" GlassFrameThickness="-1" />
     </WindowChrome.WindowChrome>
-    <Window.InputBindings>
-        <KeyBinding Key="Escape" Command="{Binding EscCommand}" />
-        <KeyBinding
-            Key="Home"
-            Command="{Binding SelectedResults.SelectFirstResultCommand}"
-            Modifiers="Alt" />
-        <KeyBinding
-            Key="End"
-            Command="{Binding SelectedResults.SelectLastResultCommand}"
-            Modifiers="Alt" />
-        <KeyBinding
-            Key="R"
-            Command="{Binding ReQueryCommand}"
-            Modifiers="Ctrl" />
-        <KeyBinding
-            Key="OemCloseBrackets"
-            Command="{Binding IncreaseWidthCommand}"
-            Modifiers="Control" />
-        <KeyBinding
-            Key="OemOpenBrackets"
-            Command="{Binding DecreaseWidthCommand}"
-            Modifiers="Control" />
-        <KeyBinding
-            Key="OemPlus"
-            Command="{Binding IncreaseMaxResultCommand}"
-            Modifiers="Control" />
-        <KeyBinding
-            Key="OemMinus"
-            Command="{Binding DecreaseMaxResultCommand}"
-            Modifiers="Control" />
-
-        <KeyBinding Key="Enter" Command="{Binding OpenResultCommand}" />
-        <KeyBinding
-            Key="Enter"
-            Command="{Binding OpenResultCommand}"
-            Modifiers="Ctrl" />
-        <KeyBinding
-            Key="Enter"
-            Command="{Binding OpenResultCommand}"
-            Modifiers="Alt" />
-        <KeyBinding
-            Key="Enter"
-            Command="{Binding OpenResultCommand}"
-            Modifiers="Shift" />
-        <KeyBinding
-            Key="Enter"
-            Command="{Binding OpenResultCommand}"
-            Modifiers="Shift+Ctrl" />
-        <KeyBinding
-            Key="Enter"
-            Command="{Binding OpenResultCommand}"
-            Modifiers="Shift+Alt" />
-        <KeyBinding
-            Key="C"
-            Command="{Binding CopyAlternativeCommand}"
-            Modifiers="Ctrl+Shift" />
-        <pluginsdk:KeyBinding Command="{Binding TogglePreviewCommand}" Hotkey="{Binding Path=Hotkey, Source={x:Static hotkeys:DefaultHotkeys.TogglePreview}}" />
-        <pluginsdk:KeyBinding Command="{Binding AutocompleteQueryCommand}" Hotkey="{Binding Path=Hotkey, Source={x:Static hotkeys:DefaultHotkeys.Autocomplete}}" />
-        <pluginsdk:KeyBinding Command="{Binding SelectedResults.SelectNextResultCommand}" Hotkey="{Binding Path=Hotkey, Source={x:Static hotkeys:DefaultHotkeys.SelectNextResult}}" />
-        <pluginsdk:KeyBinding Command="{Binding SelectedResults.SelectPrevResultCommand}" Hotkey="{Binding Path=Hotkey, Source={x:Static hotkeys:DefaultHotkeys.SelectPreviousResult}}" />
-        <pluginsdk:KeyBinding Command="{Binding SelectedResults.SelectNextPageCommand}" Hotkey="{Binding Path=Hotkey, Source={x:Static hotkeys:DefaultHotkeys.SelectNextPage}}" />
-        <pluginsdk:KeyBinding Command="{Binding SelectedResults.SelectPrevPageCommand}" Hotkey="{Binding Path=Hotkey, Source={x:Static hotkeys:DefaultHotkeys.SelectPreviousPage}}" />
-    </Window.InputBindings>
 
     <Border
         Background="Transparent"

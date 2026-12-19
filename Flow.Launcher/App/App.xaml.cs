@@ -241,6 +241,7 @@ public partial class App : Application
                 .AddSingleton<IPublicAPI, PublicAPIInstance>()
                 .AddSingleton(settings)
                 .AddSingleton<AdminHelperClient>()
+                .AddSingleton<IGlobalHotkeyService, AdminHelperGlobalHotkeyService>()
                 .AddSingleton<HotkeyManager>()
                 .AddSingleton<IImageLoader, ImageLoader>()
                 .AddSingleton<PluginManager>()
