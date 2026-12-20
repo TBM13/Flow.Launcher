@@ -1,4 +1,5 @@
 ﻿using System.Windows;
+using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Plugins;
 
 namespace Flow.Launcher.PluginSDK.API;
@@ -174,6 +175,22 @@ public interface IPublicAPI
     /// <param name="actionKeyword">The actionkeyword for checking</param>
     /// <returns>True if the actionkeyword is already assigned, False otherwise</returns>
     bool ActionKeywordAssigned(string actionKeyword);
+
+    /// <summary>
+    /// Dynamically registers a hotkey for a plugin at runtime.
+    /// </summary>
+    /// <param name="pluginId">ID of the plugin registering the hotkey.</param>
+    /// <param name="hotkeyInfo">The hotkey definition to register.</param>
+    void RegisterHotkey(string pluginId, HotkeyInfo hotkeyInfo);
+
+    /// <summary>
+    /// Unregisters a previously registered hotkey.
+    /// </summary>
+    /// <param name="hotkeyId">ID of the hotkey to unregister.</param>
+    /// <param name="removeSavedBinding">
+    /// When <see langword="true"/>, also removes any saved user keybinding for this hotkey ID from settings.
+    /// </param>
+    void UnregisterHotkey(string hotkeyId, bool removeSavedBinding = false);
 
     /// <summary>
     /// Load JsonStorage for current plugin's setting. This is the method used to load settings from json in Flow.

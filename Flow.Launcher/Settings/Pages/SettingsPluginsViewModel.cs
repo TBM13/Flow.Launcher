@@ -26,7 +26,7 @@ public enum PluginDisplayMode
 
 public partial class SettingsPluginsViewModel(
     ILoggerFactory loggerFactory, ISettingsAPI settings, IImageLoader imageLoader,
-    PluginManager pluginManager, HotkeyManager hotkeyManager) : BaseSettingsPageViewModel
+    PluginManager pluginManager, HotkeyManager hotkeyManager) : BaseSettingsPageViewModel, IDisposable
 {
     public override string Title => "Plugins";
     public override string IconPath => "pack://application:,,,/Images/plugins.png";
@@ -62,5 +62,11 @@ public partial class SettingsPluginsViewModel(
             "Advanced Settings",
             MessageBoxButton.OK,
             MessageBoxImage.Information);
+    }
+
+    public void Dispose()
+    {
+        foreach (PluginViewModel plugin in Plugins)
+            plugin.Dispose();
     }
 }

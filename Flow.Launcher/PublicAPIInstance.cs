@@ -4,11 +4,13 @@ using System.IO;
 using System.Windows;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Flow.Launcher.Core;
+using Flow.Launcher.Core.Hotkeys;
 using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.Core.Settings;
 using Flow.Launcher.Core.Storage;
 using Flow.Launcher.Core.UserSettings;
 using Flow.Launcher.PluginSDK.API;
+using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Plugins;
 using Flow.Launcher.Settings;
 using Flow.Launcher.ViewModel;
@@ -24,6 +26,7 @@ public class PublicAPIInstance : IPublicAPI, IDisposable
     private readonly ISettingsAPI _settings;
     private readonly MainViewModel _mainVM;
     private readonly PluginManager _pluginManager;
+    private readonly HotkeyManager _hotkeyManager;
     private readonly Notification _notification;
     private Window? _settingWindow;
     private readonly Lock _saveSettingsLock = new();
@@ -35,14 +38,15 @@ public class PublicAPIInstance : IPublicAPI, IDisposable
 
     public PublicAPIInstance(ILoggerFactory loggerFactory,
         MainViewModel mainVM, ISettingsAPI settings,
-        IImageLoader imageLoader, PluginManager pluginManager, Notification notification,
-        IStringMatcher stringMatcher)
+        IImageLoader imageLoader, PluginManager pluginManager, HotkeyManager hotkeyManager,
+        Notification notification, IStringMatcher stringMatcher)
     {
         _loggerFactory = loggerFactory;
         _logger = new(loggerFactory);
         _mainVM = mainVM;
         _settings = settings;
         _pluginManager = pluginManager;
+        _hotkeyManager = hotkeyManager;
         _notification = notification;
         ImageLoader = imageLoader;
         StringMatcher = stringMatcher;
@@ -207,6 +211,25 @@ public class PublicAPIInstance : IPublicAPI, IDisposable
 
     public void RemoveActionKeyword(string pluginId, string oldActionKeyword) =>
         _pluginManager.RemoveActionKeyword(pluginId, oldActionKeyword);
+
+    public void RegisterHotkey(string pluginId, HotkeyInfo hotkeyInfo)
+    {
+        PluginMetadata plugin = _pluginManager.GetPluginForId(pluginId)
+            ?? throw new KeyNotFoundException($"Plugin with ID '{pluginId}' was not found.");
+
+        HotkeyConflict? conflict = _hotkeyManager.RegisterHotkey(hotkeyInfo, plugin);
+        if (conflict is not null)
+        {
+            ShowMsg(
+                "Hotkey Conflict",
+                $"{plugin.Name}: {conflict.HotkeyName} ({conflict.ConflictingHotkey.ToDisplayString()}) - {conflict.Reason}",
+                string.Empty,
+                false);
+        }
+    }
+
+    public void UnregisterHotkey(string hotkeyId, bool removeSavedBinding = false) =>
+        _hotkeyManager.UnregisterHotkey(hotkeyId, removeSavedBinding);
 
     private readonly ConcurrentDictionary<Type, ISavable> _pluginJsonStorages = new();
 

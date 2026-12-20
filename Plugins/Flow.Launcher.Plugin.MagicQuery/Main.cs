@@ -5,6 +5,8 @@ using Flow.Launcher.Interop;
 using Flow.Launcher.Interop.Programs;
 using Flow.Launcher.Plugin.MagicQuery.Settings;
 using Flow.Launcher.PluginSDK;
+using Flow.Launcher.PluginSDK.API;
+using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Plugins;
 using Flow.Launcher.PluginSDK.Plugins.Interfaces;
 
@@ -17,7 +19,7 @@ public static class PluginMetadataDefinition
         ID = "8f4b2c71-3d9e-4a1b-9c6e-2f5a8d1e4b3c",
         ActionKeywords = [],
         Name = "Magic Query",
-        Description = "Configure custom magic queries based on the active window's title and process path.",
+        Description = "Configure custom magic queries based on the active window and map global hotkeys to specific queries.",
         Author = "TBM13",
         Version = "1.0.0",
         IcoPath = "Images/Plugin.MagicQuery.png",
@@ -26,17 +28,111 @@ public static class PluginMetadataDefinition
     };
 }
 
-public sealed class Main : IPlugin, ISettingProvider, IMagicQueryProvider
+public sealed class Main : IPlugin, ISettingProvider, IMagicQueryProvider, IHotkeysProvider
 {
+    private readonly Dictionary<QueryHotkey, GlobalHotkeyInfo> _registeredHotkeys = [];
+    private PluginInitContext _context = null!;
     private Settings.Settings _settings = null!;
     private SettingsViewModel _viewModel = null!;
+
+    internal SettingsViewModel ViewModel => _viewModel;
 
     public Control CreateSettingPanel() => new SettingsControl(_viewModel);
 
     public ValueTask InitAsync(PluginInitContext context)
     {
+        _context = context;
         _settings = context.API.LoadSettingJsonStorage<Settings.Settings>();
-        _viewModel = new SettingsViewModel(_settings);
+        NormalizeQueryHotkeyIds();
+        _viewModel = new SettingsViewModel(_settings, OnQueryHotkeyAdded, OnQueryHotkeyRemoved);
+        return ValueTask.CompletedTask;
+    }
+
+    public IEnumerable<HotkeyInfo> RegisterHotkeys()
+    {
+        foreach (QueryHotkey entry in _settings.QueryHotkeys)
+            yield return CreateAndTrackHotkey(entry);
+    }
+
+    private void NormalizeQueryHotkeyIds()
+    {
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (QueryHotkey entry in _settings.QueryHotkeys)
+        {
+            if (string.IsNullOrWhiteSpace(entry.Id) || !seen.Add(entry.Id))
+            {
+                entry.Id = Guid.NewGuid().ToString("N");
+                seen.Add(entry.Id);
+            }
+        }
+    }
+
+    private GlobalHotkeyInfo CreateAndTrackHotkey(QueryHotkey entry)
+    {
+        if (_registeredHotkeys.TryGetValue(entry, out GlobalHotkeyInfo? existing))
+            return existing;
+
+        string pluginId = _context?.CurrentPluginMetadata.ID ?? PluginMetadataDefinition.Metadata.ID;
+        GlobalHotkeyInfo info = new()
+        {
+            Id = entry.GetHotkeyId(pluginId),
+            Name = entry.GetDisplayName(),
+            Description = entry.GetDisplayDescription(),
+            DefaultHotkey = default,
+            OnHotkeyTriggered = () => TriggerQueryHotkey(entry)
+        };
+
+        _registeredHotkeys[entry] = info;
+        entry.PropertyChanged += OnQueryHotkeyPropertyChanged;
+        return info;
+    }
+
+    private void OnQueryHotkeyPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is not QueryHotkey entry || !_registeredHotkeys.TryGetValue(entry, out GlobalHotkeyInfo? info))
+            return;
+
+        if (e.PropertyName is nameof(QueryHotkey.Name) or nameof(QueryHotkey.Query) or "")
+        {
+            info.Name = entry.GetDisplayName();
+            info.Description = entry.GetDisplayDescription();
+        }
+    }
+
+    private void OnQueryHotkeyAdded(QueryHotkey entry)
+    {
+        GlobalHotkeyInfo info = CreateAndTrackHotkey(entry);
+        _context.API.RegisterHotkey(_context.CurrentPluginMetadata.ID, info);
+        _context.API.SaveSettingJsonStorage<Settings.Settings>();
+    }
+
+    private void OnQueryHotkeyRemoved(QueryHotkey entry)
+    {
+        entry.PropertyChanged -= OnQueryHotkeyPropertyChanged;
+
+        string hotkeyId = _registeredHotkeys.Remove(entry, out GlobalHotkeyInfo? info)
+            ? info.Id
+            : entry.GetHotkeyId(_context.CurrentPluginMetadata.ID);
+
+        _context.API.UnregisterHotkey(hotkeyId, removeSavedBinding: true);
+        _context.API.SaveSettingJsonStorage<Settings.Settings>();
+    }
+
+    private void TriggerQueryHotkey(QueryHotkey entry)
+    {
+        IPublicAPI api = _context.API;
+        if (!api.IsMainWindowVisible())
+            api.ShowMainWindow();
+
+        api.ChangeQuery(entry.Query ?? string.Empty);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        foreach (QueryHotkey entry in _registeredHotkeys.Keys)
+            entry.PropertyChanged -= OnQueryHotkeyPropertyChanged;
+
+        _registeredHotkeys.Clear();
         return ValueTask.CompletedTask;
     }
 

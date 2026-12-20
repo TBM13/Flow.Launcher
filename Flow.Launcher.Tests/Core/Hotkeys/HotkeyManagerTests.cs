@@ -354,6 +354,126 @@ public class HotkeyManagerTests
         Assert.Empty(hotkeyManager.GetPluginHotkeys("bad"));
     }
 
+    [Fact]
+    public void DynamicHotkeyRegistration_UnregisterWithRemoveSavedBinding_CleansUpSettingsAndGlobalService()
+    {
+        FakeSettingsAPI settings = new();
+        var (manager, _, globalService) = CreateManager(settings);
+        using var managerScope = manager;
+
+        PluginMetadata plugin = CreatePluginMetadata("p1", "Plugin 1", new DummyPlugin());
+        Hotkey combo = new(Key.Q, ModifierKeys.Control | ModifierKeys.Alt);
+        int triggerCount = 0;
+        int changedCount = 0;
+        manager.HotkeysChanged += () => changedCount++;
+
+        GlobalHotkeyInfo dynamicHotkey = new()
+        {
+            Id = "p1.dynamic.1",
+            Name = "Custom Query",
+            DefaultHotkey = default,
+            OnHotkeyTriggered = () => triggerCount++
+        };
+
+        Assert.Null(manager.RegisterHotkey(dynamicHotkey, plugin));
+        Assert.Equal(1, changedCount);
+        Assert.Equal(default, dynamicHotkey.Hotkey);
+        Assert.DoesNotContain(combo, globalService.RegisteredHotkeys);
+
+        Assert.True(manager.UpdateHotkey(dynamicHotkey.Id, combo, out _));
+        Assert.Equal(combo, dynamicHotkey.Hotkey);
+        Assert.Equal(combo.ToString(), settings.Hotkeys[dynamicHotkey.Id]);
+        Assert.Contains(combo, globalService.RegisteredHotkeys);
+
+        globalService.SimulateTrigger(combo);
+        Assert.Equal(1, triggerCount);
+
+        // Unregister without removing saved binding preserves Settings.Hotkeys entry
+        manager.UnregisterHotkey(dynamicHotkey.Id, removeSavedBinding: false);
+        Assert.Equal(2, changedCount);
+        Assert.Empty(manager.GetPluginHotkeys(plugin.ID));
+        Assert.DoesNotContain(combo, globalService.RegisteredHotkeys);
+        Assert.True(settings.Hotkeys.ContainsKey(dynamicHotkey.Id));
+
+        // Re-registering restores saved binding automatically
+        GlobalHotkeyInfo reregistered = new()
+        {
+            Id = "p1.dynamic.1",
+            Name = "Custom Query",
+            DefaultHotkey = default,
+            OnHotkeyTriggered = () => triggerCount++
+        };
+        Assert.Null(manager.RegisterHotkey(reregistered, plugin));
+        Assert.Equal(combo, reregistered.Hotkey);
+        Assert.Contains(combo, globalService.RegisteredHotkeys);
+
+        // Unregister with removeSavedBinding: true cleans up Settings.Hotkeys and saves
+        int saveCountBefore = settings.SaveCount;
+        manager.UnregisterHotkey(reregistered.Id, removeSavedBinding: true);
+        Assert.False(settings.Hotkeys.ContainsKey(reregistered.Id));
+        Assert.Equal(saveCountBefore + 1, settings.SaveCount);
+        Assert.DoesNotContain(combo, globalService.RegisteredHotkeys);
+    }
+
+    [Fact]
+    public void PluginViewModel_RefreshesHotkeysOnHotkeysChanged_AndUnsubscribesOnDispose()
+    {
+        var (manager, _, _) = CreateManager();
+        using var managerScope = manager;
+
+        PluginMetadata plugin = CreatePluginMetadata("p1", "Plugin 1", new DummyPlugin());
+        PluginMetadata otherPlugin = CreatePluginMetadata("p2", "Plugin 2", new DummyPlugin());
+
+        using Flow.Launcher.ViewModel.PluginViewModel vm = new(
+            new(NullLoggerFactory.Instance),
+            new FakeImageLoader(),
+            manager,
+            plugin,
+            new Flow.Launcher.Core.UserSettings.Plugin
+            {
+                ID = plugin.ID,
+                Name = plugin.Name,
+                Version = plugin.Version,
+                ActionKeywords = [],
+                Priority = 0
+            });
+
+        Assert.False(vm.HasHotkeys);
+        Assert.Empty(vm.Hotkeys);
+
+        GlobalHotkeyInfo hk1 = new() { Id = "p1.h1", Name = "First", DefaultHotkey = default };
+        GlobalHotkeyInfo otherHk = new() { Id = "p2.h1", Name = "Other", DefaultHotkey = default };
+
+        manager.RegisterHotkey(hk1, plugin);
+        Assert.True(vm.HasHotkeys);
+        Assert.Single(vm.Hotkeys);
+        Assert.Same(hk1, vm.Hotkeys[0]);
+
+        // Unrelated plugin hotkey does not affect this VM
+        manager.RegisterHotkey(otherHk, otherPlugin);
+        Assert.Single(vm.Hotkeys);
+
+        // Unregister removes from VM
+        manager.UnregisterHotkey(hk1.Id, removeSavedBinding: true);
+        Assert.False(vm.HasHotkeys);
+        Assert.Empty(vm.Hotkeys);
+
+        // After dispose, VM stops reacting to HotkeysChanged
+        vm.Dispose();
+        GlobalHotkeyInfo hk2 = new() { Id = "p1.h2", Name = "Second", DefaultHotkey = default };
+        manager.RegisterHotkey(hk2, plugin);
+        Assert.Empty(vm.Hotkeys);
+    }
+
+    private sealed class FakeImageLoader : IImageLoader
+    {
+        public System.Windows.Media.ImageSource GenericImageIcon { get; } = new System.Windows.Media.DrawingImage();
+        public System.Windows.Media.ImageSource GenericProgramIcon { get; } = new System.Windows.Media.DrawingImage();
+        public System.Windows.Media.ImageSource LoadingIcon { get; } = new System.Windows.Media.DrawingImage();
+        public ValueTask<System.Windows.Media.ImageSource> LoadAsync(string path, bool loadFullImage = false) =>
+            ValueTask.FromResult(GenericProgramIcon);
+    }
+
     private sealed class DummyPlugin : IPlugin
     {
         public ValueTask InitAsync(PluginInitContext context) => ValueTask.CompletedTask;

@@ -1,5 +1,8 @@
-﻿using System.Windows.Controls;
+﻿using System.Collections.ObjectModel;
+using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Flow.Launcher.Core.Hotkeys;
@@ -13,19 +16,20 @@ using PluginSettingsObj = Flow.Launcher.Core.UserSettings.Plugin;
 
 namespace Flow.Launcher.ViewModel;
 
-public partial class PluginViewModel : ObservableObject
+public partial class PluginViewModel : ObservableObject, IDisposable
 {
     private readonly Logger<PluginViewModel> _logger;
     private readonly IImageLoader _imageLoader;
     private readonly HotkeyManager _hotkeyManager;
     private readonly PluginSettingsObj _pluginSettingsObj;
+    private bool _disposed;
 
     public PluginMetadata PluginMetadata { get; }
 
     [ObservableProperty]
     public partial ImageSource Image { get; set; }
 
-    public IReadOnlyList<HotkeyInfo> Hotkeys { get; }
+    public ObservableCollection<HotkeyInfo> Hotkeys { get; }
     public bool HasHotkeys => Hotkeys.Count > 0;
 
     public bool PluginState
@@ -94,10 +98,74 @@ public partial class PluginViewModel : ObservableObject
         _hotkeyManager = hotkeyManager;
         PluginMetadata = plugin;
         _pluginSettingsObj = settingsObj;
-        Hotkeys = _hotkeyManager.GetPluginHotkeys(plugin.ID);
+        Hotkeys = [.. _hotkeyManager.GetPluginHotkeys(plugin.ID)];
+        _hotkeyManager.HotkeysChanged += OnHotkeysChanged;
 
         Image = _imageLoader.GenericProgramIcon;
         _ = LoadIconAsync();
+    }
+
+    private void OnHotkeysChanged()
+    {
+        if (_disposed)
+            return;
+
+        Dispatcher? dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+            dispatcher.InvokeAsync(RefreshHotkeys);
+        else
+            RefreshHotkeys();
+    }
+
+    private void RefreshHotkeys()
+    {
+        if (_disposed)
+            return;
+
+        IReadOnlyList<HotkeyInfo> latest = _hotkeyManager.GetPluginHotkeys(PluginMetadata.ID);
+        if (Hotkeys.Count == latest.Count)
+        {
+            bool unchanged = true;
+            for (int i = 0; i < latest.Count; i++)
+            {
+                if (!ReferenceEquals(Hotkeys[i], latest[i]))
+                {
+                    unchanged = false;
+                    break;
+                }
+            }
+
+            if (unchanged)
+                return;
+        }
+
+        HashSet<HotkeyInfo> latestSet = new(latest, ReferenceEqualityComparer.Instance);
+        for (int i = Hotkeys.Count - 1; i >= 0; i--)
+        {
+            if (!latestSet.Contains(Hotkeys[i]))
+                Hotkeys.RemoveAt(i);
+        }
+
+        for (int i = 0; i < latest.Count; i++)
+        {
+            HotkeyInfo item = latest[i];
+            int existingIndex = Hotkeys.IndexOf(item);
+            if (existingIndex == -1)
+                Hotkeys.Insert(i, item);
+            else if (existingIndex != i)
+                Hotkeys.Move(existingIndex, i);
+        }
+
+        OnPropertyChanged(nameof(HasHotkeys));
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        _hotkeyManager.HotkeysChanged -= OnHotkeysChanged;
     }
 
     private async Task LoadIconAsync()

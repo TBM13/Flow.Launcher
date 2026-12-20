@@ -433,33 +433,43 @@ public sealed class HotkeyManager : IDisposable
         return conflicts;
     }
 
-    public void UnregisterHotkey(string hotkeyId)
+    public void UnregisterHotkey(string hotkeyId, bool removeSavedBinding = false)
     {
         bool globalChanged = false;
+        bool shouldSaveSettings = false;
         HotkeyInfo? removedInfo = null;
 
         lock (_lock)
         {
+            if (removeSavedBinding && _settings.Hotkeys.Remove(hotkeyId))
+                shouldSaveSettings = true;
+
             if (!_allHotkeys.Remove(hotkeyId, out RegisteredHotkey? entry))
             {
                 _logger.LogError($"Cannot unregister non-registered hotkey '{hotkeyId}'");
-                return;
             }
-
-            _orderedHotkeys.Remove(entry);
-
-            if (entry.ActiveHotkey != default)
+            else
             {
-                DeactivateEntryNoLock(entry);
-                if (entry.Info is GlobalHotkeyInfo)
-                    globalChanged = true;
-            }
+                _orderedHotkeys.Remove(entry);
 
-            removedInfo = entry.Info;
+                if (entry.ActiveHotkey != default)
+                {
+                    DeactivateEntryNoLock(entry);
+                    if (entry.Info is GlobalHotkeyInfo)
+                        globalChanged = true;
+                }
+
+                removedInfo = entry.Info;
+            }
         }
 
-        if (removedInfo is not null)
-            SetHotkeyProperty(removedInfo, default);
+        if (shouldSaveSettings)
+            _settings.Save();
+
+        if (removedInfo is null)
+            return;
+
+        SetHotkeyProperty(removedInfo, default);
 
         if (globalChanged)
             SyncGlobalHotkeys();

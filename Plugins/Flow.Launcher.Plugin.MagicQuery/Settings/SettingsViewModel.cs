@@ -4,11 +4,29 @@ using Flow.Launcher.PluginSDK.UI;
 
 namespace Flow.Launcher.Plugin.MagicQuery.Settings;
 
-public partial class SettingsViewModel(Settings settings) : ObservableObject
+public partial class SettingsViewModel(
+    Settings settings,
+    Action<QueryHotkey>? onQueryHotkeyAdded = null,
+    Action<QueryHotkey>? onQueryHotkeyRemoved = null) : ObservableObject
 {
     public Settings Settings { get; } = settings;
 
     public static IReadOnlyList<LocalizedEnumItem<MatchType>> MatchTypeItems => EnumLocalization<MatchType>.Items;
+
+    [RelayCommand]
+    private void AddQueryHotkey()
+    {
+        QueryHotkey entry = new();
+        Settings.QueryHotkeys.Add(entry);
+        onQueryHotkeyAdded?.Invoke(entry);
+    }
+
+    [RelayCommand]
+    private void RemoveQueryHotkey(QueryHotkey? entry)
+    {
+        if (entry is not null && Settings.QueryHotkeys.Remove(entry))
+            onQueryHotkeyRemoved?.Invoke(entry);
+    }
 
     [RelayCommand]
     private void AddRule()

@@ -12,10 +12,116 @@
     mc:Ignorable="d">
 
     <StackPanel>
+        <!--  Query Hotkeys  -->
         <pluginsdk:SettingsCard
-            BorderThickness="0 0 0 1"
+            BorderThickness="0 1 0 1"
             CornerRadius="0"
-            Description="Evaluated top to bottom against the active window."
+            Description="Map global hotkeys to open Flow Launcher with a specific query. Assign key combinations in the hotkeys list above."
+            Header="Query Hotkeys">
+            <Button
+                Command="{Binding AddQueryHotkeyCommand}"
+                Content="Add Query Hotkey"
+                Style="{DynamicResource AccentButtonStyle}" />
+        </pluginsdk:SettingsCard>
+
+        <TextBlock
+            Margin="16 14 16 10"
+            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+            Text="No query hotkeys configured."
+            TextWrapping="Wrap">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Settings.QueryHotkeys.Count}" Value="0">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
+        <ItemsControl Margin="16 10 16 2" ItemsSource="{Binding Settings.QueryHotkeys}">
+            <ItemsControl.Style>
+                <Style TargetType="ItemsControl">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Settings.QueryHotkeys.Count}" Value="0">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </ItemsControl.Style>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type local:QueryHotkey}">
+                    <Border
+                        Margin="0 0 0 8"
+                        Padding="14"
+                        Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <!--  Name  -->
+                            <TextBlock
+                                Grid.Row="0"
+                                Grid.Column="0"
+                                Margin="0 0 12 8"
+                                VerticalAlignment="Center"
+                                Text="Name" />
+                            <TextBox
+                                Grid.Row="0"
+                                Grid.Column="1"
+                                Margin="0 0 8 8"
+                                VerticalAlignment="Center"
+                                pluginsdk:TextBoxHelper.PlaceholderText="Optional label (e.g. Calculator)"
+                                Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <Button
+                                Grid.Row="0"
+                                Grid.Column="2"
+                                Margin="0 0 0 8"
+                                Padding="7"
+                                VerticalAlignment="Center"
+                                Command="{Binding DataContext.RemoveQueryHotkeyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}"
+                                ToolTip="Delete query hotkey">
+                                <pluginsdk:FontIcon FontSize="12" Glyph="&#xe74d;" />
+                            </Button>
+
+                            <!--  Query  -->
+                            <TextBlock
+                                Grid.Row="1"
+                                Grid.Column="0"
+                                Margin="0 0 12 0"
+                                VerticalAlignment="Center"
+                                Text="Query" />
+                            <TextBox
+                                Grid.Row="1"
+                                Grid.Column="1"
+                                Grid.ColumnSpan="2"
+                                VerticalAlignment="Center"
+                                pluginsdk:TextBoxHelper.PlaceholderText="Query to open Flow Launcher with (e.g. calc , s , g )"
+                                Text="{Binding Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!--  Context-aware Rules  -->
+        <pluginsdk:SettingsCard
+            BorderThickness="0 1 0 1"
+            CornerRadius="0"
+            Description="Evaluated top to bottom against the active window when the Magic Query hotkey is pressed."
             Header="Rules">
             <Button
                 Command="{Binding AddRuleCommand}"
@@ -163,7 +269,7 @@
                                         DockPanel.Dock="Right" />
                                     <TextBox
                                         VerticalAlignment="Center"
-                                        pluginsdk:TextBoxHelper.PlaceholderText="Leave empty to ignore>"
+                                        pluginsdk:TextBoxHelper.PlaceholderText="Leave empty to ignore"
                                         Text="{Binding ProcessPathPattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                 </DockPanel>
                                 <ComboBox

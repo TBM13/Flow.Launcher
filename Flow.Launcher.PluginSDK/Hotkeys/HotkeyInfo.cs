@@ -160,12 +160,14 @@ public abstract partial class HotkeyInfo : ObservableObject
     /// <summary>
     /// A user-friendly name of the hotkey.
     /// </summary>
-    public required string Name { get; init; }
+    [ObservableProperty]
+    public required partial string Name { get; set; }
 
     /// <summary>
     /// An optional user-friendly description of the hotkey.
     /// </summary>
-    public string? Description { get; init; }
+    [ObservableProperty]
+    public partial string? Description { get; set; }
 
     /// <summary>
     /// The default hotkey.
