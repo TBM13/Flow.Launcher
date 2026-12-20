@@ -29,7 +29,9 @@ public class SearchManager(Settings settings, PluginInitContext context)
 
         public int GetHashCode(Result obj)
         {
-            return HashCode.Combine(obj.Title.ToLowerInvariant(), obj.SubTitle?.ToLowerInvariant() ?? "");
+            return HashCode.Combine(
+                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Title),
+                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.SubTitle ?? string.Empty));
         }
     }
 

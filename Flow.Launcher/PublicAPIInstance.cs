@@ -111,19 +111,28 @@ public class PublicAPIInstance : IPublicAPI, IDisposable
             if (_settingWindow is null)
             {
                 IServiceScope scope = Ioc.Default.CreateScope();
-                _settingWindow = scope.ServiceProvider.GetRequiredService<SettingWindow>();
-
-                EventHandler closedHandler = null!;
-                closedHandler = (s, e) =>
+                try
                 {
-                    _settingWindow.Closed -= closedHandler;
+                    _settingWindow = scope.ServiceProvider.GetRequiredService<SettingWindow>();
+
+                    EventHandler closedHandler = null!;
+                    closedHandler = (s, e) =>
+                    {
+                        _settingWindow.Closed -= closedHandler;
+                        _settingWindow = null;
+                        scope.Dispose();
+                    };
+
+                    _settingWindow.Closed += closedHandler;
+                    _settingWindow.Show();
+                    return;
+                }
+                catch
+                {
                     _settingWindow = null;
                     scope.Dispose();
-                };
-
-                _settingWindow.Closed += closedHandler;
-                _settingWindow.Show();
-                return;
+                    throw;
+                }
             }
 
             if (_settingWindow.WindowState == WindowState.Minimized)
@@ -138,62 +147,64 @@ public class PublicAPIInstance : IPublicAPI, IDisposable
         if (string.IsNullOrEmpty(stringToCopy))
             return;
 
-        if (!Application.Current.Dispatcher.CheckAccess())
+        _ = CopyToClipboardAsync(stringToCopy, directCopy, showDefaultNotification);
+    }
+
+    private async Task CopyToClipboardAsync(string stringToCopy, bool directCopy, bool showDefaultNotification)
+    {
+        bool copyAsFileDrop = false;
+        bool isFile = false;
+
+        if (directCopy)
         {
-            Application.Current.Dispatcher.InvokeAsync(() =>
-            {
-                CopyToClipboard(stringToCopy, directCopy, showDefaultNotification);
-            });
-            return;
+            (isFile, bool isDir) = await Task.Run(() =>
+                (File.Exists(stringToCopy), Directory.Exists(stringToCopy))).ConfigureAwait(false);
+            copyAsFileDrop = isFile || isDir;
         }
+
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null)
+            return;
 
         // Sometimes the clipboard is locked and cannot be accessed,
         // we need to retry a few times before giving up
-        int retries = 6;
+        const int maxRetries = 6;
+        int delayMs = copyAsFileDrop ? 50 : 100;
+        StringCollection? paths = copyAsFileDrop ? [stringToCopy] : null;
 
-        bool isFile = File.Exists(stringToCopy);
-        if (directCopy && (isFile || Directory.Exists(stringToCopy)))
+        for (int attempt = 1; attempt <= maxRetries; attempt++)
         {
-            StringCollection paths = [stringToCopy];
-            while (retries-- > 0)
+            bool succeeded = await dispatcher.InvokeAsync(() =>
             {
                 try
                 {
-                    Clipboard.SetFileDropList(paths);
-                    if (showDefaultNotification)
-                    {
-                        ShowMsg(
-                            $"Copy {(isFile ? "File" : "Folder")}",
-                            "Completed successfully");
-                    }
-                    return;
+                    if (paths is not null)
+                        Clipboard.SetFileDropList(paths);
+                    else
+                        Clipboard.SetText(stringToCopy);
+                    return true;
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, $"Failed to copy file/folder to clipboard, retries left: {retries}");
-                    Thread.Sleep(50);
+                    _logger.LogError(ex, $"Failed to copy {(paths is not null ? "file/folder" : "text")} to clipboard, retries left: {maxRetries - attempt}");
+                    return false;
                 }
-            }
-        }
-        else
-        {
-            while (retries-- > 0)
+            });
+
+            if (succeeded)
             {
-                try
+                if (showDefaultNotification)
                 {
-                    Clipboard.SetText(stringToCopy);
-                    if (showDefaultNotification)
+                    if (paths is not null)
+                        ShowMsg($"Copy {(isFile ? "File" : "Folder")}", "Completed successfully");
+                    else
                         ShowMsg("Copy Text", "Completed successfully");
-
-                    return;
-
                 }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, $"Failed to copy text to clipboard, retries left: {retries}");
-                    Thread.Sleep(100);
-                }
+                return;
             }
+
+            if (attempt < maxRetries)
+                await Task.Delay(delayMs).ConfigureAwait(false);
         }
 
         ShowMsgError("Failed to copy");
@@ -244,33 +255,29 @@ public class PublicAPIInstance : IPublicAPI, IDisposable
     public T LoadSettingJsonStorage<T>() where T : class, new()
     {
         Type type = typeof(T);
-        if (!_pluginJsonStorages.TryGetValue(type, out ISavable? value))
+        ISavable storage = _pluginJsonStorages.GetOrAdd(type, t =>
         {
-            string assemblyName = type.Assembly.GetName().Name
+            string assemblyName = t.Assembly.GetName().Name
                 ?? throw new NullReferenceException("Plugin's assembly name was null");
 
-            value = new JsonStorage<T>(
-                _loggerFactory, Path.Combine(DataLocation.PluginSettingsDirectory, assemblyName, $"{type.Name}.json"));
-            _pluginJsonStorages[type] = value;
-        }
+            return new JsonStorage<T>(
+                _loggerFactory, Path.Combine(DataLocation.PluginSettingsDirectory, assemblyName, $"{t.Name}.json"));
+        });
 
-        return ((JsonStorage<T>)value).TryLoad();
+        return ((JsonStorage<T>)storage).TryLoad();
     }
 
     public void SaveSettingJsonStorage<T>() where T : class, new()
     {
         Type type = typeof(T);
-        if (!_pluginJsonStorages.TryGetValue(type, out ISavable? value))
+        if (_pluginJsonStorages.TryGetValue(type, out ISavable? value))
         {
-            string assemblyName = type.Assembly.GetName().Name
-                ?? throw new NullReferenceException("Plugin's assembly name was null");
-
-            value = new JsonStorage<T>(
-                _loggerFactory, Path.Combine(DataLocation.PluginSettingsDirectory, assemblyName, $"{type.Name}.json"));
-            _pluginJsonStorages[type] = value;
+            value.TrySave();
         }
-
-        value.TrySave();
+        else
+        {
+            _logger.LogWarn($"SaveSettingJsonStorage<{type.Name}> called before LoadSettingJsonStorage; skipping save.");
+        }
     }
 
     public void ReQuery(bool reselect = true) => _mainVM.ReQuery(reselect);
@@ -287,28 +294,24 @@ public class PublicAPIInstance : IPublicAPI, IDisposable
 
     public async Task<T> LoadCacheBinaryStorageAsync<T>(string cacheName, string cacheDirectory, T defaultData) where T : class, new()
     {
-        Type type = typeof(T);
-        if (!_pluginBinaryStorages.TryGetValue((cacheName, cacheDirectory, type), out ISavable? value))
-        {
-            value = new BinaryStorage<T>(
-                _loggerFactory, Path.Combine(DataLocation.PluginCacheDirectory, cacheDirectory, $"{cacheName}.cache"));
-            _pluginBinaryStorages[(cacheName, cacheDirectory, type)] = value;
-        }
+        ISavable storage = _pluginBinaryStorages.GetOrAdd(
+            (cacheName, cacheDirectory, typeof(T)),
+            key => new BinaryStorage<T>(
+                _loggerFactory, Path.Combine(DataLocation.PluginCacheDirectory, key.Item2, $"{key.Item1}.cache")));
 
-        return await ((BinaryStorage<T>)value).TryLoadAsync();
+        return await ((BinaryStorage<T>)storage).TryLoadAsync().ConfigureAwait(false);
     }
 
     public void SaveCacheBinaryStorage<T>(string cacheName, string cacheDirectory) where T : class, new()
     {
-        Type type = typeof(T);
-        if (!_pluginBinaryStorages.TryGetValue((cacheName, cacheDirectory, type), out ISavable? value))
+        if (_pluginBinaryStorages.TryGetValue((cacheName, cacheDirectory, typeof(T)), out ISavable? value))
         {
-            value = new BinaryStorage<T>(
-                _loggerFactory, Path.Combine(DataLocation.PluginCacheDirectory, cacheDirectory, $"{cacheName}.cache"));
-            _pluginBinaryStorages[(cacheName, cacheDirectory, type)] = value;
+            value.TrySave();
         }
-
-        value.TrySave();
+        else
+        {
+            _logger.LogWarn($"SaveCacheBinaryStorage<{typeof(T).Name}>('{cacheName}') called before LoadCacheBinaryStorageAsync; skipping save.");
+        }
     }
 
     public void Dispose()

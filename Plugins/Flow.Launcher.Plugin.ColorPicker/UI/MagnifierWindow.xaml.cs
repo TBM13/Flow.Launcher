@@ -12,6 +12,19 @@ public partial class MagnifierWindow : Window
 {
     private const double ViewportSize = 152.0;
 
+    private static readonly SolidColorBrush LightOuterReticleBrush = CreateFrozenBrush(0xEE, 0x00, 0x00, 0x00);
+    private static readonly SolidColorBrush LightInnerReticleBrush = CreateFrozenBrush(0xCC, 0xFF, 0xFF, 0xFF);
+    private static readonly SolidColorBrush DarkOuterReticleBrush = CreateFrozenBrush(0xEE, 0xFF, 0xFF, 0xFF);
+    private static readonly SolidColorBrush DarkInnerReticleBrush = CreateFrozenBrush(0xCC, 0x00, 0x00, 0x00);
+    private static readonly SolidColorBrush GridLineBrush = CreateFrozenBrush(0x30, 0x80, 0x80, 0x80);
+
+    private static SolidColorBrush CreateFrozenBrush(byte a, byte r, byte g, byte b)
+    {
+        SolidColorBrush brush = new(Color.FromArgb(a, r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
     private nint _hwnd;
     private bool _isCloaked;
     private WriteableBitmap? _bitmap;
@@ -95,13 +108,13 @@ public partial class MagnifierWindow : Window
 
         if (centerColor.IsLight)
         {
-            ReticleOuter.BorderBrush = new SolidColorBrush(Color.FromArgb(0xEE, 0x00, 0x00, 0x00));
-            ReticleInner.BorderBrush = new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF));
+            ReticleOuter.BorderBrush = LightOuterReticleBrush;
+            ReticleInner.BorderBrush = LightInnerReticleBrush;
         }
         else
         {
-            ReticleOuter.BorderBrush = new SolidColorBrush(Color.FromArgb(0xEE, 0xFF, 0xFF, 0xFF));
-            ReticleInner.BorderBrush = new SolidColorBrush(Color.FromArgb(0xCC, 0x00, 0x00, 0x00));
+            ReticleOuter.BorderBrush = DarkOuterReticleBrush;
+            ReticleInner.BorderBrush = DarkInnerReticleBrush;
         }
 
         if (_lastGridSampleSize == sampleSize)
@@ -113,8 +126,7 @@ public partial class MagnifierWindow : Window
         if (zoomFactor < 4 || sampleSize > 45)
             return;
 
-        SolidColorBrush gridBrush = new(Color.FromArgb(0x30, 0x80, 0x80, 0x80));
-        gridBrush.Freeze();
+        SolidColorBrush gridBrush = GridLineBrush;
 
         for (int i = 1; i < sampleSize; i++)
         {

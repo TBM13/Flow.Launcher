@@ -8,31 +8,46 @@ namespace Flow.Launcher.Plugin.Explorer.Search;
 
 public static class EnvironmentVariables
 {
-    private static SortedDictionary<string, string> EnvStringPaths
-    {
-        get
-        {
-            field ??= LoadEnvironmentStringPaths();
-            return field;
-        }
-    }
+    private static readonly Lazy<SortedDictionary<string, string>> EnvStringPathsLazy = new(LoadEnvironmentStringPaths);
+
+    private static SortedDictionary<string, string> EnvStringPaths => EnvStringPathsLazy.Value;
 
     internal static bool IsEnvironmentVariableSearch(ReadOnlySpan<char> search)
     {
         return search.StartsWith('%')
-                && search != "%%"
+                && !search.SequenceEqual("%%")
                 && !search.Contains('\\')
                 && EnvStringPaths.Count > 0;
     }
 
     public static bool HasEnvironmentVar(string search)
     {
+        // Fast reject: most queries don't contain '%'
+        if (string.IsNullOrEmpty(search) || !search.Contains('%'))
+            return false;
+
         // "c:\foo %appdata%\" returns false
-        string[] splited = search.Split(Path.DirectorySeparatorChar);
-        return splited.Any(dir => dir.StartsWith('%') &&
-                                    dir.EndsWith('%') &&
-                                    dir.Length > 2 &&
-                                    dir.Split('%').Length == 3);
+        ReadOnlySpan<char> remaining = search;
+        char separator = Path.DirectorySeparatorChar;
+
+        while (true)
+        {
+            int sepIdx = remaining.IndexOf(separator);
+            ReadOnlySpan<char> segment = sepIdx >= 0 ? remaining[..sepIdx] : remaining;
+
+            if (segment.Length > 2
+                && segment[0] == '%'
+                && segment[^1] == '%'
+                && !segment[1..^1].Contains('%'))
+            {
+                return true;
+            }
+
+            if (sepIdx < 0)
+                return false;
+
+            remaining = remaining[(sepIdx + 1)..];
+        }
     }
 
     private static SortedDictionary<string, string> LoadEnvironmentStringPaths()

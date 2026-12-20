@@ -267,4 +267,16 @@ public class EvaluatorTests
     {
         Assert.Throws(exceptionType, () => Evaluator.Evaluate(expression));
     }
+
+    [Fact]
+    public void Evaluate_DeeplyNestedParentheses_HandlesBoundsSafelyWithoutThrowing()
+    {
+        // Within MaxStackSize (64): evaluates normally
+        string validNested = new string('(', 40) + "1+1" + new string(')', 40);
+        Assert.Equal("2", Evaluator.Evaluate(validNested)?.ToString(CultureInfo.InvariantCulture));
+
+        // Exceeding MaxStackSize (64): returns null cleanly instead of throwing IndexOutOfRangeException
+        string tooDeep = new string('(', 70) + "1+1" + new string(')', 70);
+        Assert.Null(Evaluator.Evaluate(tooDeep));
+    }
 }

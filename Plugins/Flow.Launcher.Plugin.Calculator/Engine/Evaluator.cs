@@ -47,11 +47,9 @@ public static class Evaluator
             // Exit early to avoid creating the stacks
             return null;
 
-        // 32 should be enough for most expressions. However, expressions such as:
-        // (((((((((((((((((((((((((((((((((1+1)))))))))))))))))))))))))))))))))
-        // will cause an exception
-        Span<Value> values = stackalloc Value[32];
-        Span<OperatorType> operators = stackalloc OperatorType[32];
+        const int MaxStackSize = 64;
+        Span<Value> values = stackalloc Value[MaxStackSize];
+        Span<OperatorType> operators = stackalloc OperatorType[MaxStackSize];
         int valueCount = 0;
         int opCount = 0;
 
@@ -62,27 +60,33 @@ public static class Evaluator
             {
                 // Numbers
                 case TokenType.Integer:
+                    if (valueCount >= MaxStackSize) return null;
                     Int128 i = Int128.Parse(token.Value, CultureInfo.InvariantCulture);
                     values[valueCount++] = new Value(i);
                     break;
                 case TokenType.Decimal:
+                    if (valueCount >= MaxStackSize) return null;
                     decimal d = decimal.Parse(token.Value, CultureInfo.InvariantCulture);
                     values[valueCount++] = new Value(d);
                     break;
                 case TokenType.Hexadecimal:
+                    if (valueCount >= MaxStackSize) return null;
                     Int128 h = Int128.Parse(token.Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
                     values[valueCount++] = new Value(h);
                     break;
                 case TokenType.Binary:
+                    if (valueCount >= MaxStackSize) return null;
                     Int128 b = Int128.Parse(token.Value, NumberStyles.BinaryNumber, CultureInfo.InvariantCulture);
                     values[valueCount++] = new Value(b);
                     break;
 
                 // Constants
                 case TokenType.Euler:
+                    if (valueCount >= MaxStackSize) return null;
                     values[valueCount++] = new Value(2.7182818284590452353602874714m);
                     break;
                 case TokenType.Pi:
+                    if (valueCount >= MaxStackSize) return null;
                     values[valueCount++] = new Value(3.1415926535897932384626433833m);
                     break;
 
@@ -92,6 +96,7 @@ public static class Evaluator
                     switch (op)
                     {
                         case OperatorType.OpenParentheses:
+                            if (opCount >= MaxStackSize) return null;
                             operators[opCount++] = token.Operator;
                             break;
                         case OperatorType.CloseParentheses:
@@ -127,6 +132,7 @@ public static class Evaluator
                                 }
                             }
 
+                            if (opCount >= MaxStackSize) return null;
                             operators[opCount++] = op;
                             break;
                     }

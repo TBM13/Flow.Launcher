@@ -22,6 +22,7 @@ public partial class ResultListBox
 
     public override void OnApplyTemplate()
     {
+        base.OnApplyTemplate();
         ScrollViewer = (ScrollViewer)GetTemplateChild("ListBoxScrollViewer");
     }
 
@@ -71,7 +72,13 @@ public partial class ResultListBox
         // WPF tooltips use a topmost popup window. Don't let a result tooltip
         // overtake the native shell menu while its modal message loop is active.
         if (ShellContextMenu.IsContextMenuOpen)
+        {
             e.Handled = true;
+            return;
+        }
+
+        if (sender is FrameworkElement { DataContext: ResultViewModel vm } element)
+            element.ToolTip = vm.ToolTip;
     }
 
     private void OnItemLoaded(object sender, RoutedEventArgs e)
@@ -156,7 +163,7 @@ public partial class ResultListBox
         Point mousePosition = e.GetPosition(null);
         Vector diff = _dragStart - mousePosition;
         if (Math.Abs(diff.X) < SystemParameters.MinimumHorizontalDragDistance
-            || Math.Abs(diff.Y) < SystemParameters.MinimumVerticalDragDistance)
+            && Math.Abs(diff.Y) < SystemParameters.MinimumVerticalDragDistance)
             return;
 
         bool pathExists = File.Exists(_path) || Directory.Exists(_path);

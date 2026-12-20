@@ -90,7 +90,14 @@ public sealed class HotkeyManager : IDisposable
 
     private void HandleGlobalHotkeyRecorded(Hotkey hotkey)
     {
-        OnGlobalHotkeyRecorded?.Invoke(hotkey);
+        try
+        {
+            OnGlobalHotkeyRecorded?.Invoke(hotkey);
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, $"Failed to handle recorded global hotkey '{hotkey}'");
+        }
     }
 
     private void OnGlobalHotkeyTriggered(Hotkey hotkey)

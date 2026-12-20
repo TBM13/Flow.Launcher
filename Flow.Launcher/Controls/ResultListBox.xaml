@@ -53,7 +53,7 @@
                     Margin="5 0 0 0"
                     VerticalAlignment="Center"
                     IsHitTestVisible="False"
-                    Visibility="{Binding ShowIcon}">
+                    Visibility="{Binding ShowIcon, Mode=OneTime}">
                     <Grid
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center">
@@ -68,7 +68,7 @@
                             VerticalAlignment="Bottom"
                             Source="{Binding OverlayImage}"
                             Stretch="Uniform"
-                            Visibility="{Binding ShowOverlayImage}" />
+                            Visibility="{Binding ShowOverlayImage, Mode=OneTime}" />
                     </Grid>
                 </Grid>
                 <TextBlock
@@ -79,9 +79,9 @@
                     FontFamily="/Resources/SegoeFluentIconsMerged.ttf#Segoe Fluent Icons Merged"
                     FontSize="25"
                     Foreground="{DynamicResource Color05B}"
-                    Text="{Binding Result.IconOrGlyph}"
+                    Text="{Binding Result.IconOrGlyph, Mode=OneTime}"
                     TextAlignment="Center"
-                    Visibility="{Binding ShowGlyph}" />
+                    Visibility="{Binding ShowGlyph, Mode=OneTime}" />
 
                 <!--  Optional hotkey badge (e.g. context menu shortcuts)  -->
                 <ItemsControl
@@ -90,8 +90,8 @@
                     DockPanel.Dock="Right"
                     Focusable="False"
                     IsHitTestVisible="False"
-                    ItemsSource="{Binding HotkeyDisplayParts}"
-                    Visibility="{Binding ShowHotkey}">
+                    ItemsSource="{Binding HotkeyDisplayParts, Mode=OneTime}"
+                    Visibility="{Binding ShowHotkey, Mode=OneTime}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <StackPanel Orientation="Horizontal" />
@@ -110,7 +110,7 @@
                                     FontSize="11"
                                     FontWeight="SemiBold"
                                     Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                    Text="{Binding}" />
+                                    Text="{Binding Mode=OneTime}" />
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -119,22 +119,22 @@
                 <StackPanel
                     Margin="6 0 10 0"
                     VerticalAlignment="Center"
-                    ToolTip="{Binding ToolTip}"
+                    ToolTip=""
                     ToolTipOpening="OnResultToolTipOpening">
                     <!--  Title  -->
                     <TextBlock
                         FontSize="16"
                         Foreground="{DynamicResource Color05B}"
-                        Text="{Binding Result.Title}"
+                        Text="{Binding Result.Title, Mode=OneTime}"
                         TextTrimming="CharacterEllipsis" />
                     <!--  Subtitle  -->
                     <TextBlock
                         Margin="0 2 0 0"
                         FontSize="13"
                         Foreground="{DynamicResource SubTitleForeground}"
-                        Text="{Binding Result.SubTitle}"
+                        Text="{Binding Result.SubTitle, Mode=OneTime}"
                         TextTrimming="CharacterEllipsis"
-                        Visibility="{Binding ShowSubTitle}" />
+                        Visibility="{Binding ShowSubTitle, Mode=OneTime}" />
                 </StackPanel>
             </DockPanel>
         </DataTemplate>

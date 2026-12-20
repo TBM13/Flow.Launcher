@@ -1,96 +1,149 @@
 ﻿using System.ComponentModel;
 using System.Diagnostics;
-using System.IO;
 using Flow.Launcher.Interop;
 using Flow.Launcher.Interop.Programs;
 using Flow.Launcher.Interop.Services;
 
 namespace Flow.Launcher.Plugin.ProcessKiller;
 
-internal record ProcessInfo(Process Process, string Path, string? WindowTitle, bool AnyWindowVisible);
+internal sealed record ProcessInfo(int Pid, string ProcessName, string Path, string? WindowTitle, bool AnyWindowVisible);
 
 internal static class ProcessUtils
 {
-    public static List<ProcessInfo>? GetKillableProcesses(Settings.Settings settings)
+    private const long SnapshotCacheTtlMs = 500;
+    private static readonly Lock SnapshotLock = new();
+    private static List<ProcessInfo>? _cachedSnapshot;
+    private static long _cachedSnapshotTick;
+    private static bool _cachedShowTitle;
+    private static bool _cachedPutVisibleTop;
+    private static bool _cachedFilterSvchost;
+
+    public static void InvalidateCache()
     {
-        // Get all non-system processes
+        lock (SnapshotLock)
+        {
+            _cachedSnapshot = null;
+            _cachedSnapshotTick = 0;
+        }
+    }
+
+    public static List<ProcessInfo>? GetKillableProcesses(Settings.Settings settings, bool forceRefresh = false)
+    {
+        bool needWindows = settings.ShowWindowTitle || settings.PutVisibleWindowProcessesTop;
+        long now = Environment.TickCount64;
+
+        if (!forceRefresh)
+        {
+            lock (SnapshotLock)
+            {
+                if (_cachedSnapshot is not null
+                    && now - _cachedSnapshotTick < SnapshotCacheTtlMs
+                    && _cachedShowTitle == settings.ShowWindowTitle
+                    && _cachedPutVisibleTop == settings.PutVisibleWindowProcessesTop
+                    && _cachedFilterSvchost == settings.FilterSvchostProcesses)
+                {
+                    return _cachedSnapshot;
+                }
+            }
+        }
+
+        // Get all non-system processes and immediately dispose all Process handles
         Process[] allProcesses = Process.GetProcesses();
         if (allProcesses.Length == 0)
             return null;
 
         List<ProcessInfo> killableProcesses = new(allProcesses.Length);
-        var processWindowData =
-            settings.ShowWindowTitle || settings.PutVisibleWindowProcessesTop
-            ? GetWindowsInfo() : [];
+        var processWindowData = needWindows ? GetWindowsInfo() : [];
 
         foreach (Process p in allProcesses)
         {
-            // Filter system processes
-            if (p.Id is 0 or 4)
-                continue;
-
-            string path = TryGetProcessFileName(p);
-            if (string.IsNullOrEmpty(path))
-                // Processes without a file path are usually system processes
-                continue;
-
-            // Skip svchost.exe services
-            if (settings.FilterSvchostProcesses
-                && path.Equals(ServiceHelper.SvchostPath, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            string? windowTitle;
-            bool anyWindowVisible;
-            if (processWindowData.TryGetValue(p.Id, out var data))
+            using (p)
             {
-                // TODO: Do something with other window titles
-                windowTitle = data.WindowTitles.FirstOrDefault();
-                anyWindowVisible = data.IsVisible;
-            }
-            else
-            {
-                windowTitle = null;
-                anyWindowVisible = false;
-            }
+                int pid = p.Id;
+                // Filter system processes
+                if (pid is 0 or 4)
+                    continue;
 
-            killableProcesses.Add(new(p, path, windowTitle, anyWindowVisible));
+                string path = TryGetProcessFileName(pid, p.ProcessName);
+                if (string.IsNullOrEmpty(path))
+                    // Processes without a file path are usually system processes
+                    continue;
+
+                // Skip svchost.exe services
+                if (settings.FilterSvchostProcesses
+                    && path.Equals(ServiceHelper.SvchostPath, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                string? windowTitle = null;
+                bool anyWindowVisible = false;
+                if (processWindowData.TryGetValue(pid, out var data))
+                {
+                    windowTitle = data.VisibleTitle ?? data.HiddenTitle;
+                    anyWindowVisible = data.IsVisible;
+                }
+
+                killableProcesses.Add(new(pid, p.ProcessName, path, windowTitle, anyWindowVisible));
+            }
+        }
+
+        lock (SnapshotLock)
+        {
+            _cachedSnapshot = killableProcesses;
+            _cachedSnapshotTick = Environment.TickCount64;
+            _cachedShowTitle = settings.ShowWindowTitle;
+            _cachedPutVisibleTop = settings.PutVisibleWindowProcessesTop;
+            _cachedFilterSvchost = settings.FilterSvchostProcesses;
         }
 
         return killableProcesses;
     }
 
     /// <summary>
-    /// Retrieves all the non-empty window titles of processes and whether at least one window is visible.
-    /// <para/>
-    /// The first elements of the window titles list are the titles of visible windows (if any).
+    /// Retrieves the first visible (or hidden fallback) window title per process and whether at least one window is visible.
     /// </summary>
-    /// <remarks>Key is the process ID.</remarks>
-    private static Dictionary<int, (List<string> WindowTitles, bool IsVisible)> GetWindowsInfo()
+    private static Dictionary<int, (string? VisibleTitle, string? HiddenTitle, bool IsVisible)> GetWindowsInfo()
     {
         List<nint> windowHandles = WindowHelper.GetAllWindows();
 
-        Dictionary<int, (List<string> Titles, bool IsVisible)> result = [];
+        Dictionary<int, (string? VisibleTitle, string? HiddenTitle, bool IsVisible)> result = [];
         foreach (nint hwnd in windowHandles)
         {
-            WindowHelper.GetWindowThreadProcessId(hwnd, out uint processId);
-            int pid = (int)processId;
-            bool isVisible = WindowHelper.IsWindowVisible(hwnd);
-            string title = WindowHelper.GetWindowTitle(hwnd);
-
-            if (!result.TryGetValue(pid, out var data))
-                data = ([], false);
-            if (!string.IsNullOrWhiteSpace(title))
+            try
             {
+                WindowHelper.GetWindowThreadProcessId(hwnd, out uint processId);
+                int pid = (int)processId;
+                if (pid == 0)
+                    continue;
+
+                bool isVisible = WindowHelper.IsWindowVisible(hwnd);
+                result.TryGetValue(pid, out var data);
+
                 if (isVisible)
-                    data.Titles.Insert(0, title); // Visible windows first
-                else
-                    data.Titles.Add(title);
+                    data.IsVisible = true;
+
+                // Only fetch window title if we still need one for this visibility class
+                bool needTitle = isVisible
+                    ? data.VisibleTitle is null
+                    : (data.VisibleTitle is null && data.HiddenTitle is null);
+
+                if (needTitle)
+                {
+                    string title = WindowHelper.GetWindowTitle(hwnd);
+                    if (!string.IsNullOrWhiteSpace(title))
+                    {
+                        if (isVisible)
+                            data.VisibleTitle = title;
+                        else
+                            data.HiddenTitle = title;
+                    }
+                }
+
+                result[pid] = data;
             }
-
-            if (isVisible)
-                data.IsVisible = true;
-
-            result[pid] = data;
+            catch
+            {
+                // Window may close or become inaccessible mid-enumeration
+            }
         }
 
         return result;
@@ -99,45 +152,63 @@ internal static class ProcessUtils
     /// <summary>
     /// Returns all processes whose path match the given one.
     /// </summary>
-    public static IEnumerable<Process> GetProcessesWithPath(string processPath)
+    public static List<(int Pid, string ProcessName)> GetProcessesWithPath(string processPath)
     {
-        return Process.GetProcesses()
-            .Where(p => TryGetProcessFileName(p).Equals(processPath, StringComparison.OrdinalIgnoreCase));
+        Process[] allProcesses = Process.GetProcesses();
+        List<(int Pid, string ProcessName)> matches = [];
+
+        foreach (Process p in allProcesses)
+        {
+            using (p)
+            {
+                int pid = p.Id;
+                if (pid is 0 or 4)
+                    continue;
+
+                string path = TryGetProcessFileName(pid, p.ProcessName);
+                if (path.Equals(processPath, StringComparison.OrdinalIgnoreCase))
+                    matches.Add((pid, p.ProcessName));
+            }
+        }
+
+        return matches;
     }
 
-    public static void TryKill(Process p)
+    public static void TryKill(int pid, string processName)
     {
         try
         {
+            using Process p = Process.GetProcessById(pid);
             if (!p.HasExited)
             {
                 p.Kill();
                 p.WaitForExit(50);
             }
         }
+        catch (ArgumentException)
+        {
+            // Process already exited
+        }
         catch (Exception e)
         {
-            Main.Context.Logger.LogError(e, $"Failed to kill process {p.ProcessName} ({p.Id})");
-            Main.Context.API.ShowMsgError($"Failed to kill {p.ProcessName} ({p.Id}): {e.Message}");
+            Main.Context.Logger.LogError(e, $"Failed to kill process {processName} ({pid})");
+            Main.Context.API.ShowMsgError($"Failed to kill {processName} ({pid}): {e.Message}");
         }
     }
 
-    public static string TryGetProcessFileName(Process p)
+    private static string TryGetProcessFileName(int pid, string processName)
     {
-        string path;
         try
         {
-            path = ProcessHelper.GetProcessFileName((uint)p.Id);
+            return ProcessHelper.GetProcessFileName((uint)pid);
         }
         catch (Exception e)
         {
             // It is common to get access denied errors
             if (e is not Win32Exception win32Ex || win32Ex.NativeErrorCode != 5)
-                Main.Context.Logger.LogError(e, $"Failed to get file name for process {p.ProcessName} ({p.Id})");
+                Main.Context.Logger.LogError(e, $"Failed to get file name for process {processName} ({pid})");
 
-            path = string.Empty;
+            return string.Empty;
         }
-
-        return path;
     }
 }

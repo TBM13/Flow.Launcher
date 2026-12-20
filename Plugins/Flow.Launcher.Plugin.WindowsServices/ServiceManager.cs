@@ -52,6 +52,9 @@ public sealed class ServiceManager
 
     private readonly Lock _cacheLock = new();
     private Dictionary<string, ServiceConfigSummary>? _cachedConfigs;
+    private static readonly TimeSpan SnapshotCacheTtl = TimeSpan.FromMilliseconds(1500);
+    private ServicesSnapshot? _cachedSnapshot;
+    private long _snapshotTimestampTick;
     private long _cacheTimestampTick;
 
     public void InvalidateCache()
@@ -59,41 +62,51 @@ public sealed class ServiceManager
         lock (_cacheLock)
         {
             _cachedConfigs = null;
+            _cachedSnapshot = null;
             _cacheTimestampTick = 0;
+            _snapshotTimestampTick = 0;
         }
     }
 
     public ServicesSnapshot GetServicesSnapshot(bool forceRefresh = false)
     {
-        Dictionary<string, ServiceConfigSummary>? configsToUse;
         lock (_cacheLock)
         {
-            bool isExpired = _cachedConfigs is null
-                || Environment.TickCount64 - _cacheTimestampTick >= (long)ConfigCacheTtl.TotalMilliseconds;
+            long now = Environment.TickCount64;
+            if (!forceRefresh
+                && _cachedSnapshot is not null
+                && now - _snapshotTimestampTick < (long)SnapshotCacheTtl.TotalMilliseconds)
+            {
+                return _cachedSnapshot;
+            }
 
-            configsToUse = forceRefresh || isExpired ? null : _cachedConfigs;
-        }
+            bool isConfigExpired = _cachedConfigs is null
+                || now - _cacheTimestampTick >= (long)ConfigCacheTtl.TotalMilliseconds;
 
-        Dictionary<string, ServiceConfigSummary>? updatedConfigs = configsToUse is null
-            ? new Dictionary<string, ServiceConfigSummary>(StringComparer.OrdinalIgnoreCase)
-            : null;
+            Dictionary<string, ServiceConfigSummary>? configsToUse =
+                forceRefresh || isConfigExpired ? null : _cachedConfigs;
+            Dictionary<string, ServiceConfigSummary>? updatedConfigs = configsToUse is null
+                ? new Dictionary<string, ServiceConfigSummary>(StringComparer.OrdinalIgnoreCase)
+                : null;
 
-        List<ServiceInfo> services = ServiceHelper.GetServices(configsToUse, updatedConfigs);
+            List<ServiceInfo> services = ServiceHelper.GetServices(configsToUse, updatedConfigs);
 
-        if (updatedConfigs is not null)
-        {
-            lock (_cacheLock)
+            long refreshedTick = Environment.TickCount64;
+            if (updatedConfigs is not null)
             {
                 _cachedConfigs = updatedConfigs;
-                _cacheTimestampTick = Environment.TickCount64;
+                _cacheTimestampTick = refreshedTick;
             }
+
+            Dictionary<string, string> displayNameMap = new(services.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (ServiceInfo svc in services)
+                displayNameMap[svc.ServiceName] = svc.DisplayName;
+
+            ServicesSnapshot snapshot = new(services, displayNameMap);
+            _cachedSnapshot = snapshot;
+            _snapshotTimestampTick = refreshedTick;
+            return snapshot;
         }
-
-        Dictionary<string, string> displayNameMap = new(services.Count, StringComparer.OrdinalIgnoreCase);
-        foreach (ServiceInfo svc in services)
-            displayNameMap[svc.ServiceName] = svc.DisplayName;
-
-        return new ServicesSnapshot(services, displayNameMap);
     }
 
     public async Task<ServiceActionResult> ExecuteActionAsync(
@@ -255,26 +268,9 @@ public sealed class ServiceManager
             : $"{message} (Exit code {exitCode})";
     }
 
-    private static async Task<int> RunElevatedProcessAsync(
+    private static Task<int> RunElevatedProcessAsync(
         string fileName,
         IReadOnlyList<string> arguments,
         CancellationToken cancellationToken)
-    {
-        ProcessStartInfo startInfo = new()
-        {
-            FileName = fileName,
-            Verb = "runas",
-            UseShellExecute = true,
-            WindowStyle = ProcessWindowStyle.Hidden
-        };
-
-        foreach (string arg in arguments)
-            startInfo.ArgumentList.Add(arg);
-
-        using Process process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException($"Failed to start '{Path.GetFileName(fileName)}'.");
-
-        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-        return process.ExitCode;
-    }
+        => Interop.Programs.ProcessHelper.RunElevatedAsync(fileName, arguments, cancellationToken);
 }

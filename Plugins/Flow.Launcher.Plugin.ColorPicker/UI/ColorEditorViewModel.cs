@@ -305,6 +305,15 @@ public partial class ColorEditorViewModel : ObservableObject
         catch (OperationCanceledException)
         {
         }
+        finally
+        {
+            if (_copyFeedbackTokens.TryGetValue(item.Format, out CancellationTokenSource? current)
+                && ReferenceEquals(current, cts))
+            {
+                _copyFeedbackTokens.Remove(item.Format);
+            }
+            cts.Dispose();
+        }
     }
 
     partial void OnEditHueChanged(double value) => HandleHsvSliderChanged();

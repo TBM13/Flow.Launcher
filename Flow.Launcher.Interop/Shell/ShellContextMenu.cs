@@ -389,25 +389,16 @@ public static class ShellContextMenu
                 desktopFolder!.GetDisplayNameOf(pidl, SHGDNF.SHGDN_FORPARSING, &strRet)
                     .ThrowOnFailure();
 
+                PWSTR pName = default;
                 try
                 {
-                    Span<char> buffer = stackalloc char[(int)PInvoke.MAX_PATH];
-                    PInvoke.StrRetToBuf(ref strRet, null, buffer).ThrowOnFailure();
-
-                    int nullIndex = buffer.IndexOf('\0');
-                    if (nullIndex >= 0)
-                        buffer = buffer[..nullIndex];
-                    if (buffer.Length >= PInvoke.MAX_PATH - 1)
-                        throw new PathTooLongException(
-                            "The parent folder path exceeds the maximum allowed length");
-
-                    parentFolderPath = buffer.ToString();
+                    PInvoke.StrRetToStr(&strRet, pidl, &pName).ThrowOnFailure();
+                    parentFolderPath = pName.ToString();
                 }
                 finally
                 {
-                    // Free STRRET if it contains a CoTaskMemAlloc'd string
-                    if (strRet.uType == (uint)STRRET_TYPE.STRRET_WSTR)
-                        PInvoke.CoTaskMemFree(strRet.Anonymous.pOleStr.Value);
+                    if (pName.Value != null)
+                        PInvoke.CoTaskMemFree(pName.Value);
                 }
 
                 // Get IShellFolder for the parent

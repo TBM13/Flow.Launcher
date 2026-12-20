@@ -5,43 +5,40 @@ using BitFaster.Caching.Lfu;
 
 namespace Flow.Launcher.Core.Image;
 
-public class ImageCache<Key>(int capacity, IEqualityComparer<Key>? keyComparer = null) where Key : notnull
+public class ImageCache<Key>(int smallCapacity, int fullCapacity, IEqualityComparer<Key>? keyComparer = null)
+    where Key : notnull
 {
-    private readonly ICache<(Key, bool), ImageSource> _cache =
-        new ConcurrentLfuBuilder<(Key, bool), ImageSource>()
-            .WithKeyComparer(new ImageCacheKeyComparer(keyComparer ?? EqualityComparer<Key>.Default))
-            .WithCapacity(capacity)
+    public ImageCache(int capacity, IEqualityComparer<Key>? keyComparer = null)
+        : this(capacity, capacity, keyComparer)
+    {
+    }
+
+    private readonly ICache<Key, ImageSource> _smallCache =
+        new ConcurrentLfuBuilder<Key, ImageSource>()
+            .WithKeyComparer(keyComparer ?? EqualityComparer<Key>.Default)
+            .WithCapacity(smallCapacity)
             .Build();
 
-    private class ImageCacheKeyComparer(IEqualityComparer<Key> keyComparer) : IEqualityComparer<(Key Key, bool IsFullImage)>
-    {
-        public bool Equals((Key Key, bool IsFullImage) x, (Key Key, bool IsFullImage) y)
-        {
-            return x.IsFullImage == y.IsFullImage
-                && keyComparer.Equals(x.Key, y.Key);
-        }
+    private readonly ICache<Key, ImageSource> _fullCache =
+        new ConcurrentLfuBuilder<Key, ImageSource>()
+            .WithKeyComparer(keyComparer ?? EqualityComparer<Key>.Default)
+            .WithCapacity(fullCapacity)
+            .Build();
 
-        public int GetHashCode((Key Key, bool IsFullImage) obj)
-        {
-            return HashCode.Combine(
-                keyComparer.GetHashCode(obj.Key),
-                obj.IsFullImage
-            );
-        }
-    }
+    private ICache<Key, ImageSource> GetCache(bool isFullImage) => isFullImage ? _fullCache : _smallCache;
 
     public ImageSource? this[Key key, bool isFullImage = false]
     {
-        get => _cache.TryGet((key, isFullImage), out var value) ? value : null;
+        get => GetCache(isFullImage).TryGet(key, out ImageSource? value) ? value : null;
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            _cache.AddOrUpdate((key, isFullImage), value);
+            GetCache(isFullImage).AddOrUpdate(key, value);
         }
     }
 
     public bool TryGetValue(Key key, bool isFullImage, [NotNullWhen(true)] out ImageSource? image)
     {
-        return _cache.TryGet((key, isFullImage), out image);
+        return GetCache(isFullImage).TryGet(key, out image);
     }
 }

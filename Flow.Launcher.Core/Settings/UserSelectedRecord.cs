@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+﻿using System.Collections.Concurrent;
 using System.Text.Json.Serialization;
 using Flow.Launcher.Core.Storage;
 using Flow.Launcher.PluginSDK;
@@ -7,48 +7,32 @@ namespace Flow.Launcher.Core.Settings;
 
 public class UserSelectedRecord
 {
-    private readonly Lock _lock = new();
-
     [JsonInclude]
 #pragma warning disable IDE0044 // Add readonly modifier
-    private Dictionary<long, int> _recordsWithQuery = [];
+    private ConcurrentDictionary<long, int> _recordsWithQuery = [];
 #pragma warning restore IDE0044 // Add readonly modifier
 
     public void Add(Result result, Query? query)
     {
         long resultHash = GetResultHashCode(result);
-        long queryHash = query is not null ? GetQueryAndResultHashCode(query, result) : 0;
+        if (query is not null)
+            Increment(GetQueryAndResultHashCode(query, result));
 
-        lock (_lock)
-        {
-            if (query is not null)
-                Increment(queryHash);
-
-            Increment(resultHash);
-        }
+        Increment(resultHash);
     }
 
     public int GetSelectedCount(Result result, Query? query)
     {
-        long resultHash = GetResultHashCode(result);
-        long queryHash = query is not null ? GetQueryAndResultHashCode(query, result) : 0;
+        int queryCount = query is not null
+            ? _recordsWithQuery.GetValueOrDefault(GetQueryAndResultHashCode(query, result))
+            : 0;
 
-        lock (_lock)
-        {
-            int queryCount = query is not null
-                ? _recordsWithQuery.GetValueOrDefault(queryHash)
-                : 0;
-
-            int resultCount = _recordsWithQuery.GetValueOrDefault(resultHash);
-            return (queryCount * 5) + resultCount;
-        }
+        int resultCount = _recordsWithQuery.GetValueOrDefault(GetResultHashCode(result));
+        return (queryCount * 5) + resultCount;
     }
 
     public bool SaveTo(JsonStorage<UserSelectedRecord> storage)
-    {
-        lock (_lock)
-            return storage.TrySave();
-    }
+        => storage.TrySave();
 
     private readonly record struct HashSegment(string? Value, bool Lowercase);
 
@@ -106,8 +90,5 @@ public class UserSelectedRecord
     }
 
     private void Increment(long key)
-    {
-        ref int count = ref CollectionsMarshal.GetValueRefOrAddDefault(_recordsWithQuery, key, out _);
-        count++;
-    }
+        => _recordsWithQuery.AddOrUpdate(key, 1, static (_, count) => count + 1);
 }

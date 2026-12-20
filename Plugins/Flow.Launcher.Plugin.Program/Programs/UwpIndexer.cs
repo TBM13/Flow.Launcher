@@ -29,7 +29,10 @@ internal static class UwpIndexer
         if (!settings.EnableUWP || !IsSupported)
             return [];
 
-        string? userSid = WindowsIdentity.GetCurrent().User?.Value;
+        string? userSid;
+        using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
+            userSid = identity.User?.Value;
+
         if (string.IsNullOrEmpty(userSid))
             return [];
 

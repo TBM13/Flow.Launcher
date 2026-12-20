@@ -300,7 +300,7 @@ public class PluginManager : IAsyncDisposable
         {
             enumerator = metadata.Plugin.QueryAsync(query, token).GetAsyncEnumerator(token);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             yield break;
         }
@@ -319,7 +319,7 @@ public class PluginManager : IAsyncDisposable
         if (enumerator is null)
             yield break;
 
-        await using (enumerator.ConfigureAwait(false))
+        try
         {
             while (true)
             {
@@ -331,7 +331,7 @@ public class PluginManager : IAsyncDisposable
                     if (moved)
                         current = enumerator.Current;
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
                     yield break;
                 }
@@ -351,6 +351,20 @@ public class PluginManager : IAsyncDisposable
                     yield break;
 
                 yield return current;
+            }
+        }
+        finally
+        {
+            try
+            {
+                await enumerator.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, $"Failed to dispose query enumerator for plugin: {metadata.Name}");
             }
         }
     }
@@ -518,12 +532,24 @@ public class PluginManager : IAsyncDisposable
             return;
 
         _logger.LogInfo($"Disposing {disposeTasks.Length} plugins");
-        Task timeoutTask = Task.Delay(TimeSpan.FromSeconds(5));
+        using CancellationTokenSource timeoutCts = new();
+        Task timeoutTask = Task.Delay(TimeSpan.FromSeconds(5), timeoutCts.Token);
         Task allDisposedTask = Task.WhenAll(disposeTasks);
         Task completedTask = await Task.WhenAny(allDisposedTask, timeoutTask).ConfigureAwait(false);
 
         if (completedTask == timeoutTask)
+        {
             _logger.LogWarn($"One or more plugins timed out during disposal");
+            foreach (Task disposeTask in disposeTasks)
+            {
+                if (!disposeTask.IsCompleted)
+                    _ = disposeTask.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            }
+        }
+        else
+        {
+            await timeoutCts.CancelAsync().ConfigureAwait(false);
+        }
 
         List<Exception> exceptions = [.. disposeTasks
             .Where(t => t.IsFaulted && t.Exception is not null)

@@ -38,6 +38,56 @@ public class StringMatcher(ISettingsAPI settings) : IStringMatcher
         public readonly int NonSpaceCount = nonSpaceCount;
     }
 
+    private sealed class CachedNormalizedQuery
+    {
+        public char[] RawChars = new char[64];
+        public int RawLength;
+        public char[] NormChars = new char[64];
+        public int NormLength;
+        public Range[] Tokens = new Range[32];
+        public int TokenCount;
+        public int NonSpaceCount;
+
+        public bool Matches(ReadOnlySpan<char> trimmedQuery)
+            => RawLength == trimmedQuery.Length
+                && trimmedQuery.SequenceEqual(RawChars.AsSpan(0, RawLength));
+
+        public NormalizedQuery Update(ReadOnlySpan<char> trimmedQuery)
+        {
+            if (RawChars.Length < trimmedQuery.Length)
+                RawChars = new char[trimmedQuery.Length];
+            trimmedQuery.CopyTo(RawChars);
+            RawLength = trimmedQuery.Length;
+
+            if (NormChars.Length < trimmedQuery.Length)
+                NormChars = new char[trimmedQuery.Length];
+
+            int maxTokens = (trimmedQuery.Length + 1) / 2;
+            if (Tokens.Length < maxTokens)
+                Tokens = new Range[maxTokens];
+
+            NormalizedQuery normalized = NormalizeQuery(trimmedQuery, NormChars, Tokens);
+            NormLength = normalized.Chars.Length;
+            TokenCount = normalized.TokenRanges.Length;
+            NonSpaceCount = normalized.NonSpaceCount;
+            return normalized;
+        }
+
+        public NormalizedQuery AsNormalizedQuery()
+            => new(NormChars.AsSpan(0, NormLength), Tokens.AsSpan(0, TokenCount), NonSpaceCount);
+    }
+
+    [ThreadStatic]
+    private static CachedNormalizedQuery? _threadQueryCache;
+
+    private static NormalizedQuery GetOrNormalizeQuery(ReadOnlySpan<char> trimmedQuery)
+    {
+        CachedNormalizedQuery cache = _threadQueryCache ??= new CachedNormalizedQuery();
+        return cache.Matches(trimmedQuery)
+            ? cache.AsNormalizedQuery()
+            : cache.Update(trimmedQuery);
+    }
+
     public MatchResult FuzzySearch(ReadOnlySpan<char> query, ReadOnlySpan<char> candidate)
     {
         query = query.Trim();
@@ -45,29 +95,8 @@ public class StringMatcher(ISettingsAPI settings) : IStringMatcher
         if (query.IsEmpty || candidate.IsEmpty)
             return default;
 
-        char[]? rentedQueryChars = null;
-        Range[]? rentedQueryTokens = null;
-        try
-        {
-            Span<char> queryChars = query.Length <= StackCharLimit
-                ? stackalloc char[StackCharLimit]
-                : (rentedQueryChars = ArrayPool<char>.Shared.Rent(query.Length));
-
-            int maxTokens = (query.Length + 1) / 2;
-            Span<Range> queryTokens = maxTokens <= StackTokenLimit
-                ? stackalloc Range[StackTokenLimit]
-                : (rentedQueryTokens = ArrayPool<Range>.Shared.Rent(maxTokens));
-
-            NormalizedQuery normalizedQuery = NormalizeQuery(query, queryChars, queryTokens);
-            return FuzzySearchNormalized(in normalizedQuery, candidate);
-        }
-        finally
-        {
-            if (rentedQueryChars is not null)
-                ArrayPool<char>.Shared.Return(rentedQueryChars);
-            if (rentedQueryTokens is not null)
-                ArrayPool<Range>.Shared.Return(rentedQueryTokens);
-        }
+        NormalizedQuery normalizedQuery = GetOrNormalizeQuery(query);
+        return FuzzySearchNormalized(in normalizedQuery, candidate);
     }
 
     public MatchResult FuzzySearchBest(ReadOnlySpan<char> query, ReadOnlySpan<char> c1, ReadOnlySpan<char> c2)
@@ -76,34 +105,13 @@ public class StringMatcher(ISettingsAPI settings) : IStringMatcher
         if (query.IsEmpty)
             return default;
 
-        char[]? rentedQueryChars = null;
-        Range[]? rentedQueryTokens = null;
-        try
-        {
-            Span<char> queryChars = query.Length <= StackCharLimit
-                ? stackalloc char[StackCharLimit]
-                : (rentedQueryChars = ArrayPool<char>.Shared.Rent(query.Length));
+        NormalizedQuery normalizedQuery = GetOrNormalizeQuery(query);
+        if (normalizedQuery.Chars.IsEmpty)
+            return default;
 
-            int maxTokens = (query.Length + 1) / 2;
-            Span<Range> queryTokens = maxTokens <= StackTokenLimit
-                ? stackalloc Range[StackTokenLimit]
-                : (rentedQueryTokens = ArrayPool<Range>.Shared.Rent(maxTokens));
-
-            NormalizedQuery normalizedQuery = NormalizeQuery(query, queryChars, queryTokens);
-            if (normalizedQuery.Chars.IsEmpty)
-                return default;
-
-            MatchResult res1 = FuzzySearchNormalized(in normalizedQuery, c1.Trim());
-            MatchResult res2 = FuzzySearchNormalized(in normalizedQuery, c2.Trim());
-            return res1.Score >= res2.Score ? res1 : res2;
-        }
-        finally
-        {
-            if (rentedQueryChars is not null)
-                ArrayPool<char>.Shared.Return(rentedQueryChars);
-            if (rentedQueryTokens is not null)
-                ArrayPool<Range>.Shared.Return(rentedQueryTokens);
-        }
+        MatchResult res1 = FuzzySearchNormalized(in normalizedQuery, c1.Trim());
+        MatchResult res2 = FuzzySearchNormalized(in normalizedQuery, c2.Trim());
+        return res1.Score >= res2.Score ? res1 : res2;
     }
 
     public MatchResult FuzzySearchBest(
@@ -113,37 +121,16 @@ public class StringMatcher(ISettingsAPI settings) : IStringMatcher
         if (query.IsEmpty)
             return default;
 
-        char[]? rentedQueryChars = null;
-        Range[]? rentedQueryTokens = null;
-        try
-        {
-            Span<char> queryChars = query.Length <= StackCharLimit
-                ? stackalloc char[StackCharLimit]
-                : (rentedQueryChars = ArrayPool<char>.Shared.Rent(query.Length));
+        NormalizedQuery normalizedQuery = GetOrNormalizeQuery(query);
+        if (normalizedQuery.Chars.IsEmpty)
+            return default;
 
-            int maxTokens = (query.Length + 1) / 2;
-            Span<Range> queryTokens = maxTokens <= StackTokenLimit
-                ? stackalloc Range[StackTokenLimit]
-                : (rentedQueryTokens = ArrayPool<Range>.Shared.Rent(maxTokens));
+        MatchResult res1 = FuzzySearchNormalized(in normalizedQuery, c1.Trim());
+        MatchResult res2 = FuzzySearchNormalized(in normalizedQuery, c2.Trim());
+        MatchResult res3 = FuzzySearchNormalized(in normalizedQuery, c3.Trim());
 
-            NormalizedQuery normalizedQuery = NormalizeQuery(query, queryChars, queryTokens);
-            if (normalizedQuery.Chars.IsEmpty)
-                return default;
-
-            MatchResult res1 = FuzzySearchNormalized(in normalizedQuery, c1.Trim());
-            MatchResult res2 = FuzzySearchNormalized(in normalizedQuery, c2.Trim());
-            MatchResult res3 = FuzzySearchNormalized(in normalizedQuery, c3.Trim());
-
-            MatchResult best = res1.Score >= res2.Score ? res1 : res2;
-            return best.Score >= res3.Score ? best : res3;
-        }
-        finally
-        {
-            if (rentedQueryChars is not null)
-                ArrayPool<char>.Shared.Return(rentedQueryChars);
-            if (rentedQueryTokens is not null)
-                ArrayPool<Range>.Shared.Return(rentedQueryTokens);
-        }
+        MatchResult best = res1.Score >= res2.Score ? res1 : res2;
+        return best.Score >= res3.Score ? best : res3;
     }
 
     public MatchResult FuzzySearchBest(ReadOnlySpan<char> query, string[] candidates)
@@ -152,47 +139,26 @@ public class StringMatcher(ISettingsAPI settings) : IStringMatcher
         if (query.IsEmpty || candidates.Length == 0)
             return default;
 
-        char[]? rentedQueryChars = null;
-        Range[]? rentedQueryTokens = null;
-        try
+        NormalizedQuery normalizedQuery = GetOrNormalizeQuery(query);
+        if (normalizedQuery.Chars.IsEmpty)
+            return default;
+
+        MatchResult best = default;
+        foreach (string candidate in candidates)
         {
-            Span<char> queryChars = query.Length <= StackCharLimit
-                ? stackalloc char[StackCharLimit]
-                : (rentedQueryChars = ArrayPool<char>.Shared.Rent(query.Length));
+            if (string.IsNullOrWhiteSpace(candidate))
+                continue;
 
-            int maxTokens = (query.Length + 1) / 2;
-            Span<Range> queryTokens = maxTokens <= StackTokenLimit
-                ? stackalloc Range[StackTokenLimit]
-                : (rentedQueryTokens = ArrayPool<Range>.Shared.Rent(maxTokens));
-
-            NormalizedQuery normalizedQuery = NormalizeQuery(query, queryChars, queryTokens);
-            if (normalizedQuery.Chars.IsEmpty)
-                return default;
-
-            MatchResult best = default;
-            foreach (string candidate in candidates)
-            {
-                if (string.IsNullOrWhiteSpace(candidate))
-                    continue;
-
-                MatchResult res = FuzzySearchNormalized(in normalizedQuery, candidate.AsSpan().Trim());
-                if (res.Score > best.Score)
-                    best = res;
-            }
-            return best;
+            MatchResult res = FuzzySearchNormalized(in normalizedQuery, candidate.AsSpan().Trim());
+            if (res.Score > best.Score)
+                best = res;
         }
-        finally
-        {
-            if (rentedQueryChars is not null)
-                ArrayPool<char>.Shared.Return(rentedQueryChars);
-            if (rentedQueryTokens is not null)
-                ArrayPool<Range>.Shared.Return(rentedQueryTokens);
-        }
+        return best;
     }
 
     private MatchResult FuzzySearchNormalized(in NormalizedQuery query, ReadOnlySpan<char> candidate)
     {
-        if (query.Chars.IsEmpty || query.TokenRanges.IsEmpty || candidate.IsEmpty)
+        if (query.Chars.IsEmpty || query.TokenRanges.IsEmpty || candidate.Length < query.NonSpaceCount)
             return default;
 
         char[]? rentedCandChars = null;
@@ -202,13 +168,13 @@ public class StringMatcher(ISettingsAPI settings) : IStringMatcher
         {
             int len = candidate.Length;
             Span<char> candCharsBuf = len <= StackCharLimit
-                ? stackalloc char[StackCharLimit]
+                ? stackalloc char[len]
                 : (rentedCandChars = ArrayPool<char>.Shared.Rent(len));
             Span<byte> boundariesBuf = len <= StackCharLimit
-                ? stackalloc byte[StackCharLimit]
+                ? stackalloc byte[len]
                 : (rentedBoundaries = ArrayPool<byte>.Shared.Rent(len));
             Span<bool> isAcronymBuf = len <= StackCharLimit
-                ? stackalloc bool[StackCharLimit]
+                ? stackalloc bool[len]
                 : (rentedIsAcronym = ArrayPool<bool>.Shared.Rent(len));
 
             int candLen = NormalizeCandidate(
@@ -275,6 +241,9 @@ public class StringMatcher(ISettingsAPI settings) : IStringMatcher
         int threshold)
     {
         int phraseScore = ScoreContiguousMatch(query.Chars, cand, boundaries, default, out _, out _);
+        if (phraseScore >= 150)
+            return phraseScore;
+
         int acronymScore = phraseScore >= 100
             ? 0
             : AcronymMatch(query.Chars, query.NonSpaceCount, cand, isAcronym, default, default, out _);
@@ -302,41 +271,45 @@ public class StringMatcher(ISettingsAPI settings) : IStringMatcher
         try
         {
             Span<bool> used = cand.Length <= StackCharLimit
-                ? stackalloc bool[StackCharLimit]
+                ? stackalloc bool[cand.Length]
                 : (rentedUsed = ArrayPool<bool>.Shared.Rent(cand.Length));
             used = used[..cand.Length];
-            used.Clear();
+            if (rentedUsed is not null)
+                used.Clear();
 
             Span<int> order = tokenCount <= StackTokenLimit
-                ? stackalloc int[StackTokenLimit]
+                ? stackalloc int[tokenCount]
                 : (rentedOrder = ArrayPool<int>.Shared.Rent(tokenCount));
             order = order[..tokenCount];
 
             Span<int> tokenScores = tokenCount <= StackTokenLimit
-                ? stackalloc int[StackTokenLimit]
+                ? stackalloc int[tokenCount]
                 : (rentedScores = ArrayPool<int>.Shared.Rent(tokenCount));
             tokenScores = tokenScores[..tokenCount];
-            tokenScores.Clear();
+            if (rentedScores is not null)
+                tokenScores.Clear();
 
             Span<int> tokenStarts = tokenCount <= StackTokenLimit
-                ? stackalloc int[StackTokenLimit]
+                ? stackalloc int[tokenCount]
                 : (rentedStarts = ArrayPool<int>.Shared.Rent(tokenCount));
             tokenStarts = tokenStarts[..tokenCount];
-            tokenStarts.Clear();
+            if (rentedStarts is not null)
+                tokenStarts.Clear();
 
             Span<bool> tokenMatched = tokenCount <= StackTokenLimit
-                ? stackalloc bool[StackTokenLimit]
+                ? stackalloc bool[tokenCount]
                 : (rentedMatched = ArrayPool<bool>.Shared.Rent(tokenCount));
             tokenMatched = tokenMatched[..tokenCount];
-            tokenMatched.Clear();
+            if (rentedMatched is not null)
+                tokenMatched.Clear();
 
             Span<int> fallbackStarts = tokenCount <= StackTokenLimit
-                ? stackalloc int[StackTokenLimit]
+                ? stackalloc int[tokenCount]
                 : (rentedFallbackContigStarts = ArrayPool<int>.Shared.Rent(tokenCount));
             fallbackStarts = fallbackStarts[..tokenCount];
 
             Span<int> fallbackEnds = tokenCount <= StackTokenLimit
-                ? stackalloc int[StackTokenLimit]
+                ? stackalloc int[tokenCount]
                 : (rentedFallbackContigEnds = ArrayPool<int>.Shared.Rent(tokenCount));
             fallbackEnds = fallbackEnds[..tokenCount];
 
@@ -358,6 +331,7 @@ public class StringMatcher(ISettingsAPI settings) : IStringMatcher
             }
 
             // Pass 1: Claim high-confidence contiguous matches first
+            int matchedCount = 0;
             for (int idx = 0; idx < tokenCount; idx++)
             {
                 int tIndex = order[idx];
@@ -370,6 +344,7 @@ public class StringMatcher(ISettingsAPI settings) : IStringMatcher
                     tokenScores[tIndex] = score;
                     tokenStarts[tIndex] = start;
                     tokenMatched[tIndex] = true;
+                    matchedCount++;
                     used[start..end].Fill(true);
                 }
                 else
@@ -381,86 +356,92 @@ public class StringMatcher(ISettingsAPI settings) : IStringMatcher
             }
 
             // Pass 2: Match remaining tokens via acronym, fuzzy subsequence, or fallback contiguous
-            bool[]? rentedAcroMask = null;
-            try
+            if (matchedCount < tokenCount)
             {
-                Span<bool> acroMask = cand.Length <= StackCharLimit
-                    ? stackalloc bool[StackCharLimit]
-                    : (rentedAcroMask = ArrayPool<bool>.Shared.Rent(cand.Length));
-                acroMask = acroMask[..cand.Length];
-
-                for (int idx = 0; idx < tokenCount; idx++)
+                bool[]? rentedAcroMask = null;
+                try
                 {
-                    int tIndex = order[idx];
-                    if (tokenMatched[tIndex])
-                        continue;
+                    Span<bool> acroMask = cand.Length <= StackCharLimit
+                        ? stackalloc bool[cand.Length]
+                        : (rentedAcroMask = ArrayPool<bool>.Shared.Rent(cand.Length));
+                    acroMask = acroMask[..cand.Length];
 
-                    ReadOnlySpan<char> token = query.Chars[query.TokenRanges[tIndex]];
-                    int minTokenThreshold = token.Length == 1
-                        ? threshold
-                        : Math.Min(threshold, 35);
-
-                    int bestTokenScore = tokenScores[tIndex];
-                    int bestStart = fallbackStarts[tIndex];
-                    int bestEnd = fallbackEnds[tIndex];
-                    int matchMode = bestTokenScore > 0 ? 1 : 0; // 1 = contiguous, 2 = acronym, 3 = fuzzy
-
-                    acroMask.Clear();
-                    int acroScore = AcronymMatch(
-                        token, token.Length, cand, isAcronym, used, acroMask, out int acroStart);
-                    if (acroScore > bestTokenScore)
+                    for (int idx = 0; idx < tokenCount; idx++)
                     {
-                        bestTokenScore = acroScore;
-                        bestStart = acroStart;
-                        matchMode = 2;
-                    }
+                        int tIndex = order[idx];
+                        if (tokenMatched[tIndex])
+                            continue;
 
-                    int fuzzyStart = 0;
-                    int fuzzyEnd = 0;
-                    if (token.Length >= 2 && bestTokenScore < 95)
-                    {
-                        int fuzzyScore = ScoreFuzzySubsequence(
-                            token, cand, boundaries, used, out fuzzyStart, out fuzzyEnd);
-                        if (fuzzyScore > bestTokenScore)
+                        ReadOnlySpan<char> token = query.Chars[query.TokenRanges[tIndex]];
+                        int minTokenThreshold = token.Length == 1
+                            ? threshold
+                            : Math.Min(threshold, 35);
+
+                        int bestTokenScore = tokenScores[tIndex];
+                        int bestStart = fallbackStarts[tIndex];
+                        int bestEnd = fallbackEnds[tIndex];
+                        if (bestTokenScore > 0 && used[bestStart..bestEnd].Contains(true))
+                            bestTokenScore = ScoreContiguousMatch(token, cand, boundaries, used, out bestStart, out bestEnd);
+
+                        int matchMode = bestTokenScore > 0 ? 1 : 0; // 1 = contiguous, 2 = acronym, 3 = fuzzy
+
+                        acroMask.Clear();
+                        int acroScore = AcronymMatch(
+                            token, token.Length, cand, isAcronym, used, acroMask, out int acroStart);
+                        if (acroScore > bestTokenScore)
                         {
-                            bestTokenScore = fuzzyScore;
-                            bestStart = fuzzyStart;
-                            bestEnd = fuzzyEnd;
-                            matchMode = 3;
+                            bestTokenScore = acroScore;
+                            bestStart = acroStart;
+                            matchMode = 2;
+                        }
+
+                        int fuzzyStart = 0;
+                        int fuzzyEnd = 0;
+                        if (token.Length >= 2 && bestTokenScore < 95)
+                        {
+                            int fuzzyScore = ScoreFuzzySubsequence(
+                                token, cand, boundaries, used, out fuzzyStart, out fuzzyEnd);
+                            if (fuzzyScore > bestTokenScore)
+                            {
+                                bestTokenScore = fuzzyScore;
+                                bestStart = fuzzyStart;
+                                bestEnd = fuzzyEnd;
+                                matchMode = 3;
+                            }
+                        }
+
+                        if (bestTokenScore <= 0 || bestTokenScore < minTokenThreshold)
+                            return 0;
+
+                        tokenScores[tIndex] = bestTokenScore;
+                        tokenStarts[tIndex] = bestStart;
+                        tokenMatched[tIndex] = true;
+
+                        switch (matchMode)
+                        {
+                            case 1:
+                                used[bestStart..bestEnd].Fill(true);
+                                break;
+                            case 2:
+                                for (int p = 0; p < cand.Length; p++)
+                                {
+                                    if (acroMask[p])
+                                        used[p] = true;
+                                }
+                                break;
+                            case 3:
+                                used[bestStart] = true;
+                                if (bestEnd > bestStart)
+                                    used[bestEnd - 1] = true;
+                                break;
                         }
                     }
-
-                    if (bestTokenScore <= 0 || bestTokenScore < minTokenThreshold)
-                        return 0;
-
-                    tokenScores[tIndex] = bestTokenScore;
-                    tokenStarts[tIndex] = bestStart;
-                    tokenMatched[tIndex] = true;
-
-                    switch (matchMode)
-                    {
-                        case 1:
-                            used[bestStart..bestEnd].Fill(true);
-                            break;
-                        case 2:
-                            for (int p = 0; p < cand.Length; p++)
-                            {
-                                if (acroMask[p])
-                                    used[p] = true;
-                            }
-                            break;
-                        case 3:
-                            used[bestStart] = true;
-                            if (bestEnd > bestStart)
-                                used[bestEnd - 1] = true;
-                            break;
-                    }
                 }
-            }
-            finally
-            {
-                if (rentedAcroMask is not null)
-                    ArrayPool<bool>.Shared.Return(rentedAcroMask);
+                finally
+                {
+                    if (rentedAcroMask is not null)
+                        ArrayPool<bool>.Shared.Return(rentedAcroMask);
+                }
             }
 
             long scoreSum = 0;
@@ -723,22 +704,22 @@ public class StringMatcher(ISettingsAPI settings) : IStringMatcher
         try
         {
             Span<int> prevDiag = w <= StackCharLimit
-                ? stackalloc int[StackCharLimit]
+                ? stackalloc int[w]
                 : (rentedPrevDiag = ArrayPool<int>.Shared.Rent(w));
             prevDiag = prevDiag[..w];
 
             Span<int> currDiag = w <= StackCharLimit
-                ? stackalloc int[StackCharLimit]
+                ? stackalloc int[w]
                 : (rentedCurrDiag = ArrayPool<int>.Shared.Rent(w));
             currDiag = currDiag[..w];
 
             Span<int> prevStart = w <= StackCharLimit
-                ? stackalloc int[StackCharLimit]
+                ? stackalloc int[w]
                 : (rentedPrevStart = ArrayPool<int>.Shared.Rent(w));
             prevStart = prevStart[..w];
 
             Span<int> currStart = w <= StackCharLimit
-                ? stackalloc int[StackCharLimit]
+                ? stackalloc int[w]
                 : (rentedCurrStart = ArrayPool<int>.Shared.Rent(w));
             currStart = currStart[..w];
 
@@ -952,6 +933,9 @@ public class StringMatcher(ISettingsAPI settings) : IStringMatcher
                 pendingSpace = false;
             }
 
+            bool isUpper = char.IsUpper(orig);
+            bool isDigit = !isUpper && char.IsDigit(orig);
+
             BoundaryKind boundary;
             if (outLen == 0)
             {
@@ -965,9 +949,9 @@ public class StringMatcher(ISettingsAPI settings) : IStringMatcher
             {
                 boundary = BoundaryKind.Delimiter;
             }
-            else if ((char.IsUpper(orig) && (char.IsLower(prevNonMarkOrig) || NextNonMarkIsLower(raw, i)))
-                || (char.IsDigit(orig) && char.IsLetter(prevNonMarkOrig))
-                || (char.IsLetter(orig) && char.IsDigit(prevNonMarkOrig)))
+            else if ((isUpper && (char.IsLower(prevNonMarkOrig) || NextNonMarkIsLower(raw, i)))
+                || (isDigit && char.IsLetter(prevNonMarkOrig))
+                || ((isUpper || char.IsLetter(orig)) && char.IsDigit(prevNonMarkOrig)))
             {
                 boundary = BoundaryKind.CamelOrDigit;
             }
@@ -978,7 +962,7 @@ public class StringMatcher(ISettingsAPI settings) : IStringMatcher
 
             outChars[outLen] = FoldChar(orig);
             boundaries[outLen] = (byte)boundary;
-            isAcronym[outLen] = boundary >= BoundaryKind.Delimiter || char.IsUpper(orig) || char.IsDigit(orig);
+            isAcronym[outLen] = boundary >= BoundaryKind.Delimiter || isUpper || isDigit;
             outLen++;
             nonSpaceCount++;
             prevNonMarkOrig = orig;

@@ -179,6 +179,20 @@ public sealed class ExplorerSearchTests : IDisposable
         Assert.Null(SearchManager.TryCreateTildeResult(Path.Combine(_rootDir, "DoesNotExist")));
     }
 
+    [Theory]
+    [InlineData("%APPDATA%", true)]
+    [InlineData(@"%APPDATA%\FlowLauncher", true)]
+    [InlineData(@"C:\%TEMP%\file.txt", true)]
+    [InlineData(@"c:\foo %appdata%\", false)]
+    [InlineData("%%", false)]
+    [InlineData("%a%b%", false)]
+    [InlineData("normal search", false)]
+    [InlineData("", false)]
+    public void HasEnvironmentVar_MatchesOnlyStandalonePercentSegments(string input, bool expected)
+    {
+        Assert.Equal(expected, EnvironmentVariables.HasEnvironmentVar(input));
+    }
+
     private sealed class FakeSettingsAPI : ISettingsAPI
     {
         public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }

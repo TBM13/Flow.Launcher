@@ -177,7 +177,7 @@ public class Main : IPlugin
                 Action = c =>
                 {
                     // No need to de-elevate since we are file explorer which cannot bring security risks
-                    Process.Start("explorer", recycleBinFolder);
+                    Process.Start("explorer", recycleBinFolder)?.Dispose();
                     return true;
                 }
             },

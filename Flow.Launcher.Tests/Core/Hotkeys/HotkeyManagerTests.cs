@@ -58,6 +58,21 @@ public class HotkeyManagerTests
     }
 
     [Theory]
+    [InlineData("Ctrl+0", false)]
+    [InlineData("0", false)]
+    [InlineData("44", false)]
+    [InlineData("Ctrl+-1", false)]
+    [InlineData("Ctrl+D0", true)]
+    [InlineData("Ctrl+A", true)]
+    public void Hotkey_TryParse_RejectsRawNumericKeyValues(string input, bool expectedValid)
+    {
+        bool parsed = Hotkey.TryParse(input, out Hotkey hotkey);
+        Assert.Equal(expectedValid, parsed);
+        if (expectedValid)
+            Assert.True(hotkey.IsValid);
+    }
+
+    [Theory]
     [InlineData(Key.A, ModifierKeys.None, false)]
     [InlineData(Key.A, ModifierKeys.Shift, false)]
     [InlineData(Key.Space, ModifierKeys.None, false)]

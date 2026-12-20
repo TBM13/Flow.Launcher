@@ -236,27 +236,49 @@ public sealed class Main : IPlugin, ISettingProvider
 
     private IEnumerable<Result> SearchKey(RegistryKey key, string searchTerm, CancellationToken token)
     {
-        string[] subKeyNames = GetSortedSubKeyNames(key);
+        string[] subKeyNames = TryGetSubKeyNames(key);
         return MatchEntriesInKey(key, subKeyNames, searchTerm, isRecursive: false, token);
     }
 
-    private IEnumerable<Result> SearchRecursive(RegistryKey key, string searchTerm, CancellationToken token)
+    private IEnumerable<Result> SearchRecursive(RegistryKey rootKey, string searchTerm, CancellationToken token)
     {
-        token.ThrowIfCancellationRequested();
+        Stack<(RegistryKey Key, bool OwnsKey)> stack = new();
+        stack.Push((rootKey, false));
 
-        string[] subKeyNames = GetSortedSubKeyNames(key);
-        foreach (Result result in MatchEntriesInKey(key, subKeyNames, searchTerm, isRecursive: true, token))
-            yield return result;
-
-        foreach (string subKeyName in subKeyNames)
+        try
         {
-            token.ThrowIfCancellationRequested();
-
-            using RegistryKey? subKey = TryOpenSubKey(key, subKeyName);
-            if (subKey is not null)
+            while (stack.Count > 0)
             {
-                foreach (Result childResult in SearchRecursive(subKey, searchTerm, token))
-                    yield return childResult;
+                token.ThrowIfCancellationRequested();
+                (RegistryKey currentKey, bool ownsKey) = stack.Pop();
+                try
+                {
+                    string[] subKeyNames = TryGetSubKeyNames(currentKey);
+                    foreach (Result result in MatchEntriesInKey(currentKey, subKeyNames, searchTerm, isRecursive: true, token))
+                        yield return result;
+
+                    for (int i = subKeyNames.Length - 1; i >= 0; i--)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        RegistryKey? subKey = TryOpenSubKey(currentKey, subKeyNames[i]);
+                        if (subKey is not null)
+                            stack.Push((subKey, true));
+                    }
+                }
+                finally
+                {
+                    if (ownsKey)
+                        currentKey.Dispose();
+                }
+            }
+        }
+        finally
+        {
+            while (stack.Count > 0)
+            {
+                (RegistryKey remainingKey, bool ownsKey) = stack.Pop();
+                if (ownsKey)
+                    remainingKey.Dispose();
             }
         }
     }
@@ -268,7 +290,7 @@ public sealed class Main : IPlugin, ISettingProvider
         bool isRecursive,
         CancellationToken token)
     {
-        string[] valueNames = GetSortedValueNames(key);
+        string[] valueNames = TryGetValueNames(key);
         string parentPath = key.Name;
 
         foreach (string subKeyName in subKeyNames)
@@ -399,13 +421,11 @@ public sealed class Main : IPlugin, ISettingProvider
         }
     }
 
-    private static string[] GetSortedSubKeyNames(RegistryKey key)
+    private static string[] TryGetSubKeyNames(RegistryKey key)
     {
         try
         {
-            string[] names = key.GetSubKeyNames();
-            Array.Sort(names, StringComparer.CurrentCultureIgnoreCase);
-            return names;
+            return key.GetSubKeyNames();
         }
         catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
         {
@@ -413,18 +433,30 @@ public sealed class Main : IPlugin, ISettingProvider
         }
     }
 
-    private static string[] GetSortedValueNames(RegistryKey key)
+    private static string[] TryGetValueNames(RegistryKey key)
     {
         try
         {
-            string[] names = key.GetValueNames();
-            Array.Sort(names, StringComparer.CurrentCultureIgnoreCase);
-            return names;
+            return key.GetValueNames();
         }
         catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
         {
             return [];
         }
+    }
+
+    private static string[] GetSortedSubKeyNames(RegistryKey key)
+    {
+        string[] names = TryGetSubKeyNames(key);
+        Array.Sort(names, StringComparer.CurrentCultureIgnoreCase);
+        return names;
+    }
+
+    private static string[] GetSortedValueNames(RegistryKey key)
+    {
+        string[] names = TryGetValueNames(key);
+        Array.Sort(names, StringComparer.CurrentCultureIgnoreCase);
+        return names;
     }
 
     private static RegistryValueKind GetValueKind(RegistryKey key, string valueName)

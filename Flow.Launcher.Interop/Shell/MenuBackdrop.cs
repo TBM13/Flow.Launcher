@@ -109,6 +109,7 @@ internal static unsafe class MenuBackdrop
     }
 
     private static readonly Dictionary<HWND, MenuWindowState> _windows = [];
+    private static readonly List<KeyValuePair<HWND, MenuWindowState>> _refreshBuffer = [];
     private static delegate* unmanaged[Stdcall]<HWND, uint, WPARAM, LPARAM, LRESULT> _classWndProc;
     private static UnhookWindowsHookExSafeHandle? _cbtHook;
 
@@ -166,18 +167,33 @@ internal static unsafe class MenuBackdrop
         finally
         {
             _windows.Clear();
+            _refreshBuffer.Clear();
         }
     }
 
     public static void RefreshAll()
     {
+        if (_windows.Count == 0)
+            return;
+
         try
         {
-            foreach ((HWND hwnd, MenuWindowState state) in _windows.ToArray())
-                RefreshIfSelectionChanged(hwnd, state);
+            _refreshBuffer.Clear();
+            foreach (KeyValuePair<HWND, MenuWindowState> entry in _windows)
+                _refreshBuffer.Add(entry);
+
+            for (int i = 0; i < _refreshBuffer.Count; i++)
+            {
+                KeyValuePair<HWND, MenuWindowState> entry = _refreshBuffer[i];
+                RefreshIfSelectionChanged(entry.Key, entry.Value);
+            }
         }
         catch
         {
+        }
+        finally
+        {
+            _refreshBuffer.Clear();
         }
     }
 

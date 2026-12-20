@@ -135,7 +135,8 @@ public readonly record struct Hotkey
         if (str.Length > 0)
         {
             ModifierKeys modKey = StringToModifier(str);
-            if (modKey == ModifierKeys.None && !Enum.TryParse(str, ignoreCase: true, out mainKey))
+            if (modKey == ModifierKeys.None
+                && (!char.IsAsciiLetter(str[0]) || !Enum.TryParse(str, ignoreCase: true, out mainKey)))
             {
                 // Not a valid modifier nor main key
                 hotkey = default;

@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using System.IO.Enumeration;
 using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Logging;
 
@@ -39,19 +40,23 @@ public static class DirectoryInfoSearch
         CancellationToken token,
         Logger? logger)
     {
-        System.IO.DirectoryInfo dirInfo = new(directoryPath);
+        // Single-pass enumeration returning folders before files without scanning the directory twice
+        List<SearchResult> files = [];
         EnumerationOptions options = new();
 
-        foreach (FileSystemInfo entry in EnumerateFileSystemEntries(
-            dirInfo.EnumerateDirectories("*", options), directoryPath, token, logger))
+        foreach (SearchResult result in EnumerateSinglePass(
+            directoryPath, options, searchTerm: null, matcher: null, token, logger))
         {
-            yield return CreateSearchResult(entry, score: 0);
+            if (result.Type == ResultType.Folder)
+                yield return result;
+            else
+                files.Add(result);
         }
 
-        foreach (FileSystemInfo entry in EnumerateFileSystemEntries(
-            dirInfo.EnumerateFiles("*", options), directoryPath, token, logger))
+        foreach (SearchResult file in files)
         {
-            yield return CreateSearchResult(entry, score: 0);
+            token.ThrowIfCancellationRequested();
+            yield return file;
         }
     }
 
@@ -62,23 +67,22 @@ public static class DirectoryInfoSearch
         CancellationToken token,
         Logger? logger)
     {
-        System.IO.DirectoryInfo dirInfo = new(directoryPath);
+        List<SearchResult> files = [];
         EnumerationOptions options = new();
 
-        foreach (FileSystemInfo entry in EnumerateFileSystemEntries(
-            dirInfo.EnumerateDirectories("*", options), directoryPath, token, logger))
+        foreach (SearchResult result in EnumerateSinglePass(
+            directoryPath, options, searchTerm, matcher, token, logger))
         {
-            MatchResult match = matcher.FuzzySearch(searchTerm, entry.Name);
-            if (match.IsThresholdMet)
-                yield return CreateSearchResult(entry, match.Score);
+            if (result.Type == ResultType.Folder)
+                yield return result;
+            else
+                files.Add(result);
         }
 
-        foreach (FileSystemInfo entry in EnumerateFileSystemEntries(
-            dirInfo.EnumerateFiles("*", options), directoryPath, token, logger))
+        foreach (SearchResult file in files)
         {
-            MatchResult match = matcher.FuzzySearch(searchTerm, entry.Name);
-            if (match.IsThresholdMet)
-                yield return CreateSearchResult(entry, match.Score);
+            token.ThrowIfCancellationRequested();
+            yield return file;
         }
     }
 
@@ -89,49 +93,55 @@ public static class DirectoryInfoSearch
         CancellationToken token,
         Logger? logger)
     {
-        System.IO.DirectoryInfo dirInfo = new(directoryPath);
         EnumerationOptions options = new() { RecurseSubdirectories = true };
-
-        foreach (FileSystemInfo entry in EnumerateFileSystemEntries(
-            dirInfo.EnumerateFileSystemInfos("*", options), directoryPath, token, logger))
-        {
-            MatchResult match = matcher.FuzzySearch(searchTerm, entry.Name);
-            if (match.IsThresholdMet)
-                yield return CreateSearchResult(entry, match.Score);
-        }
+        return EnumerateSinglePass(directoryPath, options, searchTerm, matcher, token, logger);
     }
 
-    private static SearchResult CreateSearchResult(FileSystemInfo fileSystemInfo, int score)
-    {
-        return new SearchResult
-        {
-            FullPath = fileSystemInfo.FullName,
-            Score = score,
-            Type = fileSystemInfo switch
-            {
-                System.IO.DirectoryInfo { Parent: null } => ResultType.Volume,
-                System.IO.DirectoryInfo => ResultType.Folder,
-                FileInfo => ResultType.File,
-                _ => throw new InvalidOperationException(
-                    $"Unexpected FileSystemInfo type: {fileSystemInfo.GetType()}"),
-            },
-        };
-    }
-
-    private static IEnumerable<FileSystemInfo> EnumerateFileSystemEntries(
-        IEnumerable<FileSystemInfo> entries,
-        string path,
+    private static IEnumerable<SearchResult> EnumerateSinglePass(
+        string directoryPath,
+        EnumerationOptions options,
+        string? searchTerm,
+        IStringMatcher? matcher,
         CancellationToken token,
         Logger? logger)
     {
-        IEnumerator<FileSystemInfo> enumerator;
+        IEnumerator<SearchResult?> enumerator;
         try
         {
-            enumerator = entries.GetEnumerator();
+            FileSystemEnumerable<SearchResult?> enumerable = new(
+                directoryPath,
+                (ref FileSystemEntry entry) =>
+                {
+                    token.ThrowIfCancellationRequested();
+
+                    int score = 0;
+                    if (searchTerm is not null && matcher is not null)
+                    {
+                        MatchResult match = matcher.FuzzySearch(searchTerm, entry.FileName);
+                        if (!match.IsThresholdMet)
+                            return null;
+
+                        score = match.Score;
+                    }
+
+                    return new SearchResult
+                    {
+                        FullPath = entry.ToFullPath(),
+                        Score = score,
+                        Type = entry.IsDirectory ? ResultType.Folder : ResultType.File
+                    };
+                },
+                options);
+
+            enumerator = enumerable.GetEnumerator();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception e)
         {
-            (logger ?? Main.Context?.Logger)?.LogError(e, $"Failed to search in path '{path}'");
+            (logger ?? Main.Context?.Logger)?.LogError(e, $"Failed to search in path '{directoryPath}'");
             throw;
         }
 
@@ -139,22 +149,27 @@ public static class DirectoryInfoSearch
         {
             while (true)
             {
-                FileSystemInfo fileSystemInfo;
+                SearchResult? current;
                 try
                 {
                     if (!enumerator.MoveNext())
                         yield break;
 
-                    fileSystemInfo = enumerator.Current;
+                    current = enumerator.Current;
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
                 }
                 catch (Exception e)
                 {
-                    (logger ?? Main.Context?.Logger)?.LogError(e, $"Failed to search in path '{path}'");
+                    (logger ?? Main.Context?.Logger)?.LogError(e, $"Failed to search in path '{directoryPath}'");
                     throw;
                 }
 
                 token.ThrowIfCancellationRequested();
-                yield return fileSystemInfo;
+                if (current.HasValue)
+                    yield return current.Value;
             }
         }
     }

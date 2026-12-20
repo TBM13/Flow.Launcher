@@ -123,15 +123,16 @@ public partial class App : Application
             try
             {
                 application = new(host, settings);
+                application.InitializeComponent();
             }
             catch (Exception e)
             {
+                host.Dispose();
                 MessageBox.Show($"Failed to initialize application:\n\n{e}",
                     Constant.FlowLauncher, MessageBoxButton.OK, MessageBoxImage.Error);
                 return 1;
             }
 
-            application.InitializeComponent();
             return application.Run();
         }
         finally
@@ -385,12 +386,11 @@ public partial class App : Application
         // Ensure we support reading files with old encodings such as Windows-1252
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
-        IPublicAPI.Instance.SaveAppAllSettings();
         _logger.LogInfo($"End Flow Launcher startup ------------------------------------------------------");
 
         _logger.LogInfo($"Begin plugin initialization ----------------------------------------------------");
         PluginManager pluginManager = Ioc.Default.GetRequiredService<PluginManager>();
-        pluginManager.LoadPlugins(_settings.PluginSettings);
+        await Task.Run(() => pluginManager.LoadPlugins(_settings.PluginSettings));
         await pluginManager.InitializePluginsAsync();
 
         // Refresh home page after plugins are initialized because users may open main window during plugin initialization
@@ -402,7 +402,7 @@ public partial class App : Application
         }
 
         // Save all settings since we possibly update the plugin environment paths
-        IPublicAPI.Instance.SaveAppAllSettings();
+        await Task.Run(IPublicAPI.Instance.SaveAppAllSettings);
 
         _logger.LogInfo($"End plugin initialization ------------------------------------------------------");
     }
@@ -472,7 +472,7 @@ public partial class App : Application
             else
                 HandleException(null, "Unhandled exception");
 
-            CleanUpAndFlushAsync().ConfigureAwait(false).GetAwaiter().GetResult();
+            Task.Run(CleanUpAndFlushAsync).GetAwaiter().GetResult();
         };
 
         DispatcherUnhandledException += (s, e) =>
@@ -485,8 +485,23 @@ public partial class App : Application
 
         TaskScheduler.UnobservedTaskException += (s, e) =>
         {
-            HandleException(e.Exception, "Unobserved task exception");
             e.SetObserved();
+            try
+            {
+                _logger?.LogCritical(e.Exception, $"Unobserved task exception");
+            }
+            catch
+            {
+                Console.Error.WriteLine($"Unobserved task exception\n{e.Exception}");
+            }
+
+            // Never block the GC finalizer thread with a modal MessageBox
+            if (Dispatcher is { HasShutdownStarted: false } dispatcher)
+            {
+                dispatcher.BeginInvoke(() =>
+                    MessageBox.Show($"Unobserved task exception\n\n{e.Exception}", Constant.FlowLauncher,
+                        MessageBoxButton.OK, MessageBoxImage.Error));
+            }
         };
     }
 
@@ -494,7 +509,8 @@ public partial class App : Application
     {
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         _logger?.LogInfo($"Exiting -------------------------------------------------------");
-        CleanUpAndFlushAsync().ConfigureAwait(false).GetAwaiter().GetResult();
+        // Run off the WPF UI SynchronizationContext so plugins awaiting without ConfigureAwait(false) cannot deadlock shutdown
+        Task.Run(CleanUpAndFlushAsync).GetAwaiter().GetResult();
         base.OnExit(e);
     }
 

@@ -48,7 +48,7 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
         if (query.IsHomeQuery)
             yield break;
 
-        List<ProcessInfo>? killableProcesses = ProcessUtils.GetKillableProcesses(_settings);
+        List<ProcessInfo>? killableProcesses = ProcessUtils.GetKillableProcesses(_settings, forceRefresh: query.IsReQuery);
         if (killableProcesses is null)
             yield break;
 
@@ -62,8 +62,7 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
         {
             token.ThrowIfCancellationRequested();
 
-            Process p = pr.Process;
-            string processNameIdTitle = p.ProcessName + " - " + p.Id;
+            string processNameIdTitle = $"{pr.ProcessName} - {pr.Pid}";
 
             int score = 0;
             if (hasSearchTerm)
@@ -81,6 +80,8 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
             if (_settings.PutVisibleWindowProcessesTop && pr.AnyWindowVisible)
                 score += 200;
 
+            int pid = pr.Pid;
+            string processName = pr.ProcessName;
             Result result = new()
             {
                 IconOrGlyph = pr.Path,
@@ -90,10 +91,11 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
                 SubTitle = pr.Path,
                 Score = score,
                 ContextData = pr.Path,
-                AutocompleteText = (true, p.ProcessName),
-                Action = _ =>
+                AutocompleteText = (true, processName),
+                AsyncAction = async _ =>
                 {
-                    ProcessUtils.TryKill(p);
+                    await Task.Run(() => ProcessUtils.TryKill(pid, processName)).ConfigureAwait(false);
+                    ProcessUtils.InvalidateCache();
                     // Re-query to refresh process list
                     Context.API.ReQuery();
                     return true;
@@ -102,7 +104,7 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
 
             if (firstResult is null)
                 firstResult = result;
-            else if (allSamePath && !string.Equals(firstResult.SubTitle, result.SubTitle, StringComparison.Ordinal))
+            else if (allSamePath && !string.Equals(firstResult.SubTitle, result.SubTitle, StringComparison.OrdinalIgnoreCase))
                 allSamePath = false;
 
             matchedCount++;
@@ -119,18 +121,22 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
 
             if (processesWithSamePath.Count == matchedCount)
             {
-                string processName = processesWithSamePath[0].Process.ProcessName;
+                string processName = processesWithSamePath[0].ProcessName;
                 yield return new Result
                 {
                     IconOrGlyph = firstResult.IconOrGlyph,
                     Title = $"Kill all instances of \"{processName}\"",
                     SubTitle = $"Kill {processesWithSamePath.Count} processes",
                     Score = 2000,
-                    Action = _ =>
+                    AsyncAction = async _ =>
                     {
-                        foreach (ProcessInfo p in processesWithSamePath)
-                            ProcessUtils.TryKill(p.Process);
+                        await Task.Run(() =>
+                        {
+                            foreach (ProcessInfo p in processesWithSamePath)
+                                ProcessUtils.TryKill(p.Pid, p.ProcessName);
+                        }).ConfigureAwait(false);
 
+                        ProcessUtils.InvalidateCache();
                         // Re-query to refresh process list
                         Context.API.ReQuery();
                         return true;
@@ -149,7 +155,7 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
             yield break;
 
         // get all non-system processes whose file path matches that of the given result (processPath)
-        List<Process> processes = [.. ProcessUtils.GetProcessesWithPath(processPath)];
+        List<(int Pid, string ProcessName)> processes = ProcessUtils.GetProcessesWithPath(processPath);
         if (processes.Count == 0)
             yield break;
 
@@ -157,11 +163,16 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
         {
             Title = $"Kill all instances ({processes.Count})",
             SubTitle = $"Kill all instances of {processPath}",
-            Action = _ =>
+            AsyncAction = async _ =>
             {
-                foreach (Process p in processes)
-                    ProcessUtils.TryKill(p);
+                await Task.Run(() =>
+                {
+                    foreach (var (pid, name) in processes)
+                        ProcessUtils.TryKill(pid, name);
+                }).ConfigureAwait(false);
 
+                ProcessUtils.InvalidateCache();
+                Context.API.ReQuery();
                 return true;
             },
             IconOrGlyph = processPath

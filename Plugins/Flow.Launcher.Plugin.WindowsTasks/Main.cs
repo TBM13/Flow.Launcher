@@ -593,7 +593,7 @@ public class Main : IPlugin, IContextMenu
                 {
                     Title = "Disable",
                     IconOrGlyph = "\xEB4A",
-                    Action = _ => SetTaskEnabled(task.Path, enabled: false)
+                    AsyncAction = _ => SetTaskEnabledAsync(task.Path, enabled: false)
                 };
             }
             else
@@ -602,7 +602,7 @@ public class Main : IPlugin, IContextMenu
                 {
                     Title = "Enable",
                     IconOrGlyph = "\xEB49",
-                    Action = _ => SetTaskEnabled(task.Path, enabled: true)
+                    AsyncAction = _ => SetTaskEnabledAsync(task.Path, enabled: true)
                 };
             }
         }
@@ -646,35 +646,19 @@ public class Main : IPlugin, IContextMenu
         };
     }
 
-    private bool SetTaskEnabled(string taskPath, bool enabled)
+    private async ValueTask<bool> SetTaskEnabledAsync(string taskPath, bool enabled)
     {
         string actionName = enabled ? "enable" : "disable";
-        ProcessStartInfo startInfo = new()
-        {
-            FileName = Path.Combine(Environment.SystemDirectory, "schtasks.exe"),
-            UseShellExecute = true,
-            Verb = "runas",
-            WindowStyle = ProcessWindowStyle.Hidden
-        };
-        startInfo.ArgumentList.Add("/Change");
-        startInfo.ArgumentList.Add("/TN");
-        startInfo.ArgumentList.Add(taskPath);
-        startInfo.ArgumentList.Add(enabled ? "/Enable" : "/Disable");
-
         try
         {
-            using Process? process = Process.Start(startInfo);
-            if (process is null)
-            {
-                _context.API.ShowMsgError($"Failed to {actionName} task", "Failed to start schtasks process.");
-                return false;
-            }
+            int exitCode = await Interop.Programs.ProcessHelper.RunElevatedAsync(
+                Path.Combine(Environment.SystemDirectory, "schtasks.exe"),
+                ["/Change", "/TN", taskPath, enabled ? "/Enable" : "/Disable"]).ConfigureAwait(false);
 
-            process.WaitForExit();
-            if (process.ExitCode != 0)
+            if (exitCode != 0)
             {
-                _context.Logger.LogError($"schtasks exited with code {process.ExitCode} while trying to {actionName} task '{taskPath}'");
-                _context.API.ShowMsgError($"Failed to {actionName} task", $"schtasks returned exit code {process.ExitCode}.");
+                _context.Logger.LogError($"schtasks exited with code {exitCode} while trying to {actionName} task '{taskPath}'");
+                _context.API.ShowMsgError($"Failed to {actionName} task", $"schtasks returned exit code {exitCode}.");
                 return false;
             }
         }
@@ -684,6 +668,12 @@ public class Main : IPlugin, IContextMenu
             if (ex.NativeErrorCode == 1223)
                 return false;
 
+            _context.Logger.LogError(ex, $"Failed to {actionName} task '{taskPath}'");
+            _context.API.ShowMsgError($"Failed to {actionName} task", ex.Message);
+            return false;
+        }
+        catch (Exception ex)
+        {
             _context.Logger.LogError(ex, $"Failed to {actionName} task '{taskPath}'");
             _context.API.ShowMsgError($"Failed to {actionName} task", ex.Message);
             return false;

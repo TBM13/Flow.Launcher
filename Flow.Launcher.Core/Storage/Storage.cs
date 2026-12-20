@@ -10,7 +10,8 @@ namespace Flow.Launcher.Core.Storage;
 public abstract class Storage<T>(ILoggerFactory loggerFactory, string filePath, bool enableBackup)
     : ISavable where T : class, new()
 {
-    private T? _data;
+    private volatile T? _data;
+    private readonly SemaphoreSlim _ioLock = new(1, 1);
 
     private readonly string _filePath = filePath;
     private readonly string _backupPath = filePath + ".bak";
@@ -27,21 +28,33 @@ public abstract class Storage<T>(ILoggerFactory loggerFactory, string filePath, 
     /// <remarks>If this was already called, returns the existing instance.</remarks>
     public T TryLoad()
     {
-        if (_data is not null)
-            return _data;
+        if (_data is { } cached)
+            return cached;
 
-        _data = TryLoad(_filePath);
-        if (_enableBackup) _data ??= TryLoad(_backupPath);
-        if (_data is null)
+        _ioLock.Wait();
+        try
         {
-            // We couldn't deserialize and there's no backup or it's invalid
-            // Since we are returning a new instance, the file will likely be overwritten with it later.
-            // Lets make an extra backup of it in case the user wants to recover it
-            BackupFile();
-            _data = new();
-        }
+            if (_data is { } alreadyLoaded)
+                return alreadyLoaded;
 
-        return _data;
+            T? loaded = TryLoad(_filePath);
+            if (_enableBackup) loaded ??= TryLoad(_backupPath);
+            if (loaded is null)
+            {
+                // We couldn't deserialize and there's no backup or it's invalid
+                // Since we are returning a new instance, the file will likely be overwritten with it later.
+                // Lets make an extra backup of it in case the user wants to recover it
+                BackupFile();
+                loaded = new();
+            }
+
+            _data = loaded;
+            return loaded;
+        }
+        finally
+        {
+            _ioLock.Release();
+        }
     }
     private T? TryLoad(string path)
     {
@@ -76,21 +89,33 @@ public abstract class Storage<T>(ILoggerFactory loggerFactory, string filePath, 
     /// <remarks>If this was already called, returns the existing instance.</remarks>
     public async ValueTask<T> TryLoadAsync()
     {
-        if (_data is not null)
-            return _data;
+        if (_data is { } cached)
+            return cached;
 
-        _data = await TryLoadAsync(_filePath);
-        if (_enableBackup) _data ??= await TryLoadAsync(_backupPath);
-        if (_data is null)
+        await _ioLock.WaitAsync().ConfigureAwait(false);
+        try
         {
-            // We couldn't deserialize and there's no backup or it's invalid
-            // Since we are returning a new instance, the file will likely be overwritten with it later.
-            // Lets make an extra backup of it in case the user wants to recover it
-            BackupFile();
-            _data = new();
-        }
+            if (_data is { } alreadyLoaded)
+                return alreadyLoaded;
 
-        return _data;
+            T? loaded = await TryLoadAsync(_filePath).ConfigureAwait(false);
+            if (_enableBackup) loaded ??= await TryLoadAsync(_backupPath).ConfigureAwait(false);
+            if (loaded is null)
+            {
+                // We couldn't deserialize and there's no backup or it's invalid
+                // Since we are returning a new instance, the file will likely be overwritten with it later.
+                // Lets make an extra backup of it in case the user wants to recover it
+                BackupFile();
+                loaded = new();
+            }
+
+            _data = loaded;
+            return loaded;
+        }
+        finally
+        {
+            _ioLock.Release();
+        }
     }
     private async Task<T?> TryLoadAsync(string path)
     {
@@ -152,49 +177,60 @@ public abstract class Storage<T>(ILoggerFactory loggerFactory, string filePath, 
     public bool TrySave()
     {
         _logger.LogDebug($"Attempting to serialize to '{_filePath}'");
-        if (_data is null)
-            throw new InvalidOperationException("Load must be called before Save()");
+        T data = _data ?? throw new InvalidOperationException("Load must be called before Save()");
 
+        _ioLock.Wait();
         try
         {
-            Directory.CreateDirectory(_dirPath);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _logger.LogError(ex, $"Failed to create directory '{_dirPath}'");
-            return false;
-        }
-
-        string tempPath = Path.Combine(_dirPath, $"{Guid.NewGuid()}.tmp");
-        try
-        {
-            using (FileStream stream = new(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
-                Serialize(stream, _data);
-
-            // Atomically replace the old file
-            if (File.Exists(_filePath))
-                File.Replace(tempPath, _filePath, destinationBackupFileName: _enableBackup ? _backupPath : null);
-            else
-                File.Move(tempPath, _filePath);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _logger.LogError(ex, $"Failed to write '{_filePath}'");
-
-            if (File.Exists(tempPath))
+            try
             {
-                try { File.Delete(tempPath); } catch { }
+                Directory.CreateDirectory(_dirPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogError(ex, $"Failed to create directory '{_dirPath}'");
+                return false;
             }
 
-            return false;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, $"Failed to serialize object to '{_filePath}'");
-            return false;
-        }
+            string tempPath = Path.Combine(_dirPath, $"{Guid.NewGuid()}.tmp");
+            bool replaced = false;
+            try
+            {
+                using (FileStream stream = new(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                    Serialize(stream, data);
 
-        return true;
+                // Atomically replace the old file
+                if (File.Exists(_filePath))
+                    File.Replace(tempPath, _filePath, destinationBackupFileName: _enableBackup ? _backupPath : null);
+                else
+                    File.Move(tempPath, _filePath);
+
+                replaced = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogError(ex, $"Failed to write '{_filePath}'");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, $"Failed to serialize object to '{_filePath}'");
+                return false;
+            }
+            finally
+            {
+                if (!replaced && File.Exists(tempPath))
+                {
+                    try { File.Delete(tempPath); } catch { }
+                }
+            }
+
+            return true;
+        }
+        finally
+        {
+            _ioLock.Release();
+        }
     }
     protected abstract void Serialize(Stream stream, T data);
 }

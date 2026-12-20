@@ -16,7 +16,7 @@
             <TextBlock
                 DockPanel.Dock="Bottom"
                 Style="{StaticResource PreviewItemSubTitleStyle}"
-                Text="{Binding PreviewDescription}" />
+                Text="{Binding PreviewDescription, Mode=OneTime}" />
 
             <StackPanel VerticalAlignment="Center">
                 <TextBlock
@@ -27,14 +27,14 @@
                     FontFamily="/Resources/SegoeFluentIconsMerged.ttf#Segoe Fluent Icons Merged"
                     FontSize="90"
                     Foreground="{DynamicResource Color05B}"
-                    Text="{Binding Result.IconOrGlyph}"
-                    Visibility="{Binding ShowGlyph}" />
+                    Text="{Binding Result.IconOrGlyph, Mode=OneTime}"
+                    Visibility="{Binding ShowGlyph, Mode=OneTime}" />
                 <Grid
                     MaxWidth="96"
                     MaxHeight="320"
                     Margin="0 16 0 0"
                     HorizontalAlignment="Center"
-                    Visibility="{Binding ShowPreviewImage}">
+                    Visibility="{Binding ShowPreviewImage, Mode=OneTime}">
                     <Image
                         Source="{Binding PreviewImage}"
                         StretchDirection="DownOnly" />
@@ -45,12 +45,12 @@
                         VerticalAlignment="Bottom"
                         Source="{Binding OverlayImage}"
                         Stretch="Uniform"
-                        Visibility="{Binding ShowOverlayImage}" />
+                        Visibility="{Binding ShowOverlayImage, Mode=OneTime}" />
                 </Grid>
                 <TextBlock
                     Margin="0 6 0 16"
                     Style="{StaticResource PreviewItemTitleStyle}"
-                    Text="{Binding Result.Title}"
+                    Text="{Binding Result.Title, Mode=OneTime}"
                     TextAlignment="Center"
                     TextWrapping="Wrap" />
             </StackPanel>

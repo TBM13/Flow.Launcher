@@ -38,6 +38,7 @@ public sealed class Main : IPlugin
     /// The settings shown for an empty or home query.
     /// </summary>
     private List<Result> _rootSettings = [];
+    private SettingEntry[] _flatSettings = [];
 
     public ValueTask InitAsync(PluginInitContext ctx)
     {
@@ -46,6 +47,7 @@ public sealed class Main : IPlugin
 
         AddPage(string.Empty, AllSettings.Settings);
         _rootSettings = [.. _allSettings[AllSettings.Settings.LocalPath].Select(e => e.Result)];
+        _flatSettings = [.. _allSettings.Values.SelectMany(static list => list)];
         return ValueTask.CompletedTask;
     }
 
@@ -96,26 +98,30 @@ public sealed class Main : IPlugin
             yield break;
         }
 
-        IEnumerable<SettingEntry>? settingsToSearch = null;
+        IReadOnlyList<SettingEntry>? settingsToSearch = null;
+        string searchString = query.Search;
 
         // If the query has a valid path, remove it and limit the search to that path's settings
-        ReadOnlySpan<char> search = query.Search.Replace('\\', '/');
-        int lastSeparatorIndex = search.LastIndexOf('/');
+        int lastSeparatorIndex = searchString.LastIndexOfAny('/', '\\');
         if (lastSeparatorIndex != -1)
         {
-            string path = search[..(lastSeparatorIndex + 1)].ToString();
-            if (_allSettings.TryGetValue(path, out List<SettingEntry>? pathSettings))
+            string normalized = searchString.Contains('\\')
+                ? searchString.Replace('\\', '/')
+                : searchString;
+            ReadOnlySpan<char> pathSpan = normalized.AsSpan(0, lastSeparatorIndex + 1);
+            var lookup = _allSettings.GetAlternateLookup<ReadOnlySpan<char>>();
+            if (lookup.TryGetValue(pathSpan, out List<SettingEntry>? pathSettings))
             {
                 settingsToSearch = pathSettings;
                 // Remove the path, leave only the search term
-                search = search[(lastSeparatorIndex + 1)..];
+                searchString = normalized[(lastSeparatorIndex + 1)..];
             }
         }
 
-        settingsToSearch ??= _allSettings.Values.SelectMany(list => list);
+        settingsToSearch ??= _flatSettings;
 
         // If the query does not have a search term, return all the settings for this path
-        if (search.IsWhiteSpace())
+        if (string.IsNullOrWhiteSpace(searchString))
         {
             foreach (SettingEntry entry in settingsToSearch)
             {
@@ -126,7 +132,6 @@ public sealed class Main : IPlugin
         }
 
         // Query has a search term: only return settings that match
-        string searchString = search.ToString();
         foreach (SettingEntry entry in settingsToSearch)
         {
             token.ThrowIfCancellationRequested();

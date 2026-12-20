@@ -210,6 +210,39 @@ public class StringMatcherTests
         Assert.True(result.Score >= (int)SearchPrecision.Regular);
     }
 
+    [Fact]
+    public void FuzzySearch_ThreadQueryCache_StaysConsistentAcrossChangingAndLongQueries()
+    {
+        StringMatcher matcher = CreateMatcher(SearchPrecision.Regular);
+
+        MatchResult first = matcher.FuzzySearch("store", "Microsoft Store");
+        MatchResult second = matcher.FuzzySearch("store", "Store App");
+        MatchResult third = matcher.FuzzySearch("settings", "Display Settings");
+        MatchResult fourth = matcher.FuzzySearch("store", "Microsoft Store");
+
+        Assert.True(first.IsThresholdMet);
+        Assert.True(second.IsThresholdMet);
+        Assert.True(third.IsThresholdMet);
+        Assert.Equal(first, fourth);
+
+        string longQuery = string.Join(' ', Enumerable.Range(0, 20).Select(i => $"word{i}"));
+        Assert.True(longQuery.Length > 64);
+        MatchResult longMatch = matcher.FuzzySearch(longQuery, longQuery);
+        Assert.True(longMatch.IsThresholdMet);
+        Assert.Equal(165, longMatch.Score);
+    }
+
+    [Fact]
+    public void FuzzySearch_MultiTokenPass2Fallback_DoesNotOverlapClaimedSpan()
+    {
+        StringMatcher matcher = CreateMatcher(SearchPrecision.Regular);
+
+        // "abc" only appears inside "xyzabc", while "xyzabc" is claimed in Pass 1 (longer token first).
+        // "abc" must not reuse the already-claimed characters of "xyzabc".
+        MatchResult result = matcher.FuzzySearch("abc xyzabc", "xyzabc");
+        Assert.False(result.IsThresholdMet);
+    }
+
     private sealed class FakeSettingsAPI : ISettingsAPI
     {
         public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }

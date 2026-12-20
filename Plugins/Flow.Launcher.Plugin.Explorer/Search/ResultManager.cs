@@ -14,20 +14,43 @@ public static class ResultManager
     private static readonly string[] SizeUnits = ["B", "KB", "MB", "GB", "TB"];
 
     public static (bool, string) GetAutoCompleteText(string path, ResultType resultType)
+        => GetAutoCompleteText(path, resultType, resolvedShortcutTarget: null);
+
+    private static (bool, string) GetAutoCompleteText(string path, ResultType resultType, string? resolvedShortcutTarget)
     {
         if (resultType == ResultType.File)
         {
-            if (path.EndsWith(".lnk", StringComparison.InvariantCultureIgnoreCase))
+            if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
             {
-                path = ShortcutHelper.RetrieveTargetPath(path);
-                if (!path.EndsWith(Path.DirectorySeparatorChar) && Directory.Exists(path))
-                    path += Path.DirectorySeparatorChar;
+                string? target = resolvedShortcutTarget ?? TryRetrieveShortcutTarget(path);
+                if (!string.IsNullOrEmpty(target))
+                {
+                    path = target;
+                    if (!path.EndsWith(Path.DirectorySeparatorChar)
+                        && FileHelper.TryGetAttributes(path, out FileAttribs attrs)
+                        && (attrs & FileAttribs.Directory) != 0)
+                    {
+                        path += Path.DirectorySeparatorChar;
+                    }
+                }
             }
         }
         else if (!path.EndsWith(Path.DirectorySeparatorChar))
             path += Path.DirectorySeparatorChar;
 
         return (true, path);
+    }
+
+    private static string? TryRetrieveShortcutTarget(string shortcutPath)
+    {
+        try
+        {
+            return ShortcutHelper.RetrieveTargetPath(shortcutPath);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     public static Result CreateResult(SearchResult result, bool isRecursive, bool addSelectedCount = true)
@@ -80,17 +103,8 @@ public static class ResultManager
             PreviewPanel = new Lazy<UserControl>(() => new PreviewPanel(Main.Settings, path, ResultType.Folder)),
             Action = _ =>
             {
-                try
-                {
-                    OpenFolder(path);
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    Main.Context.Logger.LogError(ex, $"Failed to open dir {path}");
-                    MessageBox.Show(ex.Message, "Could not open folder");
-                    return false;
-                }
+                OpenFolder(path);
+                return true;
             },
             Score = score,
             AddSelectedCount = addSelectedCount,
@@ -101,16 +115,25 @@ public static class ResultManager
 
     internal static Result CreateDriveSpaceDisplayResult(string path, int score = 500)
     {
-        var driveLetter = path[..1].ToUpper();
-        DriveInfo drv = new DriveInfo(driveLetter);
-        var freespace = ToReadableSize(drv.AvailableFreeSpace, 2);
-        var totalspace = ToReadableSize(drv.TotalSize, 2);
-        var subtitle = $"{freespace} free of {totalspace}";
-        double usingSize = (Convert.ToDouble(drv.TotalSize) - Convert.ToDouble(drv.AvailableFreeSpace)) / Convert.ToDouble(drv.TotalSize) * 100;
+        string subtitle = string.Empty;
+        try
+        {
+            var driveLetter = path[..1].ToUpperInvariant();
+            DriveInfo drv = new(driveLetter);
+            if (drv.IsReady)
+            {
+                var freespace = ToReadableSize(drv.AvailableFreeSpace, 2);
+                var totalspace = ToReadableSize(drv.TotalSize, 2);
+                subtitle = $"{freespace} free of {totalspace}";
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DriveNotFoundException)
+        {
+        }
 
         return new Result
         {
-            Title = path.ToUpper(),
+            Title = path.ToUpperInvariant(),
             SubTitle = subtitle,
             AutocompleteText = GetAutoCompleteText(path, ResultType.Volume),
             IconOrGlyph = path,
@@ -180,19 +203,20 @@ public static class ResultManager
 
     internal static Result CreateFileResult(string filePath, bool isRecursiveSearch, int score = 0, bool addSelectedCount = true)
     {
-        var isShellLink = filePath.EndsWith(".lnk", StringComparison.InvariantCultureIgnoreCase);
+        var isShellLink = filePath.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase);
         var title = Path.GetFileName(filePath) ?? string.Empty;
         var directory = Path.GetDirectoryName(filePath) ?? string.Empty;
+        string? shortcutTarget = isShellLink ? TryRetrieveShortcutTarget(filePath) : null;
 
         var result = new Result
         {
             Title = title,
             SubTitle =
                 isRecursiveSearch ? filePath :
-                isShellLink ? ShortcutHelper.RetrieveTargetPath(filePath) :
+                isShellLink ? (shortcutTarget ?? string.Empty) :
                 string.Empty,
             IconOrGlyph = filePath,
-            AutocompleteText = GetAutoCompleteText(filePath, ResultType.File),
+            AutocompleteText = GetAutoCompleteText(filePath, ResultType.File, shortcutTarget),
             Score = score,
             AddSelectedCount = addSelectedCount,
             CopyText = filePath,

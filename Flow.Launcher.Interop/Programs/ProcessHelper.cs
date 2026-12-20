@@ -151,6 +151,33 @@ public static class ProcessHelper
     }
 
     /// <summary>
+    /// Starts an elevated process (hidden window, <c>runas</c> verb) and asynchronously waits for it to exit.
+    /// </summary>
+    /// <returns>The exit code of the process.</returns>
+    public static async Task<int> RunElevatedAsync(
+        string fileName,
+        IReadOnlyList<string> arguments,
+        CancellationToken cancellationToken = default)
+    {
+        ProcessStartInfo startInfo = new()
+        {
+            FileName = fileName,
+            Verb = "runas",
+            UseShellExecute = true,
+            WindowStyle = ProcessWindowStyle.Hidden
+        };
+
+        foreach (string arg in arguments)
+            startInfo.ArgumentList.Add(arg);
+
+        using Process process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException($"Failed to start '{Path.GetFileName(fileName)}'.");
+
+        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        return process.ExitCode;
+    }
+
+    /// <summary>
     /// Starts a process as the desktop (shell) user.
     /// </summary>
     /// <remarks>

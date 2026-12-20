@@ -10,6 +10,7 @@ namespace Flow.Launcher.ViewModel;
 public partial class ResultViewModel : ObservableObject
 {
     private readonly IImageLoader _imageLoader;
+    private readonly bool _isGlyph;
     private int _imageLoadStarted;
     private int _previewImageLoadStarted;
 
@@ -21,13 +22,13 @@ public partial class ResultViewModel : ObservableObject
     public partial Func<Point?>? GetScreenCenterPoint { get; set; }
 
     public Visibility ShowIcon => Result.Icon is not null
-        || (!string.IsNullOrEmpty(Result.IconOrGlyph) && ShowGlyph != Visibility.Visible)
+        || (!string.IsNullOrEmpty(Result.IconOrGlyph) && !_isGlyph)
         ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ShowOverlayImage => !string.IsNullOrEmpty(Result.OverlayImagePath)
         ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ShowPreviewImage => !string.IsNullOrEmpty(Result.Preview.PreviewImagePath)
         ? Visibility.Visible : ShowIcon;
-    public Visibility ShowGlyph => Result.Icon is null && GlyphUtils.IsGlyph(Result.IconOrGlyph)
+    public Visibility ShowGlyph => _isGlyph
         ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ShowSubTitle => string.IsNullOrEmpty(Result.SubTitle) ? Visibility.Collapsed : Visibility.Visible;
     public Visibility ShowHotkey => Result.Hotkey is { Hotkey.IsValid: true } ? Visibility.Visible : Visibility.Collapsed;
@@ -65,6 +66,7 @@ public partial class ResultViewModel : ObservableObject
         Result = result;
         PluginID = pluginId;
         Score = score ?? result.Score;
+        _isGlyph = result.Icon is null && GlyphUtils.IsGlyph(result.IconOrGlyph);
 
         Image = Result.Icon ?? _imageLoader.LoadingIcon;
         PreviewImage = Result.Icon ?? _imageLoader.LoadingIcon;
@@ -75,11 +77,46 @@ public partial class ResultViewModel : ObservableObject
         if (Interlocked.Exchange(ref _imageLoadStarted, 1) != 0)
             return;
 
-        if (Result.Icon is null && ShowIcon == Visibility.Visible)
-            Image = await _imageLoader.LoadAsync(Result.IconOrGlyph!, false);
+        bool loadMain = Result.Icon is null && ShowIcon == Visibility.Visible;
+        bool loadOverlay = ShowOverlayImage == Visibility.Visible;
+        if (!loadMain && !loadOverlay)
+            return;
 
-        if (ShowOverlayImage == Visibility.Visible)
-            OverlayImage = await _imageLoader.LoadAsync(Result.OverlayImagePath!, false);
+        try
+        {
+            if (loadMain && loadOverlay)
+            {
+                ValueTask<ImageSource> mainTask = _imageLoader.LoadAsync(Result.IconOrGlyph!, false);
+                ValueTask<ImageSource> overlayTask = _imageLoader.LoadAsync(Result.OverlayImagePath!, false);
+
+                if (mainTask.IsCompletedSuccessfully && overlayTask.IsCompletedSuccessfully)
+                {
+                    Image = mainTask.Result;
+                    OverlayImage = overlayTask.Result;
+                }
+                else
+                {
+                    Task<ImageSource> mainAsTask = mainTask.AsTask();
+                    Task<ImageSource> overlayAsTask = overlayTask.AsTask();
+                    await Task.WhenAll(mainAsTask, overlayAsTask);
+                    Image = mainAsTask.Result;
+                    OverlayImage = overlayAsTask.Result;
+                }
+            }
+            else if (loadMain)
+            {
+                Image = await _imageLoader.LoadAsync(Result.IconOrGlyph!, false);
+            }
+            else
+            {
+                OverlayImage = await _imageLoader.LoadAsync(Result.OverlayImagePath!, false);
+            }
+        }
+        catch
+        {
+            if (loadMain && ReferenceEquals(Image, _imageLoader.LoadingIcon))
+                Image = _imageLoader.GenericProgramIcon;
+        }
     }
 
     public async Task LoadPreviewImageAsync()
@@ -88,13 +125,24 @@ public partial class ResultViewModel : ObservableObject
             return;
 
         string? imagePath = Result.Preview.PreviewImagePath ?? Result.IconOrGlyph;
-        if (!string.IsNullOrEmpty(imagePath) && (Result.Preview.PreviewImagePath is not null || Result.Icon is null) && ShowPreviewImage == Visibility.Visible)
+        if (string.IsNullOrEmpty(imagePath)
+            || (Result.Preview.PreviewImagePath is null && Result.Icon is not null)
+            || ShowPreviewImage != Visibility.Visible)
+            return;
+
+        try
+        {
             PreviewImage = await _imageLoader.LoadAsync(imagePath, true);
+        }
+        catch
+        {
+            PreviewImage = _imageLoader.GenericProgramIcon;
+        }
     }
 
     public override bool Equals(object? obj)
     {
-        return obj is ResultViewModel r && Result.Equals(r.Result);
+        return ReferenceEquals(this, obj) || (obj is ResultViewModel r && Result.Equals(r.Result));
     }
 
     public override int GetHashCode()

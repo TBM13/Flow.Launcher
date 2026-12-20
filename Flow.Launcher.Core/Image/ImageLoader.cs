@@ -12,11 +12,22 @@ public class ImageLoader : IImageLoader
 {
     private readonly Logger<ImageLoader> _logger;
 
-    // TODO: Split path cache into two: One for small icons/thumbnails with more capacity
-    // and another one for big thumbnails/images with less capacity
-    private readonly ImageCache<string> _pathCache = new(400, StringComparer.OrdinalIgnoreCase);
-    private readonly ImageCache<(int iconIndex, int overlayIndex)> _iconIndexCache = new(250);
-    private readonly ConcurrentDictionary<(string, bool), Lazy<Task<ImageSource>>> _inFlightLoads = new();
+    private readonly ImageCache<string> _pathCache = new(smallCapacity: 400, fullCapacity: 100, StringComparer.OrdinalIgnoreCase);
+    private readonly ImageCache<int> _iconIndexCache = new(smallCapacity: 250, fullCapacity: 100);
+    private readonly ConcurrentDictionary<(string Path, bool LoadFullImage), Lazy<Task<ImageSource>>> _inFlightLoads =
+        new(PathLoadKeyComparer.Instance);
+    private readonly ConcurrentDictionary<(int IconIndex, bool LoadFullImage), Lazy<Task<(ImageSource Image, bool Cacheable)>>> _inFlightIconIndexLoads = new();
+
+    private sealed class PathLoadKeyComparer : IEqualityComparer<(string Path, bool LoadFullImage)>
+    {
+        public static readonly PathLoadKeyComparer Instance = new();
+
+        public bool Equals((string Path, bool LoadFullImage) x, (string Path, bool LoadFullImage) y)
+            => x.LoadFullImage == y.LoadFullImage && StringComparer.OrdinalIgnoreCase.Equals(x.Path, y.Path);
+
+        public int GetHashCode((string Path, bool LoadFullImage) obj)
+            => HashCode.Combine(StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Path), obj.LoadFullImage);
+    }
 
     // TODO: Consider DPI and/or make this customizable in settings
     public const int SmallIconSize = 64;
@@ -40,18 +51,36 @@ public class ImageLoader : IImageLoader
     /// <summary>
     /// Gets the full (absolute) path for the given path, resolving relative paths against Flow's directory.
     /// </summary>
-    private static string NormalizePath(string path)
+    private static bool TryNormalizePath(string path, out string normalizedPath)
     {
-        path = Environment.ExpandEnvironmentVariables(path);
-        if (TrySplitIconPath(path, out string filePath, out int iconIndex))
+        if (string.IsNullOrWhiteSpace(path))
         {
-            filePath = Path.GetFullPath(filePath, Constant.ProgramDirectory);
-            return $"{filePath},{iconIndex}";
+            normalizedPath = string.Empty;
+            return false;
         }
 
-        path = Path.GetFullPath(path, Constant.ProgramDirectory);
-        return path;
+        try
+        {
+            string expanded = path.Contains('%') ? Environment.ExpandEnvironmentVariables(path) : path;
+            if (TrySplitIconPath(expanded, out string filePath, out int iconIndex))
+            {
+                filePath = Path.GetFullPath(filePath, Constant.ProgramDirectory);
+                normalizedPath = $"{filePath},{iconIndex}";
+                return true;
+            }
+
+            normalizedPath = Path.GetFullPath(expanded, Constant.ProgramDirectory);
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            normalizedPath = string.Empty;
+            return false;
+        }
     }
+
+    private static string NormalizePath(string path)
+        => TryNormalizePath(path, out string normalizedPath) ? normalizedPath : path;
 
     private static bool TrySplitIconPath(string path, out string filePath, out int iconIndex)
     {
@@ -72,13 +101,24 @@ public class ImageLoader : IImageLoader
     public ValueTask<ImageSource> LoadAsync(
         string path, bool loadFullImage = false)
     {
-        path = NormalizePath(path);
+        if (string.IsNullOrWhiteSpace(path))
+            return new(GenericProgramIcon);
 
-        // Return cached image if available
+        // Fast path: probe cache directly before allocating/normalizing
         if (_pathCache.TryGetValue(path, loadFullImage, out ImageSource? cachedImage))
             return new(cachedImage);
 
-        return new(LoadFromDiskAsync(path, loadFullImage));
+        if (!TryNormalizePath(path, out string normalizedPath))
+            return new(GenericProgramIcon);
+
+        if (!ReferenceEquals(normalizedPath, path)
+            && !string.Equals(normalizedPath, path, StringComparison.OrdinalIgnoreCase)
+            && _pathCache.TryGetValue(normalizedPath, loadFullImage, out cachedImage))
+        {
+            return new(cachedImage);
+        }
+
+        return new(LoadFromDiskAsync(normalizedPath, loadFullImage));
     }
 
     private async Task<ImageSource> LoadFromDiskAsync(string normalizedPath, bool loadFullImage)
@@ -90,8 +130,9 @@ public class ImageLoader : IImageLoader
         {
             try
             {
-                ImageSource img = await LoadImageAsync(k.Item1, k.Item2).ConfigureAwait(false);
-                _pathCache[k.Item1, k.Item2] = img;
+                (ImageSource img, bool cacheable) = await LoadImageAsync(k.Path, k.LoadFullImage).ConfigureAwait(false);
+                if (cacheable)
+                    _pathCache[k.Path, k.LoadFullImage] = img;
                 return img;
             }
             finally
@@ -104,9 +145,8 @@ public class ImageLoader : IImageLoader
         return await lazyTask.Value.ConfigureAwait(false);
     }
 
-    private async Task<ImageSource> LoadImageAsync(string normalizedPath, bool loadFullImage = false)
+    private async Task<(ImageSource Image, bool Cacheable)> LoadImageAsync(string normalizedPath, bool loadFullImage = false)
     {
-        ImageSource image;
         int iconSize = loadFullImage ? FullIconSize : SmallIconSize;
 
         if (TrySplitIconPath(normalizedPath, out string iconFilePath, out int customIconIndex))
@@ -116,14 +156,14 @@ public class ImageLoader : IImageLoader
                 BitmapSource? extracted = await Task.Run(
                     () => ShellImageHelper.ExtractIcon(iconFilePath, customIconIndex, iconSize, iconSize)).ConfigureAwait(false);
                 if (extracted is not null)
-                    return extracted;
+                    return (extracted, true);
             }
             catch (Exception e)
             {
                 _logger.LogError(e, $"Failed to extract icon '{normalizedPath}'");
             }
 
-            return GenericProgramIcon;
+            return (GenericProgramIcon, false);
         }
 
         ReadOnlySpan<char> extension = Path.GetExtension(normalizedPath);
@@ -138,26 +178,28 @@ public class ImageLoader : IImageLoader
 
                 try
                 {
-                    image = await ShellImageHelper.GetThumbnailOrIconAsync(
+                    ImageSource thumb = await ShellImageHelper.GetThumbnailOrIconAsync(
                         normalizedPath, FullImageSize, FullImageSize, ShellItemImageFlags.ThumbnailOnly).ConfigureAwait(false);
+                    return (thumb, true);
                 }
                 catch (Exception e)
                 {
                     _logger.LogError(e, $"Failed to get thumbnail of file '{normalizedPath}'");
-                    image = GenericImageIcon;
+                    return (GenericImageIcon, false);
                 }
             }
             else
             {
                 try
                 {
-                    image = await ShellImageHelper.GetThumbnailOrIconAsync(
+                    ImageSource thumb = await ShellImageHelper.GetThumbnailOrIconAsync(
                         normalizedPath, iconSize, iconSize, ShellItemImageFlags.Default).ConfigureAwait(false);
+                    return (thumb, true);
                 }
                 catch (Exception e)
                 {
                     _logger.LogError(e, $"Failed to get thumbnail/icon of file '{normalizedPath}'");
-                    image = GenericImageIcon;
+                    return (GenericImageIcon, false);
                 }
             }
         }
@@ -169,13 +211,16 @@ public class ImageLoader : IImageLoader
             {
                 try
                 {
-                    InternetShortcutInfo info = InternetShortcutHelper.Parse(normalizedPath);
-                    if (info.IconFile is not null)
+                    BitmapSource? customIcon = await Task.Run(() =>
                     {
-                        BitmapSource? customIcon = await Task.Run(() => InternetShortcutHelper.GetCustomIcon(info, iconSize, iconSize));
-                        if (customIcon is not null)
-                            return customIcon;
-                    }
+                        InternetShortcutInfo info = InternetShortcutHelper.Parse(normalizedPath);
+                        return info.IconFile is not null
+                            ? InternetShortcutHelper.GetCustomIcon(info, iconSize, iconSize)
+                            : null;
+                    }).ConfigureAwait(false);
+
+                    if (customIcon is not null)
+                        return (customIcon, true);
                 }
                 catch (Exception e)
                 {
@@ -187,38 +232,46 @@ public class ImageLoader : IImageLoader
 
             // Get the icon index of the file and check if it is cached
             var iconIndexes = await ShellImageHelper.GetIconIndexAsync(normalizedPath).ConfigureAwait(false);
-            if (iconIndexes is not (int iconIndex, int overlayIndex))
+            if (iconIndexes is not (int iconIndex, int _))
             {
                 // The path is likely invalid
                 _logger.LogError($"Failed to get icon index of file '{normalizedPath}'");
-                return GenericProgramIcon;
+                return (GenericProgramIcon, false);
             }
 
             // TODO: GetThumbnailOrIcon does not add overlays. Figure out what to do
-            overlayIndex = 0;
+            // If the base icon is already cached, return it to avoid multiple copies in memory
+            if (_iconIndexCache.TryGetValue(iconIndex, loadFullImage, out ImageSource? cachedIcon))
+                return (cachedIcon, true);
 
-            // If the base icon + overlay is already cached, return it
-            // This is to avoid having multiple copies of the same icon in memory
-            if (_iconIndexCache.TryGetValue((iconIndex, overlayIndex), loadFullImage, out ImageSource? cachedIcon))
-                return cachedIcon;
-
-            _logger.LogDebug($"Obtaining icon of '{normalizedPath}' (index {iconIndex}, overlay {overlayIndex})");
-            try
+            var indexKey = (iconIndex, loadFullImage);
+            var lazyIconTask = _inFlightIconIndexLoads.GetOrAdd(indexKey, k => new(async () =>
             {
-                image = await ShellImageHelper.GetThumbnailOrIconAsync(
-                    normalizedPath, iconSize, iconSize, ShellItemImageFlags.IconOnly).ConfigureAwait(false);
+                try
+                {
+                    if (_iconIndexCache.TryGetValue(k.IconIndex, k.LoadFullImage, out ImageSource? existing))
+                        return (existing, true);
 
-                // Add icon to cache
-                _iconIndexCache[(iconIndex, overlayIndex), loadFullImage] = image;
-            }
-            catch (Exception e)
-            {
-                _logger.LogError(e, $"Failed to get icon of '{normalizedPath}'");
-                image = GenericProgramIcon;
-            }
+                    _logger.LogDebug($"Obtaining icon of '{normalizedPath}' (index {k.IconIndex})");
+                    ImageSource loaded = await ShellImageHelper.GetThumbnailOrIconAsync(
+                        normalizedPath, iconSize, iconSize, ShellItemImageFlags.IconOnly).ConfigureAwait(false);
+
+                    _iconIndexCache[k.IconIndex, k.LoadFullImage] = loaded;
+                    return (loaded, true);
+                }
+                catch (Exception e)
+                {
+                    _logger.LogError(e, $"Failed to get icon of '{normalizedPath}'");
+                    return (GenericProgramIcon, false);
+                }
+                finally
+                {
+                    _inFlightIconIndexLoads.TryRemove(k, out _);
+                }
+            }));
+
+            return await lazyIconTask.Value.ConfigureAwait(false);
         }
-
-        return image;
     }
 
     /// <summary>

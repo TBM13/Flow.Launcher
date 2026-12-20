@@ -66,4 +66,15 @@ public class ImageLoaderTests
             Directory.Delete(normalFolder2);
         }
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("C:\\invalid\0path")]
+    public async Task LoadAsync_InvalidOrEmptyPath_ReturnsGenericIconWithoutThrowing(string invalidPath)
+    {
+        ImageLoader loader = new(new Logger<ImageLoader>(NullLoggerFactory.Instance));
+        var image = await loader.LoadAsync(invalidPath);
+        Assert.Same(loader.GenericProgramIcon, image);
+    }
 }

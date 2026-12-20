@@ -33,9 +33,14 @@ public sealed class ColorPickerSession : IDisposable
     private readonly MagnifierWindow _magnifierWindow = new();
     private readonly DispatcherTimer _refreshTimer;
 
+    private List<MonitorInfo> _monitors = [];
     private int _zoomIndex;
     private int _wheelDeltaAccumulator;
     private long _lastMoveSampleTicks;
+    private int _lastSampledX = int.MinValue;
+    private int _lastSampledY = int.MinValue;
+    private int _lastSampledZoom = -1;
+    private ColorModel? _lastRenderedColor;
     private byte[] _zoomBuffer = [];
     private ColorModel _currentColor;
     private ColorModel _pendingColor;
@@ -74,6 +79,8 @@ public sealed class ColorPickerSession : IDisposable
 
         if (monitors.Count == 0)
             monitors.Add(MonitorHelper.GetPrimaryDisplayMonitor());
+
+        _monitors = monitors;
 
         MonitorInfo? cursorMonitor = null;
         try
@@ -321,22 +328,44 @@ public sealed class ColorPickerSession : IDisposable
             _currentColor = new ColorModel(r, g, b);
         }
 
-        string formatted = ColorFormatter.Format(_currentColor, _settings.DefaultCopyFormat, _settings.GetFormatOptions());
-        string? colorName = _settings.ShowColorNameInPreview
-            ? ColorNameHelper.GetNearestColorName(_currentColor)
-            : null;
+        bool colorChanged = _lastRenderedColor is null || _lastRenderedColor.Value != _currentColor;
+        bool positionOrZoomChanged = cursorX != _lastSampledX || cursorY != _lastSampledY || zoom != _lastSampledZoom;
 
-        _previewWindow.UpdateColor(_currentColor, formatted, colorName);
-
-        MonitorInfo? monitor = null;
-        try
+        if (colorChanged)
         {
-            monitor = MonitorHelper.GetCursorDisplayMonitor();
-        }
-        catch { }
+            _lastRenderedColor = _currentColor;
+            string formatted = ColorFormatter.Format(_currentColor, _settings.DefaultCopyFormat, _settings.GetFormatOptions());
+            string? colorName = _settings.ShowColorNameInPreview
+                ? ColorNameHelper.GetNearestColorName(_currentColor)
+                : null;
 
-        int extraOffset = zoom > 1 ? _magnifierWindow.PhysicalRadiusPx + 6 : 0;
-        _previewWindow.PositionNearCursor(cursorX, cursorY, monitor, extraOffset);
+            _previewWindow.UpdateColor(_currentColor, formatted, colorName);
+        }
+
+        if (positionOrZoomChanged)
+        {
+            _lastSampledX = cursorX;
+            _lastSampledY = cursorY;
+            _lastSampledZoom = zoom;
+
+            MonitorInfo? monitor = FindMonitorForPoint(cursorX, cursorY);
+            int extraOffset = zoom > 1 ? _magnifierWindow.PhysicalRadiusPx + 6 : 0;
+            _previewWindow.PositionNearCursor(cursorX, cursorY, monitor, extraOffset);
+        }
+    }
+
+    private MonitorInfo? FindMonitorForPoint(int x, int y)
+    {
+        foreach (MonitorInfo monitor in _monitors)
+        {
+            if (x >= monitor.Bounds.Left && x < monitor.Bounds.Right
+                && y >= monitor.Bounds.Top && y < monitor.Bounds.Bottom)
+            {
+                return monitor;
+            }
+        }
+
+        return _monitors.Count > 0 ? _monitors[0] : null;
     }
 
     private static int GetOddSampleSize(int zoomFactor)

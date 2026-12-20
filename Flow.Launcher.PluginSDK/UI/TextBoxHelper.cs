@@ -13,6 +13,12 @@ public static class TextBoxHelper
         typeof(TextBoxHelper),
         new PropertyMetadata(string.Empty, OnPlaceholderTextChanged));
 
+    private static readonly DependencyProperty PlaceholderAdornerProperty = DependencyProperty.RegisterAttached(
+        "PlaceholderAdorner",
+        typeof(PlaceholderAdorner),
+        typeof(TextBoxHelper),
+        new PropertyMetadata(null));
+
     public static string GetPlaceholderText(DependencyObject obj) => (string)obj.GetValue(PlaceholderTextProperty);
 
     public static void SetPlaceholderText(DependencyObject obj, string value) => obj.SetValue(PlaceholderTextProperty, value);
@@ -82,24 +88,21 @@ public static class TextBoxHelper
 
     private static void UpdatePlaceholder(TextBox textBox)
     {
-        AdornerLayer? layer = AdornerLayer.GetAdornerLayer(textBox);
-        if (layer is null)
-        {
-            return;
-        }
-
         string text = GetPlaceholderText(textBox);
         bool shouldShow = textBox.IsVisible && !string.IsNullOrEmpty(text) && string.IsNullOrEmpty(textBox.Text);
 
-        PlaceholderAdorner? adorner = layer.GetAdorners(textBox)?.OfType<PlaceholderAdorner>().FirstOrDefault();
+        PlaceholderAdorner? adorner = (PlaceholderAdorner?)textBox.GetValue(PlaceholderAdornerProperty);
         if (adorner is null)
         {
             if (!shouldShow)
-            {
                 return;
-            }
+
+            AdornerLayer? layer = AdornerLayer.GetAdornerLayer(textBox);
+            if (layer is null)
+                return;
 
             adorner = new PlaceholderAdorner(textBox, text);
+            textBox.SetValue(PlaceholderAdornerProperty, adorner);
             layer.Add(adorner);
         }
         else
@@ -112,22 +115,12 @@ public static class TextBoxHelper
 
     private static void RemovePlaceholder(TextBox textBox)
     {
-        AdornerLayer? layer = AdornerLayer.GetAdornerLayer(textBox);
-        if (layer is null)
-        {
+        PlaceholderAdorner? adorner = (PlaceholderAdorner?)textBox.GetValue(PlaceholderAdornerProperty);
+        if (adorner is null)
             return;
-        }
 
-        PlaceholderAdorner[]? adorners = layer.GetAdorners(textBox)?.OfType<PlaceholderAdorner>().ToArray();
-        if (adorners is null)
-        {
-            return;
-        }
-
-        foreach (PlaceholderAdorner adorner in adorners)
-        {
-            layer.Remove(adorner);
-        }
+        textBox.ClearValue(PlaceholderAdornerProperty);
+        AdornerLayer.GetAdornerLayer(textBox)?.Remove(adorner);
     }
 
     private sealed class PlaceholderAdorner : Adorner

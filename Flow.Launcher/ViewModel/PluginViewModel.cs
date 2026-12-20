@@ -170,7 +170,14 @@ public partial class PluginViewModel : ObservableObject, IDisposable
 
     private async Task LoadIconAsync()
     {
-        Image = await _imageLoader.LoadAsync(PluginMetadata.IcoPath);
+        try
+        {
+            Image = await _imageLoader.LoadAsync(PluginMetadata.IcoPath);
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, $"Failed to load icon for plugin {PluginMetadata.Name}");
+        }
     }
 
     public Control? TryCreateSettingPanel()

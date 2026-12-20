@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -29,17 +30,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly IImageLoader _imageLoader;
 
     private Query? _lastQuery;
-    private string? _ignoredQueryText; // Used to ignore query text change when switching between context menu and query results
 
     private readonly JsonStorage<UserSelectedRecord> _userSelectedRecordStorage;
     private readonly UserSelectedRecord _userSelectedRecord;
 
     private CancellationTokenSource? _updateSource; // Used to cancel old query flows
+    private string? _lastPluginIconPath;
 
     private readonly ResultsViewModel _results, _contextMenu;
     private List<Result>? _contextMenuItems;
 
     private bool _taskbarShownByFlow = false;
+
+    internal event Action? BeforeShow;
 
     public MainViewModel(ILoggerFactory loggerFactory,
         ISettingsAPI settings, PluginManager pluginManager,
@@ -51,22 +54,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         _queryText = "";
         _lastQuery = null;
-        _ignoredQueryText = null; // null as invalid value
 
         _settings = settings;
-        _settings.PropertyChanged += (_, args) =>
-        {
-            switch (args.PropertyName)
-            {
-                case nameof(_settings.WindowWidth):
-                    OnPropertyChanged(nameof(MainWindowWidth));
-                    break;
-                case nameof(_settings.MaxResultsToShow):
-                    OnPropertyChanged(nameof(PreviewMaxHeight));
-                    OnPropertyChanged(nameof(PreviewMinHeight));
-                    break;
-            }
-        };
+        _settings.PropertyChanged += OnSettingsPropertyChanged;
 
         _userSelectedRecordStorage = new JsonStorage<UserSelectedRecord>(
             loggerFactory, Path.Combine(DataLocation.SettingsDirectory, "UserSelectedRecord.json"));
@@ -91,8 +81,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             {
                 case nameof(_results.SelectedItem) when !_results.IsUpdating:
                     PreviewSelectedItem = _results.SelectedItem;
-                    if (InternalPreviewVisible)
-                        PreviewSelectedItem?.LoadPreviewImageAsync();
+                    if (InternalPreviewVisible && PreviewSelectedItem is { Result.PreviewPanel: null })
+                        _ = PreviewSelectedItem.LoadPreviewImageAsync();
                     break;
             }
         };
@@ -107,7 +97,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
         };
     }
 
-    [RelayCommand]
+    private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        switch (args.PropertyName)
+        {
+            case nameof(_settings.WindowWidth):
+                OnPropertyChanged(nameof(MainWindowWidth));
+                break;
+            case nameof(_settings.MaxResultsToShow):
+                OnPropertyChanged(nameof(PreviewMaxHeight));
+                OnPropertyChanged(nameof(PreviewMinHeight));
+                break;
+        }
+    }
+
     public void ReQuery()
     {
         if (Application.Current?.Dispatcher is { } dispatcher && !dispatcher.CheckAccess())
@@ -162,8 +165,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             SelectedResults = _results;
     }
 
-    [RelayCommand]
-    private void Backspace(object index)
+    internal void Backspace()
     {
         if (_lastQuery is null)
         {
@@ -185,7 +187,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
         ChangeQueryText($"{actionKeyword}{search}");
     }
 
-    [RelayCommand]
     internal void AutocompleteQuery()
     {
         Result? result = SelectedResults.SelectedItem?.Result;
@@ -215,6 +216,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (selectedItem is null)
             return;
 
+        bool isContextMenu = ContextMenuSelected;
+        Query? executedQuery = _lastQuery;
         var result = selectedItem.Result;
         var context = CreateActionContext(selectedItem);
         var hideWindow = await result.ExecuteAsync(context);
@@ -222,16 +225,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (hideWindow)
             Hide();
 
-        // Record user selected result for result ranking
-        _userSelectedRecord.Add(result, _lastQuery);
+        // Record user selected result for result ranking (skip context-menu actions)
+        if (!isContextMenu)
+            _userSelectedRecord.Add(result, executedQuery);
     }
 
     internal ActionContext CreateActionContext(ResultViewModel selectedItem)
     {
-        var positionFunc = selectedItem.GetScreenCenterPoint
-            ?? throw new NullReferenceException(nameof(selectedItem.GetScreenCenterPoint));
-        var position = positionFunc() ?? throw new Exception("Failed to get result position");
-
+        Point position = selectedItem.GetScreenCenterPoint?.Invoke() ?? default;
         return new ActionContext
         {
             ResultPosition = position
@@ -239,12 +240,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     #region BasicCommands
-
-    [RelayCommand]
-    private void OpenSetting()
-    {
-        IPublicAPI.Instance.OpenSettingDialog();
-    }
 
     [RelayCommand]
     internal void Esc()
@@ -255,7 +250,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
             Hide();
     }
 
-    [RelayCommand]
     public void CopyAlternative()
     {
         string? copyText = _results.SelectedItem?.Result.CopyText;
@@ -273,19 +267,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
         get => _queryText;
         set
         {
+            if (_queryText == value)
+                return;
+
             _queryText = value;
             OnPropertyChanged();
         }
     }
 
-    [RelayCommand]
     internal void IncreaseWidth()
     {
         MainWindowWidth += 100;
         MainWindowLeft -= 50;
     }
 
-    [RelayCommand]
     internal void DecreaseWidth()
     {
         if (MainWindowWidth - 100 < 400)
@@ -297,14 +292,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    [RelayCommand]
     internal void IncreaseMaxResult()
     {
         if (_settings.MaxResultsToShow < 17)
             _settings.MaxResultsToShow++;
     }
 
-    [RelayCommand]
     internal void DecreaseMaxResult()
     {
         if (_settings.MaxResultsToShow > 2)
@@ -320,9 +313,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public void ChangeQueryText(string queryText, bool isReQuery = false)
     {
         // Must check access so that we will not block the UI thread which causes window visibility issue
-        if (!Application.Current.Dispatcher.CheckAccess())
+        if (Application.Current?.Dispatcher is { } dispatcher && !dispatcher.CheckAccess())
         {
-            Application.Current.Dispatcher.Invoke(() => ChangeQueryText(queryText, isReQuery));
+            dispatcher.Invoke(() => ChangeQueryText(queryText, isReQuery));
             return;
         }
 
@@ -346,38 +339,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
         QueryTextCursorMovedToEnd = true;
     }
 
-    /// <summary>
-    /// Async version of <see cref="ChangeQueryText"/>
-    /// </summary>
-    private async Task ChangeQueryTextAsync(string queryText, bool isReQuery = false)
-    {
-        // Must check access so that we will not block the UI thread which causes window visibility issue
-        if (!Application.Current.Dispatcher.CheckAccess())
-        {
-            await Application.Current.Dispatcher.InvokeAsync(() => ChangeQueryTextAsync(queryText, isReQuery));
-            return;
-        }
-
-        if (QueryText != queryText)
-        {
-            // Change query text first
-            QueryText = queryText;
-            // When we are changing query from codes, we should not delay the query
-            await QueryAsync(isReQuery: false);
-
-            // set to false so the subsequent set true triggers
-            // PropertyChanged and MoveQueryTextToEnd is called
-            QueryTextCursorMovedToEnd = false;
-        }
-        else if (isReQuery)
-        {
-            // When we are re-querying, we should not delay the query
-            await QueryAsync(isReQuery: true);
-        }
-
-        QueryTextCursorMovedToEnd = true;
-    }
-
     [ObservableProperty]
     public partial bool LastQuerySelected { get; set; }
 
@@ -395,7 +356,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 return;
 
             bool isInitialAssignment = field is null;
-            var isReturningFromContextMenu = ContextMenuSelected;
             field = value;
             OnPropertyChanged();
 
@@ -404,34 +364,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
             if (!ContextMenuSelected)
             {
-                // QueryText setter (used in ChangeQueryText) runs the query again, resetting the selected
-                // result from the one that was selected before going into the context menu to the first result.
-                // The code below correctly restores QueryText and puts the text caret at the end without
-                // running the query again when returning from the context menu.
-                if (isReturningFromContextMenu)
-                {
-                    _contextMenuItems = null;
-                    _queryText = _queryTextBeforeLeaveResults;
-                    // When executing OnPropertyChanged, QueryTextBox_TextChanged1 and Query will be called
-                    // So we need to ignore it so that we will not call Query again
-                    _ignoredQueryText = _queryText;
-                    OnPropertyChanged(nameof(QueryText));
-                    QueryTextCursorMovedToEnd = true;
-                }
-                else
-                {
-                    ChangeQueryText(_queryTextBeforeLeaveResults);
-                }
+                // Returning from context menu: restore query text and caret without re-running the query
+                _contextMenuItems = null;
+                QueryText = _queryTextBeforeLeaveResults;
+                QueryTextCursorMovedToEnd = true;
             }
             else
             {
                 _queryTextBeforeLeaveResults = QueryText;
                 QueryText = string.Empty;
-
-                // setter won't be called when property value is not changed.
-                // so we need manually call Query()
-                if (_queryTextBeforeLeaveResults == string.Empty)
-                    Query();
+                QueryContextMenu();
             }
 
             // Update LateSelectedResults later so UI doesn't flicker when entering context menu
@@ -471,9 +413,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial ImageSource? PluginIconSource { get; private set; } = null;
 
-    [ObservableProperty]
-    public partial string? PluginIconPath { get; set; } = null;
-
     #endregion
 
     #region Preview
@@ -506,10 +445,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
         get
         {
             if (!InternalPreviewVisible || PreviewSelectedItem == null)
+            {
+                if (_defaultPreview is not null)
+                    _defaultPreview.DataContext = null;
                 return null;
+            }
 
             if (PreviewSelectedItem.Result.PreviewPanel != null)
+            {
+                if (_defaultPreview is not null)
+                    _defaultPreview.DataContext = null;
                 return PreviewSelectedItem.Result.PreviewPanel.Value;
+            }
 
             _defaultPreview ??= new();
             _defaultPreview.DataContext = PreviewSelectedItem;
@@ -547,7 +494,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
             ResultAreaColumn = RESULTAREA_COLUMN_PREVIEWHIDDEN;
     }
 
-    [RelayCommand]
     internal void TogglePreview()
     {
         if (InternalPreviewVisible)
@@ -559,7 +505,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void ShowInternalPreview()
     {
         ResultAreaColumn = RESULTAREA_COLUMN_PREVIEWSHOWN;
-        PreviewSelectedItem?.LoadPreviewImageAsync();
+        if (PreviewSelectedItem is { Result.PreviewPanel: null })
+            _ = PreviewSelectedItem.LoadPreviewImageAsync();
     }
 
     public void ResetPreview()
@@ -581,30 +528,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public void Query(bool isReQuery = false)
     {
-        if (_ignoredQueryText != null)
-        {
-            if (_ignoredQueryText == QueryText)
-            {
-                _ignoredQueryText = null;
-                return;
-            }
-            else
-            {
-                // If _ignoredQueryText does not match current QueryText, we should still execute Query
-                _ignoredQueryText = null;
-            }
-        }
-
         if (!ContextMenuSelected)
             _ = QueryResultsAsync(isReQuery);
-        else
-            QueryContextMenu();
-    }
-
-    private async Task QueryAsync(bool isReQuery = false)
-    {
-        if (!ContextMenuSelected)
-            await QueryResultsAsync(isReQuery);
         else
             QueryContextMenu();
     }
@@ -647,8 +572,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         CancellationTokenSource currentSource = new();
         CancellationTokenSource? previousSource = Interlocked.Exchange(ref _updateSource, currentSource);
-        if (previousSource is not null)
-            await previousSource.CancelAsync();
+        CancelSafely(previousSource);
 
         CancellationToken token = currentSource.Token;
         Dispatcher? uiDispatcher = Application.Current?.Dispatcher;
@@ -677,9 +601,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 plugins = _pluginManager.ValidPluginsForQuery(query);
             }
 
-            _ = UpdatePluginIconAsync(query, plugins, token);
-
             List<PluginMetadata> activePlugins = [.. plugins.Where(p => query.IsHomeQuery ? !p.HomeDisabled : !p.Disabled)];
+            _ = UpdatePluginIconAsync(query, activePlugins, token);
             _logger.LogDebug($"Valid <{activePlugins.Count}> plugins: {string.Join(" ", activePlugins.Select(x => $"<{x.Name}>"))}");
 
             if (activePlugins.Count == 0)
@@ -719,39 +642,47 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
             await Task.Run(async () =>
             {
-                Task completed = await Task.WhenAny(allPluginsTask, Task.Delay(initialBatchWindowMs, token)).ConfigureAwait(false);
-                if (token.IsCancellationRequested)
-                    return;
-
-                if (completed != allPluginsTask)
+                using CancellationTokenSource delayCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                try
                 {
-                    if (Volatile.Read(ref hasPendingResults) != 0)
+                    Task completed = await Task.WhenAny(allPluginsTask, Task.Delay(initialBatchWindowMs, delayCts.Token)).ConfigureAwait(false);
+                    if (token.IsCancellationRequested)
+                        return;
+
+                    if (completed != allPluginsTask)
                     {
-                        await FlushSnapshotAsync().ConfigureAwait(false);
-                    }
-                    else if (queryModeChanged)
-                    {
-                        await RunOnUiAsync(() =>
+                        if (Volatile.Read(ref hasPendingResults) != 0)
                         {
-                            if (!token.IsCancellationRequested)
-                                _results.Clear();
-                        }).ConfigureAwait(false);
-                    }
-
-                    while (!allPluginsTask.IsCompleted && !token.IsCancellationRequested)
-                    {
-                        await Task.WhenAny(allPluginsTask, Task.Delay(streamingFlushIntervalMs, token)).ConfigureAwait(false);
-                        if (token.IsCancellationRequested)
-                            return;
-
-                        if (!allPluginsTask.IsCompleted && Volatile.Read(ref hasPendingResults) != 0)
                             await FlushSnapshotAsync().ConfigureAwait(false);
-                    }
-                }
+                        }
+                        else if (queryModeChanged)
+                        {
+                            await RunOnUiAsync(() =>
+                            {
+                                if (!token.IsCancellationRequested)
+                                    _results.Clear();
+                            }).ConfigureAwait(false);
+                        }
 
-                await allPluginsTask.ConfigureAwait(false);
-                if (!token.IsCancellationRequested)
-                    await FlushSnapshotAsync().ConfigureAwait(false);
+                        while (!allPluginsTask.IsCompleted && !token.IsCancellationRequested)
+                        {
+                            await Task.WhenAny(allPluginsTask, Task.Delay(streamingFlushIntervalMs, delayCts.Token)).ConfigureAwait(false);
+                            if (token.IsCancellationRequested)
+                                return;
+
+                            if (!allPluginsTask.IsCompleted && Volatile.Read(ref hasPendingResults) != 0)
+                                await FlushSnapshotAsync().ConfigureAwait(false);
+                        }
+                    }
+
+                    await allPluginsTask.ConfigureAwait(false);
+                    if (!token.IsCancellationRequested)
+                        await FlushSnapshotAsync().ConfigureAwait(false);
+                }
+                finally
+                {
+                    await delayCts.CancelAsync().ConfigureAwait(false);
+                }
             });
 
             async Task FlushSnapshotAsync()
@@ -759,14 +690,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 if (Interlocked.Exchange(ref hasPendingResults, 0) == 0 && hasFlushedOnce)
                     return;
 
-                ResultViewModel[] sorted;
+                ResultViewModel[] snapshot;
                 lock (collectedLock)
                 {
                     if (collectedResults.Count == 0 && hasFlushedOnce)
                         return;
 
-                    sorted = [.. collectedResults.OrderByDescending(static r => r.Score)];
+                    snapshot = [.. collectedResults];
                 }
+
+                ResultViewModel[] sorted = snapshot.Length > 1
+                    ? [.. snapshot.OrderByDescending(static r => r.Score)]
+                    : snapshot;
 
                 if (token.IsCancellationRequested)
                     return;
@@ -816,22 +751,43 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void CancelSafely(CancellationTokenSource? source)
+    {
+        if (source is null)
+            return;
+
+        try
+        {
+            source.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        catch (AggregateException ex)
+        {
+            _logger.LogError(ex, $"Error in query cancellation callback");
+        }
+    }
+
     private async Task UpdatePluginIconAsync(Query query, IReadOnlyList<PluginMetadata> plugins, CancellationToken token)
     {
         if (query.IsHomeQuery || plugins.Count != 1)
         {
-            PluginIconPath = null;
+            _lastPluginIconPath = null;
             PluginIconSource = null;
             return;
         }
 
         string iconPath = plugins[0].IcoPath;
-        PluginIconPath = iconPath;
+        if (string.Equals(_lastPluginIconPath, iconPath, StringComparison.OrdinalIgnoreCase) && PluginIconSource is not null)
+            return;
+
+        _lastPluginIconPath = iconPath;
 
         try
         {
             ImageSource icon = await _imageLoader.LoadAsync(iconPath);
-            if (!token.IsCancellationRequested)
+            if (!token.IsCancellationRequested && string.Equals(_lastPluginIconPath, iconPath, StringComparison.OrdinalIgnoreCase))
                 PluginIconSource = icon;
         }
         catch (Exception ex)
@@ -856,10 +812,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     #region Public Methods
 
-#pragma warning disable VSTHRD100 // Avoid async void methods
-
     public void Show()
     {
+        if (Application.Current?.Dispatcher is { } dispatcher && !dispatcher.CheckAccess())
+        {
+            dispatcher.InvokeAsync(Show);
+            return;
+        }
+
+        // Position and reset preview before making window visible to avoid visual flicker
+        BeforeShow?.Invoke();
+        ResetPreview();
+
         // Update WPF properties
         MainWindowVisibility = Visibility.Visible;
         MainWindowVisibilityStatus = true;
@@ -872,15 +836,31 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    public async void Hide()
+    public void Hide()
     {
+        if (Application.Current?.Dispatcher is { } dispatcher && !dispatcher.CheckAccess())
+        {
+            dispatcher.InvokeAsync(Hide);
+            return;
+        }
+
+        // Immediately hide window and taskbar without blocking on plugin queries
+        if (_taskbarShownByFlow)
+        {
+            TaskbarHelper.HideTaskbar();
+            _taskbarShownByFlow = false;
+        }
+
+        MainWindowVisibilityStatus = false;
+        MainWindowVisibility = Visibility.Collapsed;
+
         if (ContextMenuSelected)
             SelectedResults = _results;
 
         switch (_settings.LastQueryMode)
         {
             case LastQueryMode.Empty:
-                await ChangeQueryTextAsync(string.Empty);
+                ChangeQueryText(string.Empty);
                 break;
             case LastQueryMode.Preserved:
             case LastQueryMode.Selected:
@@ -892,26 +872,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
                 if (!string.IsNullOrEmpty(newQuery))
                     newQuery += " ";
-                await ChangeQueryTextAsync(newQuery ?? string.Empty);
+                ChangeQueryText(newQuery ?? string.Empty);
 
                 if (_settings.LastQueryMode == LastQueryMode.ActionKeywordSelected)
                     LastQuerySelected = false;
                 break;
         }
-
-        // Hide the taskbar if the setting is enabled
-        if (_taskbarShownByFlow)
-        {
-            TaskbarHelper.HideTaskbar();
-            _taskbarShownByFlow = false;
-        }
-
-        // Update WPF properties
-        MainWindowVisibilityStatus = false;
-        MainWindowVisibility = Visibility.Collapsed;
     }
-
-#pragma warning restore VSTHRD100 // Avoid async void methods
 
     /// <summary>
     /// Save user selected records
@@ -930,17 +897,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             _disposed = true;
 
+            _settings.PropertyChanged -= OnSettingsPropertyChanged;
+            _results.Dispose();
+            _contextMenu.Dispose();
+
             CancellationTokenSource? activeSource = Interlocked.Exchange(ref _updateSource, null);
-            if (activeSource is not null)
-            {
-                try
-                {
-                    activeSource.Cancel();
-                }
-                catch (ObjectDisposedException)
-                {
-                }
-            }
+            CancelSafely(activeSource);
         }
     }
 }

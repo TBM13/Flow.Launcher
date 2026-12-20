@@ -347,6 +347,7 @@
       "flow.launcher.plugin.windowstasks": {
         "type": "Project",
         "dependencies": {
+          "Flow.Launcher.Interop": "[1.0.0, )",
           "Flow.Launcher.PluginSDK": "[1.0.0, )",
           "TaskScheduler": "[2.12.2, )"
         }

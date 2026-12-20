@@ -1,6 +1,7 @@
 ﻿using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.IO.Enumeration;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -31,6 +32,7 @@ public partial class PreviewPanel : UserControl
 
     private readonly Settings _settings;
     private readonly Uri? _gifUri;
+    private CancellationTokenSource? _folderSizeCts;
     private bool _hasAnimationError;
     private bool _staticImageLoaded;
 
@@ -63,36 +65,9 @@ public partial class PreviewPanel : UserControl
         GifPreviewImage.Loaded += OnGifPreviewImageLoaded;
         GifPreviewImage.Unloaded += OnGifPreviewImageUnloaded;
         GifPreviewImage.IsVisibleChanged += OnGifPreviewImageIsVisibleChanged;
+        Unloaded += OnPreviewPanelUnloaded;
 
-        if (_settings.ShowFileSizeInPreviewPanel)
-        {
-            if (type == ResultType.File)
-            {
-                FileSize = GetFileSize(filePath);
-            }
-            else
-            {
-                _ = Task.Run(() =>
-                {
-                    FileSize = GetFolderSize(filePath);
-                    OnPropertyChanged(nameof(FileSize));
-                }).ConfigureAwait(false);
-            }
-        }
-
-        if (_settings.ShowCreatedDateInPreviewPanel)
-        {
-            CreatedAt = type == ResultType.File ?
-                GetFileCreatedAt(filePath, _settings.PreviewPanelDateFormat, _settings.PreviewPanelTimeFormat, _settings.ShowFileAgeInPreviewPanel) :
-                GetFolderCreatedAt(filePath, _settings.PreviewPanelDateFormat, _settings.PreviewPanelTimeFormat, _settings.ShowFileAgeInPreviewPanel);
-        }
-
-        if (_settings.ShowModifiedDateInPreviewPanel)
-        {
-            LastModifiedAt = type == ResultType.File ?
-                GetFileLastModifiedAt(filePath, _settings.PreviewPanelDateFormat, _settings.PreviewPanelTimeFormat, _settings.ShowFileAgeInPreviewPanel) :
-                GetFolderLastModifiedAt(filePath, _settings.PreviewPanelDateFormat, _settings.PreviewPanelTimeFormat, _settings.ShowFileAgeInPreviewPanel);
-        }
+        PopulateMetadata(filePath, type);
 
         if (_gifUri is not null)
         {
@@ -104,6 +79,108 @@ public partial class PreviewPanel : UserControl
             _staticImageLoaded = true;
             _ = LoadImageAsync();
         }
+    }
+
+    private void OnPreviewPanelUnloaded(object sender, RoutedEventArgs e)
+    {
+        CancellationTokenSource? cts = Interlocked.Exchange(ref _folderSizeCts, null);
+        if (cts is not null)
+        {
+            try { cts.Cancel(); } catch { }
+            cts.Dispose();
+        }
+    }
+
+    private void PopulateMetadata(string filePath, ResultType type)
+    {
+        bool needSize = _settings.ShowFileSizeInPreviewPanel;
+        bool needCreated = _settings.ShowCreatedDateInPreviewPanel;
+        bool needModified = _settings.ShowModifiedDateInPreviewPanel;
+
+        if (!needSize && !needCreated && !needModified)
+            return;
+
+        if (type == ResultType.File)
+        {
+            try
+            {
+                FileInfo info = new(filePath);
+                if (info.Exists)
+                {
+                    if (needSize)
+                        FileSize = ResultManager.ToReadableSize(info.Length, 2);
+                    if (needCreated)
+                        CreatedAt = FormatTimestamp(info.CreationTime);
+                    if (needModified)
+                        LastModifiedAt = FormatTimestamp(info.LastWriteTime);
+                }
+                else
+                {
+                    if (needSize) FileSize = "Unknown";
+                    if (needCreated) CreatedAt = "Unknown";
+                    if (needModified) LastModifiedAt = "Unknown";
+                }
+            }
+            catch (Exception e)
+            {
+                Main.Context.Logger.LogError(e, $"Failed to read metadata for file {filePath}");
+                if (needSize) FileSize = "Unknown";
+                if (needCreated) CreatedAt = "Unknown";
+                if (needModified) LastModifiedAt = "Unknown";
+            }
+        }
+        else
+        {
+            if (needCreated || needModified)
+            {
+                try
+                {
+                    DirectoryInfo dirInfo = new(filePath);
+                    if (dirInfo.Exists)
+                    {
+                        if (needCreated)
+                            CreatedAt = FormatTimestamp(dirInfo.CreationTime);
+                        if (needModified)
+                            LastModifiedAt = FormatTimestamp(dirInfo.LastWriteTime);
+                    }
+                    else
+                    {
+                        if (needCreated) CreatedAt = "Unknown";
+                        if (needModified) LastModifiedAt = "Unknown";
+                    }
+                }
+                catch (Exception e)
+                {
+                    Main.Context.Logger.LogError(e, $"Failed to read metadata for folder {filePath}");
+                    if (needCreated) CreatedAt = "Unknown";
+                    if (needModified) LastModifiedAt = "Unknown";
+                }
+            }
+
+            if (needSize)
+            {
+                CancellationTokenSource cts = new(TimeSpan.FromSeconds(3));
+                _folderSizeCts = cts;
+                CancellationToken token = cts.Token;
+
+                _ = Task.Run(() =>
+                {
+                    string sizeText = GetFolderSize(filePath, token);
+                    if (!token.IsCancellationRequested)
+                        FileSize = sizeText;
+                }, token);
+            }
+        }
+    }
+
+    private string FormatTimestamp(DateTime timestamp)
+    {
+        string formattedDate = timestamp.ToString(
+            $"{_settings.PreviewPanelDateFormat} {_settings.PreviewPanelTimeFormat}",
+            CultureInfo.CurrentCulture);
+        return _settings.ShowFileAgeInPreviewPanel
+            ? $"{GetFileAge(timestamp)} - {formattedDate}"
+            : formattedDate;
     }
 
     private void OnGifPreviewImageLoaded(object sender, RoutedEventArgs e)
@@ -190,7 +267,14 @@ public partial class PreviewPanel : UserControl
 
     private async Task LoadImageAsync()
     {
-        PreviewImage = await Main.Context.API.ImageLoader.LoadAsync(FilePath, true).ConfigureAwait(false);
+        try
+        {
+            PreviewImage = await Main.Context.API.ImageLoader.LoadAsync(FilePath, true).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            Main.Context.Logger.LogError(e, $"Failed to load preview image for {FilePath}");
+        }
     }
 
     public string GetFileSize(string filePath)
@@ -282,19 +366,41 @@ public partial class PreviewPanel : UserControl
     public static string GetFolderSize(string folderPath)
     {
         using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        return GetFolderSize(folderPath, timeoutCts.Token);
+    }
 
+    public static string GetFolderSize(string folderPath, CancellationToken token)
+    {
         try
         {
-            // Use parallel enumeration for better performance
-            var directoryInfo = new DirectoryInfo(folderPath);
-            long size = directoryInfo.EnumerateFiles("*", SearchOption.AllDirectories)
-                .AsParallel()
-                .WithCancellation(timeoutCts.Token)
-                .Sum(file => file.Length);
+            EnumerationOptions options = new()
+            {
+                RecurseSubdirectories = true,
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.ReparsePoint
+            };
 
-            return ResultManager.ToReadableSize(size, 2);
+            FileSystemEnumerable<long> sizes = new(
+                folderPath,
+                (ref FileSystemEntry entry) =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    return entry.IsDirectory ? 0L : entry.Length;
+                },
+                options);
+
+            long total = 0;
+            foreach (long fileLength in sizes)
+                total += fileLength;
+
+            return ResultManager.ToReadableSize(total, 2);
         }
         catch (FileNotFoundException)
+        {
+            Main.Context.Logger.LogError($"Folder not found: {folderPath}");
+            return "Unknown";
+        }
+        catch (DirectoryNotFoundException)
         {
             Main.Context.Logger.LogError($"Folder not found: {folderPath}");
             return "Unknown";
@@ -306,27 +412,7 @@ public partial class PreviewPanel : UserControl
         }
         catch (OperationCanceledException)
         {
-            Main.Context.Logger.LogError($"Operation timed out while calculating folder size for {folderPath}");
             return "Unknown";
-        }
-        // For parallel operations, AggregateException may be thrown if any of the tasks fail
-        catch (AggregateException ae)
-        {
-            switch (ae.InnerException)
-            {
-                case FileNotFoundException:
-                    Main.Context.Logger.LogError($"Folder not found: {folderPath}");
-                    return "Unknown";
-                case UnauthorizedAccessException:
-                    Main.Context.Logger.LogError($"Access denied to folder: {folderPath}");
-                    return "Unknown";
-                case OperationCanceledException:
-                    Main.Context.Logger.LogError($"Operation timed out while calculating folder size for {folderPath}");
-                    return "Unknown";
-                default:
-                    Main.Context.Logger.LogError(ae, $"Failed to get folder size for {folderPath}");
-                    return "Unknown";
-            }
         }
         catch (Exception e)
         {

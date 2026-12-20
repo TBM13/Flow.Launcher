@@ -1,36 +1,34 @@
 ﻿using System.IO;
 using System.Windows;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Flow.Launcher.Core;
 using Flow.Launcher.Core.UserSettings;
 using Flow.Launcher.Interop.Shell;
-using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Logging;
 
 namespace Flow.Launcher.Settings.Pages;
 
-public partial class SettingsAboutViewModel(Logger<SettingsAboutViewModel> logger) : BaseSettingsPageViewModel
+public partial class SettingsAboutViewModel : BaseSettingsPageViewModel
 {
-    private readonly Logger<SettingsAboutViewModel> _logger = logger;
+    private readonly Logger<SettingsAboutViewModel> _logger;
+
+    public SettingsAboutViewModel(Logger<SettingsAboutViewModel> logger)
+    {
+        _logger = logger;
+        _ = RefreshCacheFolderSizeAsync();
+    }
 
     public override string Title => "About";
     public override string IconPath => "pack://application:,,,/Images/info.png";
 
-#pragma warning disable CA1822 // Binding stops working if marked as static
-    public string CacheFolderSize
-#pragma warning restore CA1822
-    {
-        get
-        {
-            long size = GetCacheFiles().Sum(file => file.Length);
-            return $"Clear Caches ({BytesToReadableString(size)})";
-        }
-    }
+    [ObservableProperty]
+    public partial string CacheFolderSize { get; private set; } = "Clear Caches (...)";
 
     public static string Version => Constant.Version;
 
     [RelayCommand]
-    private void AskClearCacheFolderConfirmation()
+    private async Task AskClearCacheFolderConfirmationAsync()
     {
         MessageBoxResult res = MessageBox.Show(
             "Are you sure you want to delete all caches?",
@@ -40,7 +38,9 @@ public partial class SettingsAboutViewModel(Logger<SettingsAboutViewModel> logge
 
         if (res == MessageBoxResult.Yes)
         {
-            if (!ClearCacheFolder())
+            bool cleared = await Task.Run(ClearCacheFolder);
+            await RefreshCacheFolderSizeAsync();
+            if (!cleared)
                 MessageBox.Show(
                     "Failed to clear one or more files/folders. Check the log for more info");
         }
@@ -56,6 +56,27 @@ public partial class SettingsAboutViewModel(Logger<SettingsAboutViewModel> logge
     private static void OpenCacheFolder()
     {
         FileExplorerHelper.OpenFolder(DataLocation.CacheDirectory);
+    }
+
+    private async Task RefreshCacheFolderSizeAsync()
+    {
+        long size = await Task.Run(() =>
+        {
+            long total = 0;
+            foreach (FileInfo file in GetCacheFiles())
+            {
+                try
+                {
+                    total += file.Length;
+                }
+                catch
+                {
+                }
+            }
+            return total;
+        });
+
+        CacheFolderSize = $"Clear Caches ({BytesToReadableString(size)})";
     }
 
     private bool ClearCacheFolder()
@@ -121,14 +142,20 @@ public partial class SettingsAboutViewModel(Logger<SettingsAboutViewModel> logge
             }
         }
 
-        OnPropertyChanged(nameof(CacheFolderSize));
         return success;
     }
 
     private static List<FileInfo> GetCacheFiles()
     {
+        if (!Directory.Exists(DataLocation.CacheDirectory))
+            return [];
+
         return [.. new DirectoryInfo(DataLocation.CacheDirectory)
-            .EnumerateFiles("*", SearchOption.AllDirectories)];
+            .EnumerateFiles("*", new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                IgnoreInaccessible = true
+            })];
     }
 
     private static string BytesToReadableString(long bytes)

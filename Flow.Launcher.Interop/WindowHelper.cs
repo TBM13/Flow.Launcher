@@ -151,11 +151,21 @@ public static partial class WindowHelper
 
             int bufferSize = titleLength + 1;
             char[] rentedArray = ArrayPool<char>.Shared.Rent(bufferSize);
-            buffer = rentedArray.AsSpan(0, bufferSize);
 
             try
             {
-                copied = PInvoke.GetWindowText(hWnd, buffer);
+                Span<char> rentedBuffer = rentedArray.AsSpan(0, bufferSize);
+                copied = PInvoke.GetWindowText(hWnd, rentedBuffer);
+                if (copied == 0)
+                {
+                    int lastError = Marshal.GetLastPInvokeError();
+                    if (lastError != 0)
+                        throw new Win32Exception(lastError);
+
+                    return string.Empty;
+                }
+
+                return rentedBuffer[..copied].ToString();
             }
             finally
             {
@@ -555,9 +565,14 @@ public static partial class WindowHelper
     /// <exception cref="Win32Exception"></exception>
     private static int GetWindowStyle(HWND hWnd, WINDOW_LONG_PTR_INDEX nIndex)
     {
+        Marshal.SetLastPInvokeError(0);
         int style = PInvoke.GetWindowLong(hWnd, nIndex);
         if (style == 0)
-            throw new Win32Exception(Marshal.GetLastPInvokeError());
+        {
+            int lastError = Marshal.GetLastPInvokeError();
+            if (lastError != 0)
+                throw new Win32Exception(lastError);
+        }
 
         return style;
     }
@@ -565,9 +580,14 @@ public static partial class WindowHelper
     /// <exception cref="Win32Exception"></exception>
     private static nint SetWindowStyle(HWND hWnd, WINDOW_LONG_PTR_INDEX nIndex, int dwNewLong)
     {
+        Marshal.SetLastPInvokeError(0);
         nint result = PInvoke.SetWindowLong(hWnd, nIndex, dwNewLong);
         if (result == 0)
-            throw new Win32Exception(Marshal.GetLastPInvokeError());
+        {
+            int lastError = Marshal.GetLastPInvokeError();
+            if (lastError != 0)
+                throw new Win32Exception(lastError);
+        }
 
         return result;
     }

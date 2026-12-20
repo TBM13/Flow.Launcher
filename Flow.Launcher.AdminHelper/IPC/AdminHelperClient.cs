@@ -37,7 +37,7 @@ public sealed class AdminHelperClient : IDisposable
             ".", AdminHelperProtocol.GetCurrentUserPipeName(), PipeDirection.InOut, PipeOptions.Asynchronous);
         try
         {
-            await pipe.ConnectAsync(TimeSpan.FromSeconds(7), cancellationToken);
+            await pipe.ConnectAsync(TimeSpan.FromSeconds(7), cancellationToken).ConfigureAwait(false);
         }
         catch
         {

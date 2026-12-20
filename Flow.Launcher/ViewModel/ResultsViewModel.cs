@@ -2,7 +2,6 @@
 using System.Windows;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using Flow.Launcher.Core.Settings;
 using Flow.Launcher.Helper;
 
@@ -58,17 +57,11 @@ public partial class ResultsViewModel : ObservableObject, IDisposable
         return ((i % n) + n) % n;
     }
 
-    [RelayCommand]
     public void SelectNextResult() => SelectedIndex = NewIndex(SelectedIndex + 1);
-    [RelayCommand]
     public void SelectPrevResult() => SelectedIndex = NewIndex(SelectedIndex - 1);
-    [RelayCommand]
     public void SelectNextPage() => SelectedIndex = NewIndex(SelectedIndex + _settings.MaxResultsToShow);
-    [RelayCommand]
     public void SelectPrevPage() => SelectedIndex = NewIndex(SelectedIndex - _settings.MaxResultsToShow);
-    [RelayCommand]
     public void SelectFirstResult() => SelectedIndex = NewIndex(0);
-    [RelayCommand]
     public void SelectLastResult() => SelectedIndex = NewIndex(Results.Count - 1);
 
     public void Clear()

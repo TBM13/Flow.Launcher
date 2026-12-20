@@ -366,17 +366,25 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
             dispatcher.InvokeAsync(action);
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
-        RunOnUiThread(() =>
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
         {
-            _activeSession?.Dispose();
-            _activeSession = null;
+            DisposeUiResources();
+        }
+        else if (!dispatcher.HasShutdownStarted)
+        {
+            await dispatcher.InvokeAsync(DisposeUiResources).Task.ConfigureAwait(false);
+        }
+    }
 
-            _editorWindow?.Close();
-            _editorWindow = null;
-        });
+    private void DisposeUiResources()
+    {
+        _activeSession?.Dispose();
+        _activeSession = null;
 
-        return ValueTask.CompletedTask;
+        _editorWindow?.Close();
+        _editorWindow = null;
     }
 }

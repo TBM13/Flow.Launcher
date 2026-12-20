@@ -225,7 +225,7 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
                     Title = "Enable device",
                     SubTitle = "Enable this device",
                     IconOrGlyph = "\xEB49",
-                    Action = _ => RunPnpUtilDeviceAction("enable", ["/enable-device", device.InstanceId])
+                    AsyncAction = _ => RunPnpUtilDeviceActionAsync("enable", ["/enable-device", device.InstanceId])
                 };
             }
             else if (device.CanDisable)
@@ -235,7 +235,7 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
                     Title = "Disable device",
                     SubTitle = "Disable this device",
                     IconOrGlyph = "\xEB4A",
-                    Action = _ => RunPnpUtilDeviceAction("disable", ["/disable-device", device.InstanceId])
+                    AsyncAction = _ => RunPnpUtilDeviceActionAsync("disable", ["/disable-device", device.InstanceId])
                 };
             }
 
@@ -246,7 +246,7 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
                     Title = "Restart device",
                     SubTitle = "Restart this device",
                     IconOrGlyph = "\xE777",
-                    Action = _ => RunPnpUtilDeviceAction("restart", ["/restart-device", device.InstanceId])
+                    AsyncAction = _ => RunPnpUtilDeviceActionAsync("restart", ["/restart-device", device.InstanceId])
                 };
             }
 
@@ -255,7 +255,7 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
                 Title = "Uninstall device",
                 SubTitle = "Uninstall this device from the system",
                 IconOrGlyph = "\xE74D",
-                Action = _ => RunPnpUtilDeviceAction("uninstall", ["/remove-device", device.InstanceId])
+                AsyncAction = _ => RunPnpUtilDeviceActionAsync("uninstall", ["/remove-device", device.InstanceId])
             };
 
             yield return new Result
@@ -263,7 +263,7 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
                 Title = "Scan for hardware changes",
                 SubTitle = "Scan for Plug and Play hardware changes",
                 IconOrGlyph = "\xE72C",
-                Action = _ => RunPnpUtilDeviceAction("scan for hardware changes", ["/scan-devices"])
+                AsyncAction = _ => RunPnpUtilDeviceActionAsync("scan for hardware changes", ["/scan-devices"])
             };
         }
         else if (selectedResult.ContextData is DeviceClassInfo)
@@ -273,7 +273,7 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
                 Title = "Scan for hardware changes",
                 SubTitle = "Scan for Plug and Play hardware changes",
                 IconOrGlyph = "\xE72C",
-                Action = _ => RunPnpUtilDeviceAction("scan for hardware changes", ["/scan-devices"])
+                AsyncAction = _ => RunPnpUtilDeviceActionAsync("scan for hardware changes", ["/scan-devices"])
             };
         }
     }
@@ -452,33 +452,18 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
         }
     }
 
-    private bool RunPnpUtilDeviceAction(string actionDescription, ReadOnlySpan<string> arguments)
+    private async ValueTask<bool> RunPnpUtilDeviceActionAsync(string actionDescription, string[] arguments)
     {
-        ProcessStartInfo startInfo = new()
-        {
-            FileName = Path.Combine(Environment.SystemDirectory, "pnputil.exe"),
-            UseShellExecute = true,
-            Verb = "runas",
-            WindowStyle = ProcessWindowStyle.Hidden
-        };
-
-        foreach (string arg in arguments)
-            startInfo.ArgumentList.Add(arg);
-
         try
         {
-            using Process? process = Process.Start(startInfo);
-            if (process is null)
-            {
-                _context.API.ShowMsgError($"Failed to {actionDescription}", "Failed to start pnputil process.");
-                return false;
-            }
+            int exitCode = await Interop.Programs.ProcessHelper.RunElevatedAsync(
+                Path.Combine(Environment.SystemDirectory, "pnputil.exe"),
+                arguments).ConfigureAwait(false);
 
-            process.WaitForExit();
-            if (process.ExitCode != 0)
+            if (exitCode != 0)
             {
-                _context.Logger.LogError($"pnputil exited with code {process.ExitCode} while trying to {actionDescription}");
-                _context.API.ShowMsgError($"Failed to {actionDescription}", $"pnputil returned exit code {process.ExitCode}.");
+                _context.Logger.LogError($"pnputil exited with code {exitCode} while trying to {actionDescription}");
+                _context.API.ShowMsgError($"Failed to {actionDescription}", $"pnputil returned exit code {exitCode}.");
                 return false;
             }
         }

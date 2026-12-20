@@ -14,6 +14,7 @@ internal static class STADispatcher
     private static readonly ManualResetEventSlim WorkerReady = new();
     private static readonly Thread WorkerThread = CreateWorkerThread();
     private static uint _workerThreadId;
+    private static Exception? _initException;
 
     public static Task<T> InvokeAsync<T>(Func<T> action)
     {
@@ -32,6 +33,11 @@ internal static class STADispatcher
         }
 
         WorkerReady.Wait();
+
+        if (_initException is not null)
+            return Task.FromException<T>(_initException);
+        if (_workerThreadId == 0)
+            return Task.FromException<T>(new InvalidOperationException("STA dispatcher worker thread failed to initialize."));
 
         TaskCompletionSource<T> completionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Queue.Enqueue(() =>
@@ -92,6 +98,10 @@ internal static class STADispatcher
                     PInvoke.DispatchMessage(in message);
                 }
             }
+        }
+        catch (Exception ex) when (!WorkerReady.IsSet)
+        {
+            _initException = ex;
         }
         finally
         {

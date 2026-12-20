@@ -2,6 +2,7 @@
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Shell;
 using System.Windows.Threading;
 using Flow.Launcher.Core.Hotkeys;
@@ -31,7 +32,10 @@ public partial class MainWindow : Window
     private bool _cloaked;
 
     private bool _isArrowKeyPressed = false;
+    private bool _isSyncingQueryTextFromVm = false;
     private double _resultListboxVerticalOffset = 0;
+    private double _lastDpiX;
+    private double _lastDpiY;
 
     public MainWindow(
         Logger<MainWindow> logger,
@@ -194,6 +198,9 @@ public partial class MainWindow : Window
         // Without this part, when shown for the first time, switching the context menu does not move the cursor to the end.
         _vm.QueryTextCursorMovedToEnd = false;
 
+        // Position window before it becomes visible
+        _vm.BeforeShow += InitializePosition;
+
         // View model property changed event
         _vm.PropertyChanged += (o, e) =>
         {
@@ -210,11 +217,7 @@ public partial class MainWindow : Window
                                 _cloaked = false;
                             }
 
-                            InitializePosition();
                             Activate();
-
-                            // Reset preview
-                            _vm.ResetPreview();
 
                             // Select last query if need
                             if (!_vm.LastQuerySelected)
@@ -240,27 +243,37 @@ public partial class MainWindow : Window
                     break;
 
                 case nameof(MainViewModel.SelectedResults):
-                    if (!_vm.ContextMenuSelected)
+                    if (_vm.ContextMenuSelected && ResultListBox.ScrollViewer is { } svSave)
                     {
-                        // Restore previous scroll position
-                        ResultListBox.ScrollViewer.ScrollToVerticalOffset(_resultListboxVerticalOffset);
+                        // Save current scroll position before switching to context menu
+                        _resultListboxVerticalOffset = svSave.VerticalOffset;
                     }
-                    else
-                    {
-                        // Save current scroll position
-                        _resultListboxVerticalOffset = ResultListBox.ScrollViewer.VerticalOffset;
-                    }
+                    break;
 
+                case nameof(MainViewModel.LateSelectedResults):
+                    if (!_vm.ContextMenuSelected && ResultListBox.ScrollViewer is { } svRestore)
+                    {
+                        // Restore previous scroll position after ResultsListBox rebinds to results
+                        svRestore.ScrollToVerticalOffset(_resultListboxVerticalOffset);
+                    }
                     break;
 
                 case nameof(MainViewModel.QueryText):
                     if (QueryTextBox.Text == _vm.QueryText)
                         return;
 
-                    // By using BeginChange and EndChange we allow CTRL + Z to undo this query
-                    QueryTextBox.BeginChange();
-                    QueryTextBox.Text = _vm.QueryText;
-                    QueryTextBox.EndChange();
+                    _isSyncingQueryTextFromVm = true;
+                    try
+                    {
+                        // By using BeginChange and EndChange we allow CTRL + Z to undo this query
+                        QueryTextBox.BeginChange();
+                        QueryTextBox.Text = _vm.QueryText;
+                        QueryTextBox.EndChange();
+                    }
+                    finally
+                    {
+                        _isSyncingQueryTextFromVm = false;
+                    }
                     break;
             }
         };
@@ -298,6 +311,8 @@ public partial class MainWindow : Window
 
     private void OnDeactivated(object sender, EventArgs e)
     {
+        _isArrowKeyPressed = false;
+
         // This condition stops extra hide call when animator is on,
         // which causes the toggling to occasional hide instead of show.
         if (_vm.MainWindowVisibilityStatus)
@@ -321,7 +336,7 @@ public partial class MainWindow : Window
                 && QueryTextBox.CaretIndex == QueryTextBox.Text.Length
                 && (QueryTextBox.Text.Contains('\\') || QueryTextBox.Text.Contains('/')))
             {
-                _vm.BackspaceCommand.Execute(null);
+                _vm.Backspace();
                 e.Handled = true;
                 return;
             }
@@ -440,23 +455,34 @@ public partial class MainWindow : Window
     {
         if (_settings.Display == DisplayType.RememberLastDisplay)
         {
-            var lastDisplayWidth = _settings.LastDisplayWidth;
-            var lastDisplayHeight = _settings.LastDisplayHeight;
-            GetDpi(out var previousDpiX, out var previousDpiY);
+            double previousWidth = _settings.LastDisplayWidth;
+            double previousHeight = _settings.LastDisplayHeight;
+            DpiScale currentDpi = VisualTreeHelper.GetDpi(this);
+            double currentDpiX = currentDpi.PixelsPerInchX;
+            double currentDpiY = currentDpi.PixelsPerInchY;
+            double previousDpiX = _lastDpiX != 0 ? _lastDpiX : currentDpiX;
+            double previousDpiY = _lastDpiY != 0 ? _lastDpiY : currentDpiY;
 
-            _settings.LastDisplayWidth = SystemParameters.VirtualScreenWidth;
-            _settings.LastDisplayHeight = SystemParameters.VirtualScreenHeight;
-            GetDpi(out var currentDpiX, out var currentDpiY);
+            double currentWidth = SystemParameters.VirtualScreenWidth;
+            double currentHeight = SystemParameters.VirtualScreenHeight;
 
-            if (lastDisplayWidth != 0 && lastDisplayHeight != 0 &&
+            if (previousWidth != 0 && previousHeight != 0 &&
                 previousDpiX != 0 && previousDpiY != 0 &&
-                (lastDisplayWidth != SystemParameters.VirtualScreenWidth ||
-                 lastDisplayHeight != SystemParameters.VirtualScreenHeight ||
+                (previousWidth != currentWidth ||
+                 previousHeight != currentHeight ||
                  previousDpiX != currentDpiX || previousDpiY != currentDpiY))
             {
-                AdjustPositionForResolutionChange();
-                return;
+                AdjustPositionForResolutionChange(
+                    previousWidth, previousHeight,
+                    currentWidth, currentHeight,
+                    previousDpiX, previousDpiY,
+                    currentDpiX, currentDpiY);
             }
+
+            _settings.LastDisplayWidth = currentWidth;
+            _settings.LastDisplayHeight = currentHeight;
+            _lastDpiX = currentDpiX;
+            _lastDpiY = currentDpiY;
         }
         else
         {
@@ -491,48 +517,28 @@ public partial class MainWindow : Window
         }
     }
 
-    private void AdjustPositionForResolutionChange()
+    private void AdjustPositionForResolutionChange(
+        double previousWidth, double previousHeight,
+        double screenWidth, double screenHeight,
+        double previousDpiX, double previousDpiY,
+        double currentDpiX, double currentDpiY)
     {
-        var screenWidth = SystemParameters.VirtualScreenWidth;
-        var screenHeight = SystemParameters.VirtualScreenHeight;
-        GetDpi(out var currentDpiX, out var currentDpiY);
+        double widthRatio = screenWidth / previousWidth;
+        double heightRatio = screenHeight / previousHeight;
+        double dpiXRatio = currentDpiX / previousDpiX;
+        double dpiYRatio = currentDpiY / previousDpiY;
 
-        var previousLeft = Left;
-        var previousTop = Top;
-        GetDpi(out var previousDpiX, out var previousDpiY);
+        double newLeft = Left * widthRatio * dpiXRatio;
+        double newTop = Top * heightRatio * dpiYRatio;
 
-        var widthRatio = screenWidth / _settings.LastDisplayWidth;
-        var heightRatio = screenHeight / _settings.LastDisplayHeight;
-        var dpiXRatio = currentDpiX / previousDpiX;
-        var dpiYRatio = currentDpiY / previousDpiY;
+        double screenLeft = SystemParameters.VirtualScreenLeft;
+        double screenTop = SystemParameters.VirtualScreenTop;
 
-        var newLeft = previousLeft * widthRatio * dpiXRatio;
-        var newTop = previousTop * heightRatio * dpiYRatio;
-
-        var screenLeft = SystemParameters.VirtualScreenLeft;
-        var screenTop = SystemParameters.VirtualScreenTop;
-
-        var maxX = screenLeft + screenWidth - ActualWidth;
-        var maxY = screenTop + screenHeight - ActualHeight;
+        double maxX = screenLeft + screenWidth - GetEffectiveWindowWidth();
+        double maxY = screenTop + screenHeight - ActualHeight;
 
         Left = Math.Max(screenLeft, Math.Min(newLeft, maxX));
         Top = Math.Max(screenTop, Math.Min(newTop, maxY));
-    }
-
-    private void GetDpi(out double dpiX, out double dpiY)
-    {
-        var source = PresentationSource.FromVisual(this);
-        if (source != null && source.CompositionTarget != null)
-        {
-            var matrix = source.CompositionTarget.TransformToDevice;
-            dpiX = 96 * matrix.M11;
-            dpiY = 96 * matrix.M22;
-        }
-        else
-        {
-            dpiX = 96;
-            dpiY = 96;
-        }
     }
 
     /// <summary>
@@ -554,10 +560,9 @@ public partial class MainWindow : Window
                 break;
             case DisplayType.Custom:
                 var allScreens = MonitorHelper.GetDisplayMonitors();
-                if (_settings.DisplayNumber <= allScreens.Count)
-                    screen = allScreens[_settings.DisplayNumber - 1];
-                else
-                    screen = allScreens[0];
+                screen = allScreens.Count > 0
+                    ? allScreens[Math.Clamp(_settings.DisplayNumber - 1, 0, allScreens.Count - 1)]
+                    : null;
                 break;
             default:
                 screen = MonitorHelper.GetPrimaryDisplayMonitor();
@@ -567,11 +572,30 @@ public partial class MainWindow : Window
         return screen ?? MonitorHelper.GetPrimaryDisplayMonitor();
     }
 
+    private double GetEffectiveWindowWidth()
+    {
+        if (ActualWidth > 0)
+            return ActualWidth;
+
+        double configuredWidth = !double.IsNaN(Width) && Width > 0 ? Width : _settings.WindowWidth;
+        return Math.Max(MinWidth, configuredWidth);
+    }
+
+    private double GetEffectiveQueryTextBoxHeight()
+    {
+        if (QueryTextBox.ActualHeight > 0)
+            return QueryTextBox.ActualHeight;
+
+        return !double.IsNaN(QueryTextBox.Height) && QueryTextBox.Height > 0
+            ? QueryTextBox.Height
+            : 0;
+    }
+
     private double HorizonCenter(MonitorInfo screen)
     {
         var dip1 = WpfHelper.TransformPixelsToDIP(this, screen.WorkingArea.X, 0);
         var dip2 = WpfHelper.TransformPixelsToDIP(this, screen.WorkingArea.Width, 0);
-        var left = (dip2.X - ActualWidth) / 2 + dip1.X;
+        var left = (dip2.X - GetEffectiveWindowWidth()) / 2 + dip1.X;
         return left;
     }
 
@@ -579,7 +603,7 @@ public partial class MainWindow : Window
     {
         var dip1 = WpfHelper.TransformPixelsToDIP(this, 0, screen.WorkingArea.Y);
         var dip2 = WpfHelper.TransformPixelsToDIP(this, 0, screen.WorkingArea.Height);
-        var top = (dip2.Y - QueryTextBox.ActualHeight) / 4 + dip1.Y;
+        var top = (dip2.Y - GetEffectiveQueryTextBoxHeight()) / 4 + dip1.Y;
         return top;
     }
 
@@ -587,7 +611,7 @@ public partial class MainWindow : Window
     {
         var dip1 = WpfHelper.TransformPixelsToDIP(this, screen.WorkingArea.X, 0);
         var dip2 = WpfHelper.TransformPixelsToDIP(this, screen.WorkingArea.Width, 0);
-        var left = (dip1.X + dip2.X - ActualWidth) - 10;
+        var left = (dip1.X + dip2.X - GetEffectiveWindowWidth()) - 10;
         return left;
     }
 
@@ -651,6 +675,9 @@ public partial class MainWindow : Window
 
     private void QueryTextBox_TextChanged1(object sender, TextChangedEventArgs e)
     {
+        if (_isSyncingQueryTextFromVm)
+            return;
+
         if (sender is TextBox tb)
         {
             _vm.QueryText = tb.Text;

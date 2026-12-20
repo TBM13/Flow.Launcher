@@ -1,5 +1,4 @@
 ﻿using System.Collections.Frozen;
-using Flow.Launcher.Core.Text;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.Plugins;
 
@@ -24,24 +23,22 @@ public static class QueryBuilder
             };
         }
 
-        // Tokenize query
-        const int maxTokens = 2;
-        Span<Range> tokens = stackalloc Range[maxTokens];
-        TokenizedString tokenizedQuery = TokenizedString.Tokenize(trimmedQuery, tokens, maxTokens: maxTokens);
+        int firstWhitespace = FindFirstWhitespace(trimmedQuery);
+        ReadOnlySpan<char> possibleActionKeyword = firstWhitespace >= 0
+            ? trimmedQuery[..firstWhitespace]
+            : trimmedQuery;
 
         string actionKeyword, search;
-        ReadOnlySpan<char> possibleActionKeyword = tokenizedQuery[0];
-
         var lookup = nonGlobalPlugins.GetAlternateLookup<ReadOnlySpan<char>>();
         if (lookup.TryGetValue(possibleActionKeyword, out PluginMetadata? metadata) && !metadata.Disabled)
         {
             // Query has the action keyword of a non-global plugin
             actionKeyword = possibleActionKeyword.ToString();
-            search = tokenizedQuery.TokenCount > 1
-                ? trimmedQuery[(actionKeyword.Length + 1)..].TrimStart().ToString()
+            search = firstWhitespace >= 0
+                ? trimmedQuery[(firstWhitespace + 1)..].TrimStart().ToString()
                 : string.Empty;
         }
-        // Allow queries with a single-digit action keyword symbol. E.g. '>settings' ('>' is the action keyword)
+        // Allow queries with a single-character action keyword symbol. E.g. '>settings' ('>' is the action keyword)
         else if (possibleActionKeyword.Length >= 2
                 && !char.IsLetterOrDigit(possibleActionKeyword[0])
                 && lookup.TryGetValue(possibleActionKeyword[..1], out metadata)
@@ -54,7 +51,9 @@ public static class QueryBuilder
         {
             // No valid action keyword (global query)
             actionKeyword = string.Empty;
-            search = trimmedQuery.ToString();
+            search = trimmedQuery.Length == originalQuery.Length
+                ? originalQuery
+                : trimmedQuery.ToString();
         }
 
         return new Query()
@@ -65,5 +64,16 @@ public static class QueryBuilder
             IsReQuery = isRequery,
             IsHomeQuery = false,
         };
+    }
+
+    private static int FindFirstWhitespace(ReadOnlySpan<char> span)
+    {
+        for (int i = 0; i < span.Length; i++)
+        {
+            if (char.IsWhiteSpace(span[i]))
+                return i;
+        }
+
+        return -1;
     }
 }

@@ -16,10 +16,8 @@ public class JsonStorage<T>(ILoggerFactory loggerFactory, string filePath)
         return JsonSerializer.Deserialize<T>(stream, SerializerOptions);
     }
 
-    protected override async Task<T?> DeserializeAsync(FileStream stream)
-    {
-        return await JsonSerializer.DeserializeAsync<T>(stream, SerializerOptions);
-    }
+    protected override Task<T?> DeserializeAsync(FileStream stream)
+        => JsonSerializer.DeserializeAsync<T>(stream, SerializerOptions).AsTask();
 
     protected override void Serialize(Stream stream, T data)
     {
