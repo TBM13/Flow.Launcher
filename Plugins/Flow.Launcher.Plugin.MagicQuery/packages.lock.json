@@ -1,7 +1,7 @@
 {
   "version": 1,
   "dependencies": {
-    "net11.0-windows10.0.19041": {
+    "net11.0-windows7.0": {
       "CommunityToolkit.Mvvm": {
         "type": "Transitive",
         "resolved": "8.4.2",
