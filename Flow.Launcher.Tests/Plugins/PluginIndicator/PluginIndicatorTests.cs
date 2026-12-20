@@ -1,0 +1,41 @@
+using Flow.Launcher.Plugin.PluginIndicator;
+using Flow.Launcher.PluginSDK;
+using Flow.Launcher.Tests.TestUtilities;
+
+namespace Flow.Launcher.Tests.Plugins.PluginIndicator;
+
+public class PluginIndicatorTests
+{
+    [Fact]
+    public async Task QueryAsync_SkipsDisabledAndGlobalWildcards_AndMatchesByKeywordOrName()
+    {
+        FakePublicAPI api = new();
+        api.InitializedPlugins.AddRange(
+        [
+            TestFactory.CreateMetadata("p1", "Process Killer", actionKeywords: ["kill"]),
+            TestFactory.CreateMetadata("p2", "Windows Settings", actionKeywords: ["*", "cfg"]),
+            TestFactory.CreateMetadata("p3", "Disabled Plugin", actionKeywords: ["dis"], disabled: true)
+        ]);
+
+        Main plugin = new();
+        await plugin.InitAsync(TestFactory.CreateInitContext(api));
+
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        List<Result> all = await plugin.QueryAsync(TestFactory.CreateHomeQuery(), ct).ToListAsync(ct);
+        Assert.Equal(2, all.Count);
+        Assert.Contains(all, r => r.Title == "kill" && !r.AddSelectedCount);
+        Assert.Contains(all, r => r.Title == "cfg" && !r.AddSelectedCount);
+        Assert.DoesNotContain(all, r => r.Title is "*" or "dis");
+
+        List<Result> matchedByName = await plugin.QueryAsync(TestFactory.CreateQuery("killer"), ct).ToListAsync(ct);
+        Result killerResult = Assert.Single(matchedByName);
+        Assert.Equal("kill", killerResult.Title);
+        Assert.True(killerResult.AddSelectedCount);
+        Assert.Equal((false, "kill "), killerResult.AutocompleteText);
+
+        // Action changes query to "<keyword> " and keeps window open
+        bool shouldHide = killerResult.Action!(new ActionContext { ResultPosition = default });
+        Assert.False(shouldHide);
+        Assert.Equal("kill ", api.LastChangedQuery);
+    }
+}

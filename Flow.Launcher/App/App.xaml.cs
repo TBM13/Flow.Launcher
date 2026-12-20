@@ -372,10 +372,15 @@ public partial class App : Application
         SyncStartupRegistration(isInitialStartup: true);
         _settings.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName == nameof(ISettingsAPI.StartOnSystemStartup))
+            switch (args.PropertyName)
             {
-                SyncStartupRegistration(isInitialStartup: false);
-                _settings.Save();
+                case nameof(ISettingsAPI.StartOnSystemStartup):
+                    SyncStartupRegistration(isInitialStartup: false);
+                    _settings.Save();
+                    break;
+                case nameof(ISettingsAPI.ColorScheme):
+                    ApplyTheme(_settings.ColorScheme);
+                    break;
             }
         };
 

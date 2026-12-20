@@ -370,26 +370,6 @@ public static class ServiceHelper
     }
 
     /// <summary>
-    /// Queries the current state of a single service without enumerating all services.
-    /// </summary>
-    public static ServiceState? GetServiceState(string serviceName)
-    {
-        using CloseServiceHandleSafeHandle scmHandle = OpenScManager(PInvoke.SC_MANAGER_CONNECT);
-        using CloseServiceHandleSafeHandle? serviceHandle = TryOpenService(
-            scmHandle,
-            serviceName,
-            PInvoke.SERVICE_QUERY_STATUS);
-
-        if (serviceHandle is null)
-            return null;
-
-        if (!PInvoke.QueryServiceStatus(serviceHandle, out SERVICE_STATUS status))
-            return null;
-
-        return MapServiceState(status.dwCurrentState);
-    }
-
-    /// <summary>
     /// Polls the service state asynchronously until it reaches <paramref name="targetState"/> or times out.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"></exception>

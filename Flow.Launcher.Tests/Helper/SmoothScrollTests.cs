@@ -1,9 +1,9 @@
 using System.Diagnostics;
-using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Flow.Launcher.Helper;
+using Flow.Launcher.Tests.TestUtilities;
 
 namespace Flow.Launcher.Tests.Helper;
 
@@ -320,25 +320,5 @@ public class SmoothScrollTests
         return scrollViewer;
     }
 
-    private static void RunOnStaThread(Action action)
-    {
-        Exception? captured = null;
-        Thread thread = new(() =>
-        {
-            try
-            {
-                action();
-            }
-            catch (Exception ex)
-            {
-                captured = ex;
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (captured is not null)
-            ExceptionDispatchInfo.Capture(captured).Throw();
-    }
+    private static void RunOnStaThread(Action action) => StaThreadHelper.Run(action);
 }

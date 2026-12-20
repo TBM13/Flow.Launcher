@@ -484,8 +484,6 @@ public sealed class HotkeyManager : IDisposable
         HotkeysChanged?.Invoke();
     }
 
-    public bool UpdateHotkey(string hotkeyId, Hotkey newHotkey) => UpdateHotkey(hotkeyId, newHotkey, out _);
-
     public bool UpdateHotkey(string hotkeyId, Hotkey newHotkey, out string? errorReason)
     {
         bool globalChanged = false;

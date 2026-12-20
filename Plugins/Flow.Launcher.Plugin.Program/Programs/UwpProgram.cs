@@ -39,14 +39,9 @@ public sealed partial class UwpProgram : IProgram, IEquatable<UwpProgram>
         if (!query.IsEmpty)
         {
             IStringMatcher matcher = context.API.StringMatcher;
-            MatchResult match = matcher.FuzzySearch(query, DisplayName);
-
-            if (showDescription)
-            {
-                MatchResult descMatch = matcher.FuzzySearch(query, Description);
-                if (descMatch.Score > match.Score || (!match.IsThresholdMet && descMatch.IsThresholdMet))
-                    match = descMatch;
-            }
+            MatchResult match = showDescription
+                ? matcher.FuzzySearchBest(query, DisplayName, Description)
+                : matcher.FuzzySearch(query, DisplayName);
 
             if (!match.IsThresholdMet || match.Score <= 0)
                 return null;

@@ -8,7 +8,7 @@ namespace Flow.Launcher.Core.Storage;
 /// </summary>
 /// <param name="enableBackup">Not recommended for big files.</param>
 public abstract class Storage<T>(ILoggerFactory loggerFactory, string filePath, bool enableBackup)
-    : ISavable where T : class, new()
+    : IStorage<T> where T : class, new()
 {
     private volatile T? _data;
     private readonly SemaphoreSlim _ioLock = new(1, 1);
@@ -79,7 +79,7 @@ public abstract class Storage<T>(ILoggerFactory loggerFactory, string filePath, 
 
         return null;
     }
-    protected abstract T? Deserialize(FileStream stream);
+    protected abstract T? Deserialize(Stream stream);
 
     /// <summary>
     /// Reads the file and deserializes it.
@@ -141,7 +141,7 @@ public abstract class Storage<T>(ILoggerFactory loggerFactory, string filePath, 
 
         return null;
     }
-    protected abstract Task<T?> DeserializeAsync(FileStream stream);
+    protected abstract Task<T?> DeserializeAsync(Stream stream);
 
     /// <summary>
     /// Creates a backup of the file if it exists.

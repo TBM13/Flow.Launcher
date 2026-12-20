@@ -456,26 +456,19 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
     {
         try
         {
-            int exitCode = await Interop.Programs.ProcessHelper.RunElevatedAsync(
+            Interop.Programs.ElevatedProcessResult result = await Interop.Programs.ProcessHelper.TryRunElevatedAsync(
                 Path.Combine(Environment.SystemDirectory, "pnputil.exe"),
                 arguments).ConfigureAwait(false);
 
-            if (exitCode != 0)
-            {
-                _context.Logger.LogError($"pnputil exited with code {exitCode} while trying to {actionDescription}");
-                _context.API.ShowMsgError($"Failed to {actionDescription}", $"pnputil returned exit code {exitCode}.");
-                return false;
-            }
-        }
-        catch (Win32Exception ex)
-        {
-            // User cancelled the UAC prompt (ERROR_CANCELLED = 1223)
-            if (ex.NativeErrorCode == 1223)
+            if (result.CancelledByUser)
                 return false;
 
-            _context.Logger.LogError(ex, $"Failed to {actionDescription}");
-            _context.API.ShowMsgError($"Failed to {actionDescription}", ex.Message);
-            return false;
+            if (result.ExitCode != 0)
+            {
+                _context.Logger.LogError($"pnputil exited with code {result.ExitCode} while trying to {actionDescription}");
+                _context.API.ShowMsgError($"Failed to {actionDescription}", $"pnputil returned exit code {result.ExitCode}.");
+                return false;
+            }
         }
         catch (Exception ex)
         {

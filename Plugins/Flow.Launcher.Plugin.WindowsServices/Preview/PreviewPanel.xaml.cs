@@ -173,9 +173,6 @@ public partial class PreviewPanel : UserControl
             DescriptionTextBlock.Opacity = 0.65;
         }
 
-        if (_service.ProcessId > 0)
-            PidValueTextBlock.Text = _service.ProcessId.ToString(CultureInfo.InvariantCulture);
-
         if (!string.IsNullOrWhiteSpace(details.LogOnAs))
         {
             LogOnLabel.Visibility = Visibility.Visible;

@@ -279,7 +279,7 @@
             StaysOpen="False">
             <Border
                 Padding="12"
-                Background="{DynamicResource PopuBGColor}"
+                Background="{DynamicResource PopupBackgroundColor}"
                 BorderBrush="{DynamicResource SystemThemeBorder}"
                 BorderThickness="1"
                 CornerRadius="6"

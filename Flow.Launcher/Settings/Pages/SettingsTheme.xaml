@@ -32,8 +32,7 @@
                 MinWidth="180"
                 ItemsSource="{Binding ColorSchemeItems}"
                 SelectedValue="{Binding Settings.ColorScheme}"
-                SelectedValuePath="Value"
-                SelectionChanged="Theme_SelectionChanged" />
+                SelectedValuePath="Value" />
         </pluginsdk:SettingsCard>
     </StackPanel>
 </UserControl>

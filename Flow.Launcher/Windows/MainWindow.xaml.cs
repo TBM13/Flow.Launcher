@@ -10,6 +10,7 @@ using Flow.Launcher.Core.Settings;
 using Flow.Launcher.Helper;
 using Flow.Launcher.Interop;
 using Flow.Launcher.Interop.Hardware;
+using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Logging;
@@ -33,6 +34,7 @@ public partial class MainWindow : Window
 
     private bool _isArrowKeyPressed = false;
     private bool _isSyncingQueryTextFromVm = false;
+    private bool _taskbarShownByFlow = false;
     private double _resultListboxVerticalOffset = 0;
     private double _lastDpiX;
     private double _lastDpiY;
@@ -194,12 +196,10 @@ public partial class MainWindow : Window
         // Reset preview
         _vm.ResetPreview();
 
-        // Set the initial state of the QueryTextBoxCursorMovedToEnd property
-        // Without this part, when shown for the first time, switching the context menu does not move the cursor to the end.
-        _vm.QueryTextCursorMovedToEnd = false;
-
         // Position window before it becomes visible
         _vm.BeforeShow += InitializePosition;
+        _vm.CaretMoveToEndRequested += () => Dispatcher.Invoke(() => QueryTextBox.CaretIndex = QueryTextBox.Text.Length);
+        _vm.SelectAllQueryRequested += () => Dispatcher.Invoke(QueryTextBox.SelectAll);
 
         // View model property changed event
         _vm.PropertyChanged += (o, e) =>
@@ -217,29 +217,23 @@ public partial class MainWindow : Window
                                 _cloaked = false;
                             }
 
-                            Activate();
-
-                            // Select last query if need
-                            if (!_vm.LastQuerySelected)
+                            if (_settings.ShowTaskbarWhenOpened && !_taskbarShownByFlow)
                             {
-                                QueryTextBox.SelectAll();
-                                _vm.LastQuerySelected = true;
+                                TaskbarHelper.ShowTaskbar();
+                                _taskbarShownByFlow = true;
                             }
+
+                            Activate();
 
                             // Focus query box
                             QueryTextBox.Focus();
                         }
+                        else if (_taskbarShownByFlow)
+                        {
+                            TaskbarHelper.HideTaskbar();
+                            _taskbarShownByFlow = false;
+                        }
                     });
-                    break;
-
-                case nameof(MainViewModel.QueryTextCursorMovedToEnd):
-                    if (_vm.QueryTextCursorMovedToEnd)
-                    {
-                        // QueryTextBox seems to be update with a DispatcherPriority as low as ContextIdle.
-                        // To ensure QueryTextBox is up to date with QueryText from the View, we need to Dispatch with such a priority
-                        Dispatcher.Invoke(() => QueryTextBox.CaretIndex = QueryTextBox.Text.Length);
-                        _vm.QueryTextCursorMovedToEnd = false;
-                    }
                     break;
 
                 case nameof(MainViewModel.SelectedResults):
@@ -402,18 +396,9 @@ public partial class MainWindow : Window
                 //(Without this check, releasing from a snap can cause the window height to hit the minimum, resulting in only 2 results being shown.)
                 if (_initialHeight != (int)Height && Height > (QueryTextBox.Height + Const.ItemHeightSize))
                 {
-                    var shadowMargin = 0;
-
                     // Calculate max results to show
-                    var itemCount = (Height - (QueryTextBox.Height + 14) - shadowMargin) / Const.ItemHeightSize;
-                    if (itemCount < 2)
-                    {
-                        _settings.MaxResultsToShow = 2;
-                    }
-                    else
-                    {
-                        _settings.MaxResultsToShow = Convert.ToInt32(Math.Truncate(itemCount));
-                    }
+                    double itemCount = (Height - (QueryTextBox.Height + 14)) / Const.ItemHeightSize;
+                    _settings.MaxResultsToShow = Math.Max(Const.MinResultsToShow, (int)Math.Truncate(itemCount));
 
                     SizeToContent = SizeToContent.Height;
                 }
@@ -472,11 +457,21 @@ public partial class MainWindow : Window
                  previousHeight != currentHeight ||
                  previousDpiX != currentDpiX || previousDpiY != currentDpiY))
             {
-                AdjustPositionForResolutionChange(
-                    previousWidth, previousHeight,
-                    currentWidth, currentHeight,
-                    previousDpiX, previousDpiY,
-                    currentDpiX, currentDpiY);
+                (Left, Top) = WindowPositionCalculator.AdjustForResolutionChange(
+                    Left,
+                    Top,
+                    previousWidth,
+                    previousHeight,
+                    SystemParameters.VirtualScreenLeft,
+                    SystemParameters.VirtualScreenTop,
+                    currentWidth,
+                    currentHeight,
+                    previousDpiX,
+                    previousDpiY,
+                    currentDpiX,
+                    currentDpiY,
+                    GetEffectiveWindowWidth(),
+                    ActualHeight);
             }
 
             _settings.LastDisplayWidth = currentWidth;
@@ -486,59 +481,18 @@ public partial class MainWindow : Window
         }
         else
         {
-            var screen = SelectedScreen();
-            switch (_settings.DisplayPosition)
-            {
-                case DisplayPosition.Center:
-                    Left = HorizonCenter(screen);
-                    Top = VerticalCenter(screen);
-                    break;
-                case DisplayPosition.CenterTop:
-                    Left = HorizonCenter(screen);
-                    Top = VerticalTop(screen);
-                    break;
-                case DisplayPosition.LeftTop:
-                    Left = HorizonLeft(screen);
-                    Top = VerticalTop(screen);
-                    break;
-                case DisplayPosition.RightTop:
-                    Left = HorizonRight(screen);
-                    Top = VerticalTop(screen);
-                    break;
-                case DisplayPosition.Custom:
-                    var customLeft = WpfHelper.TransformPixelsToDIP(this,
-                        screen.WorkingArea.X + _settings.CustomDisplayPositionLeft, 0);
-                    var customTop = WpfHelper.TransformPixelsToDIP(this, 0,
-                        screen.WorkingArea.Y + _settings.CustomDisplayPositionTop);
-                    Left = customLeft.X;
-                    Top = customTop.Y;
-                    break;
-            }
+            MonitorInfo screen = SelectedScreen();
+            DpiScale dpi = VisualTreeHelper.GetDpi(this);
+            (Left, Top) = WindowPositionCalculator.CalculatePosition(
+                _settings.DisplayPosition,
+                screen.WorkingArea,
+                dpi.DpiScaleX,
+                dpi.DpiScaleY,
+                GetEffectiveWindowWidth(),
+                GetEffectiveQueryTextBoxHeight(),
+                _settings.CustomDisplayPositionLeft,
+                _settings.CustomDisplayPositionTop);
         }
-    }
-
-    private void AdjustPositionForResolutionChange(
-        double previousWidth, double previousHeight,
-        double screenWidth, double screenHeight,
-        double previousDpiX, double previousDpiY,
-        double currentDpiX, double currentDpiY)
-    {
-        double widthRatio = screenWidth / previousWidth;
-        double heightRatio = screenHeight / previousHeight;
-        double dpiXRatio = currentDpiX / previousDpiX;
-        double dpiYRatio = currentDpiY / previousDpiY;
-
-        double newLeft = Left * widthRatio * dpiXRatio;
-        double newTop = Top * heightRatio * dpiYRatio;
-
-        double screenLeft = SystemParameters.VirtualScreenLeft;
-        double screenTop = SystemParameters.VirtualScreenTop;
-
-        double maxX = screenLeft + screenWidth - GetEffectiveWindowWidth();
-        double maxY = screenTop + screenHeight - ActualHeight;
-
-        Left = Math.Max(screenLeft, Math.Min(newLeft, maxX));
-        Top = Math.Max(screenTop, Math.Min(newTop, maxY));
     }
 
     /// <summary>
@@ -591,44 +545,6 @@ public partial class MainWindow : Window
             : 0;
     }
 
-    private double HorizonCenter(MonitorInfo screen)
-    {
-        var dip1 = WpfHelper.TransformPixelsToDIP(this, screen.WorkingArea.X, 0);
-        var dip2 = WpfHelper.TransformPixelsToDIP(this, screen.WorkingArea.Width, 0);
-        var left = (dip2.X - GetEffectiveWindowWidth()) / 2 + dip1.X;
-        return left;
-    }
-
-    private double VerticalCenter(MonitorInfo screen)
-    {
-        var dip1 = WpfHelper.TransformPixelsToDIP(this, 0, screen.WorkingArea.Y);
-        var dip2 = WpfHelper.TransformPixelsToDIP(this, 0, screen.WorkingArea.Height);
-        var top = (dip2.Y - GetEffectiveQueryTextBoxHeight()) / 4 + dip1.Y;
-        return top;
-    }
-
-    private double HorizonRight(MonitorInfo screen)
-    {
-        var dip1 = WpfHelper.TransformPixelsToDIP(this, screen.WorkingArea.X, 0);
-        var dip2 = WpfHelper.TransformPixelsToDIP(this, screen.WorkingArea.Width, 0);
-        var left = (dip1.X + dip2.X - GetEffectiveWindowWidth()) - 10;
-        return left;
-    }
-
-    private double HorizonLeft(MonitorInfo screen)
-    {
-        var dip1 = WpfHelper.TransformPixelsToDIP(this, screen.WorkingArea.X, 0);
-        var left = dip1.X + 10;
-        return left;
-    }
-
-    public double VerticalTop(MonitorInfo screen)
-    {
-        var dip1 = WpfHelper.TransformPixelsToDIP(this, 0, screen.WorkingArea.Y);
-        var top = dip1.Y + 10;
-        return top;
-    }
-
     private void QueryTextBox_OnCopy(object sender, ExecutedRoutedEventArgs e)
     {
         var result = _vm.SelectedResults.SelectedItem?.Result;
@@ -673,7 +589,7 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void QueryTextBox_TextChanged1(object sender, TextChangedEventArgs e)
+    private void OnQueryTextChanged(object sender, TextChangedEventArgs e)
     {
         if (_isSyncingQueryTextFromVm)
             return;

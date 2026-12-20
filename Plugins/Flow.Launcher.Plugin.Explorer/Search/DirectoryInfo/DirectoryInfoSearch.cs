@@ -18,7 +18,7 @@ public static class DirectoryInfoSearch
         if (string.IsNullOrWhiteSpace(searchPart))
         {
             isRecursive = false;
-            return BrowseDirectory(directoryPath, token, logger);
+            return EnumerateFoldersFirst(directoryPath, searchTerm: null, matcher: null, token, logger);
         }
 
         if (searchPart.StartsWith(Constants.RecursiveWildcard))
@@ -32,41 +32,17 @@ public static class DirectoryInfoSearch
         }
 
         isRecursive = false;
-        return SearchDirectory(directoryPath, searchPart, matcher, token, logger);
+        return EnumerateFoldersFirst(directoryPath, searchPart, matcher, token, logger);
     }
 
-    private static IEnumerable<SearchResult> BrowseDirectory(
+    private static IEnumerable<SearchResult> EnumerateFoldersFirst(
         string directoryPath,
+        string? searchTerm,
+        IStringMatcher? matcher,
         CancellationToken token,
         Logger? logger)
     {
         // Single-pass enumeration returning folders before files without scanning the directory twice
-        List<SearchResult> files = [];
-        EnumerationOptions options = new();
-
-        foreach (SearchResult result in EnumerateSinglePass(
-            directoryPath, options, searchTerm: null, matcher: null, token, logger))
-        {
-            if (result.Type == ResultType.Folder)
-                yield return result;
-            else
-                files.Add(result);
-        }
-
-        foreach (SearchResult file in files)
-        {
-            token.ThrowIfCancellationRequested();
-            yield return file;
-        }
-    }
-
-    private static IEnumerable<SearchResult> SearchDirectory(
-        string directoryPath,
-        string searchTerm,
-        IStringMatcher matcher,
-        CancellationToken token,
-        Logger? logger)
-    {
         List<SearchResult> files = [];
         EnumerationOptions options = new();
 
@@ -141,7 +117,7 @@ public static class DirectoryInfoSearch
         }
         catch (Exception e)
         {
-            (logger ?? Main.Context?.Logger)?.LogError(e, $"Failed to search in path '{directoryPath}'");
+            logger?.LogError(e, $"Failed to search in path '{directoryPath}'");
             throw;
         }
 
@@ -163,7 +139,7 @@ public static class DirectoryInfoSearch
                 }
                 catch (Exception e)
                 {
-                    (logger ?? Main.Context?.Logger)?.LogError(e, $"Failed to search in path '{directoryPath}'");
+                    logger?.LogError(e, $"Failed to search in path '{directoryPath}'");
                     throw;
                 }
 

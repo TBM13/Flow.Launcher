@@ -82,7 +82,17 @@ public static class EnvironmentVariables
         return dic;
     }
 
-    internal static List<Result> GetEnvironmentStringPathSuggestions(string querySearch, PluginInitContext context)
+    internal static List<Result> GetEnvironmentStringPathSuggestions(
+        string querySearch,
+        ResultManager resultManager,
+        IStringMatcher matcher)
+        => GetEnvironmentStringPathSuggestions(querySearch, EnvStringPaths, resultManager, matcher);
+
+    internal static List<Result> GetEnvironmentStringPathSuggestions(
+        string querySearch,
+        IReadOnlyDictionary<string, string> envPaths,
+        ResultManager resultManager,
+        IStringMatcher matcher)
     {
         var results = new List<Result>();
         var search = querySearch;
@@ -92,9 +102,9 @@ public static class EnvironmentVariables
             // query starts and ends with a %, find an exact match from env-string paths
             search = querySearch.Substring(1, search.Length - 2);
 
-            if (EnvStringPaths.TryGetValue(search, out var expandedPath))
+            if (envPaths.TryGetValue(search, out var expandedPath))
             {
-                results.Add(ResultManager.CreateFolderResult($"%{search}%", expandedPath, expandedPath));
+                results.Add(resultManager.CreateFolderResult($"%{search}%", expandedPath, expandedPath));
                 return results;
             }
         }
@@ -104,19 +114,19 @@ public static class EnvironmentVariables
 
         if (!isSearch || string.IsNullOrWhiteSpace(search))
         {
-            foreach (var p in EnvStringPaths)
+            foreach (var p in envPaths)
             {
-                results.Add(ResultManager.CreateFolderResult($"%{p.Key}%", p.Value, p.Value, score: 0, addSelectedCount: false));
+                results.Add(resultManager.CreateFolderResult($"%{p.Key}%", p.Value, p.Value, score: 0, addSelectedCount: false));
             }
             return results;
         }
 
-        foreach (var p in EnvStringPaths)
+        foreach (var p in envPaths)
         {
-            MatchResult match = context.API.StringMatcher.FuzzySearch(search, p.Key);
+            MatchResult match = matcher.FuzzySearch(search, p.Key);
             if (match.IsThresholdMet)
             {
-                results.Add(ResultManager.CreateFolderResult($"%{p.Key}%", p.Value, p.Value, match.Score, addSelectedCount: true));
+                results.Add(resultManager.CreateFolderResult($"%{p.Key}%", p.Value, p.Value, match.Score, addSelectedCount: true));
             }
         }
 

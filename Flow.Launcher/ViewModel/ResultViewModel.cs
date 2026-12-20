@@ -18,8 +18,7 @@ public partial class ResultViewModel : ObservableObject
     /// Gets the center point of this result's UI element in screen coordinates.
     /// Returns null if the element is not loaded or not connected to a visual tree.
     /// </summary>
-    [ObservableProperty]
-    public partial Func<Point?>? GetScreenCenterPoint { get; set; }
+    internal Func<Point?>? GetScreenCenterPoint { get; set; }
 
     public Visibility ShowIcon => Result.Icon is not null
         || (!string.IsNullOrEmpty(Result.IconOrGlyph) && !_isGlyph)

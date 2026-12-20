@@ -140,9 +140,9 @@ public static class FileExplorerHelper
     public static void OpenFolder(string folderPath)
     {
         // Ensure we are launching a directory and not something weird like an executable
-        if (!FileHelper.TryGetAttributes(folderPath, out FileAttribs attribs))
+        if (!FileHelper.TryGetAttributes(folderPath, out FileAttributes attribs))
             throw new IOException($"Failed to get the attributes of {folderPath}");
-        if (!attribs.HasFlag(FileAttribs.Directory))
+        if ((attribs & FileAttributes.Directory) == 0)
             throw new ArgumentException($"{folderPath} is not a directory", nameof(folderPath));
 
         using FreeLibrarySafeHandle handle = PInvoke.ShellExecute(

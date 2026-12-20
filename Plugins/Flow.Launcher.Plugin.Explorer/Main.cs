@@ -31,11 +31,8 @@ public static class PluginMetadataDefinition
 
 public class Main : ISettingProvider, IPlugin, IContextMenu, IMagicQueryProvider, IHotkeysProvider
 {
-    internal static PluginInitContext Context { get; private set; } = null!;
-
-    internal static Settings Settings { get; private set; } = null!;
-
     private SettingsViewModel _viewModel = null!;
+    private ResultManager _resultManager = null!;
     private SearchManager _searchManager = null!;
 
     public Control CreateSettingPanel()
@@ -45,11 +42,11 @@ public class Main : ISettingProvider, IPlugin, IContextMenu, IMagicQueryProvider
 
     public ValueTask InitAsync(PluginInitContext context)
     {
-        Context = context;
-        Settings = context.API.LoadSettingJsonStorage<Settings>();
+        Settings settings = context.API.LoadSettingJsonStorage<Settings>();
 
-        _viewModel = new SettingsViewModel(context, Settings);
-        _searchManager = new SearchManager(Settings, Context);
+        _viewModel = new SettingsViewModel(settings);
+        _resultManager = new ResultManager(settings, context);
+        _searchManager = new SearchManager(_resultManager, context);
 
         return ValueTask.CompletedTask;
     }
@@ -84,11 +81,11 @@ public class Main : ISettingProvider, IPlugin, IContextMenu, IMagicQueryProvider
             Description = "Opens the selected file with administrator privileges.",
             DefaultHotkey = new(Key.Return, ModifierKeys.Control | ModifierKeys.Shift),
             CanExecute = static r => r.ContextData is SearchResult { Type: ResultType.File },
-            OnHotkeyTriggered = static (r, _) =>
+            OnHotkeyTriggered = (r, _) =>
             {
                 if (r.ContextData is SearchResult sr)
                 {
-                    ResultManager.OpenFileAsAdmin(sr.FullPath);
+                    _resultManager.OpenFileAsAdmin(sr.FullPath);
                     return true;
                 }
 

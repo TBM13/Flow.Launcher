@@ -58,11 +58,11 @@ internal sealed class ProgramIndex : IAsyncDisposable
         TryDeleteLegacyCacheFile(Path.Combine(cacheDir, "UWP.cache"));
 
         _win32Cache = await _context.API
-            .LoadCacheBinaryStorageAsync(Win32CacheName, cacheDir, new Win32ProgramCache())
+            .LoadCacheBinaryStorageAsync<Win32ProgramCache>(Win32CacheName, cacheDir)
             .ConfigureAwait(false);
 
         _uwpCache = await _context.API
-            .LoadCacheBinaryStorageAsync(UwpCacheName, cacheDir, new UwpProgramCache())
+            .LoadCacheBinaryStorageAsync<UwpProgramCache>(UwpCacheName, cacheDir)
             .ConfigureAwait(false);
 
         RebuildActivePrograms();

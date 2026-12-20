@@ -45,8 +45,8 @@ public partial class ResultsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial Visibility Visibility { get; set; } = Visibility.Collapsed;
 
-    public required ICommand RightClickResultCommand { get; init; }
-    public required ICommand LeftClickResultCommand { get; init; }
+    public ICommand? RightClickResultCommand { get; init; }
+    public ICommand? LeftClickResultCommand { get; init; }
 
     private int NewIndex(int i)
     {

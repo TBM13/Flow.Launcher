@@ -9,12 +9,9 @@ public partial class SettingsViewModel : ObservableObject
 {
     public Settings Settings { get; }
 
-    internal PluginInitContext Context { get; }
-
-    public SettingsViewModel(PluginInitContext context, Settings settings)
+    public SettingsViewModel(Settings settings)
     {
         Settings = settings;
-        Context = context;
 
         Settings.PropertyChanged += (_, e) =>
         {
@@ -37,11 +34,6 @@ public partial class SettingsViewModel : ObservableObject
                     break;
             }
         };
-    }
-
-    public void Save()
-    {
-        Context.API.SaveSettingJsonStorage<Settings>();
     }
 
     #region Preview Panel

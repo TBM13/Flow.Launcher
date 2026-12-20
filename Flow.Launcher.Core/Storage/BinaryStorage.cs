@@ -13,9 +13,9 @@ namespace Flow.Launcher.Core.Storage;
 public class BinaryStorage<T>(ILoggerFactory loggerFactory, string filePath)
     : Storage<T>(loggerFactory, filePath, false) where T : class, new()
 {
-    protected override T? Deserialize(FileStream stream)
+    protected override T? Deserialize(Stream stream)
     {
-        int length = checked((int)stream.Length);
+        int length = checked((int)(stream.Length - stream.Position));
         byte[] buffer = ArrayPool<byte>.Shared.Rent(length);
         try
         {
@@ -28,7 +28,7 @@ public class BinaryStorage<T>(ILoggerFactory loggerFactory, string filePath)
         }
     }
 
-    protected override Task<T?> DeserializeAsync(FileStream stream)
+    protected override Task<T?> DeserializeAsync(Stream stream)
         => MemoryPackSerializer.DeserializeAsync<T>(stream).AsTask();
 
     protected override void Serialize(Stream stream, T data)

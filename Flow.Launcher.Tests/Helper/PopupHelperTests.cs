@@ -1,4 +1,3 @@
-using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -6,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Effects;
 using Flow.Launcher.Helper;
 using Flow.Launcher.Interop;
+using Flow.Launcher.Tests.TestUtilities;
 
 namespace Flow.Launcher.Tests.Helper;
 
@@ -14,7 +14,7 @@ public class PopupHelperTests
     [Fact]
     public void UseSystemBackdrop_DoesNotDisableAllowsTransparency_ForToolTipPopup()
     {
-        RunOnStaThread(() =>
+        StaThreadHelper.Run(() =>
         {
             Style popupStyle = new(typeof(Popup));
             popupStyle.Setters.Add(new Setter(Popup.PopupAnimationProperty, PopupAnimation.None));
@@ -58,10 +58,9 @@ public class PopupHelperTests
     [Fact]
     public void UseSystemBackdrop_ConfiguresBorderChildPopup_WhenChildAssignedAfterAttachedProperty()
     {
-        if (!WindowHelper.SupportsAcrylicPopup)
-            return;
+        Assert.SkipUnless(WindowHelper.SupportsAcrylicPopup, "Acrylic popup backdrop is not supported on this OS version.");
 
-        RunOnStaThread(() =>
+        StaThreadHelper.Run(() =>
         {
             Border border = new()
             {
@@ -90,27 +89,5 @@ public class PopupHelperTests
             Assert.Equal(new Thickness(0), border.Margin);
             Assert.Null(border.Effect);
         });
-    }
-
-    private static void RunOnStaThread(Action action)
-    {
-        Exception? captured = null;
-        Thread thread = new(() =>
-        {
-            try
-            {
-                action();
-            }
-            catch (Exception ex)
-            {
-                captured = ex;
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (captured is not null)
-            ExceptionDispatchInfo.Capture(captured).Throw();
     }
 }

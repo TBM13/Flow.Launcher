@@ -38,6 +38,7 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
 
     private PluginInitContext? _context;
     private Settings _settings = new();
+    private SettingsViewModel? _settingsViewModel;
     private ColorPickerSession? _activeSession;
     private ColorEditorWindow? _editorWindow;
     private bool _reopenEditorOnCancel;
@@ -46,6 +47,10 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
     {
         _context = context;
         _settings = context.API.LoadSettingJsonStorage<Settings>();
+        _settingsViewModel = new SettingsViewModel(
+            _settings,
+            SaveSettings,
+            () => _editorWindow?.ViewModel.RefreshSettingsDrivenViews());
         return ValueTask.CompletedTask;
     }
 
@@ -63,11 +68,11 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
 
     public Control CreateSettingPanel()
     {
-        SettingsViewModel vm = new(
+        _settingsViewModel ??= new SettingsViewModel(
             _settings,
             SaveSettings,
             () => _editorWindow?.ViewModel.RefreshSettingsDrivenViews());
-        return new ColorPickerSettings(vm);
+        return new ColorPickerSettings(_settingsViewModel);
     }
 
     public async IAsyncEnumerable<Result> QueryAsync(
@@ -101,12 +106,6 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
         if (search.StartsWith("color ", StringComparison.OrdinalIgnoreCase))
         {
             string arg = search[6..].Trim();
-            if (arg.Length == 0)
-            {
-                yield return CreateStartPickerResult(score: 300);
-                yield return CreateOpenEditorResult(score: 280);
-                yield break;
-            }
 
             HashSet<ColorModel> yielded = [];
             if (ColorParser.TryParseRelaxed(arg, out ColorModel parsed))

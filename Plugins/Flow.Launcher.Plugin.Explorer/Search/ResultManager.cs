@@ -6,12 +6,16 @@ using Flow.Launcher.Interop.Programs;
 using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.Plugin.Explorer.Views;
 using Flow.Launcher.PluginSDK;
+using Flow.Launcher.PluginSDK.Plugins;
 
 namespace Flow.Launcher.Plugin.Explorer.Search;
 
-public static class ResultManager
+public class ResultManager(Settings settings, PluginInitContext context)
 {
     private static readonly string[] SizeUnits = ["B", "KB", "MB", "GB", "TB"];
+
+    private readonly Settings _settings = settings;
+    private readonly PluginInitContext _context = context;
 
     public static (bool, string) GetAutoCompleteText(string path, ResultType resultType)
         => GetAutoCompleteText(path, resultType, resolvedShortcutTarget: null);
@@ -27,8 +31,8 @@ public static class ResultManager
                 {
                     path = target;
                     if (!path.EndsWith(Path.DirectorySeparatorChar)
-                        && FileHelper.TryGetAttributes(path, out FileAttribs attrs)
-                        && (attrs & FileAttribs.Directory) != 0)
+                        && FileHelper.TryGetAttributes(path, out FileAttributes attrs)
+                        && (attrs & FileAttributes.Directory) != 0)
                     {
                         path += Path.DirectorySeparatorChar;
                     }
@@ -53,7 +57,7 @@ public static class ResultManager
         }
     }
 
-    public static Result CreateResult(SearchResult result, bool isRecursive, bool addSelectedCount = true)
+    public Result CreateResult(SearchResult result, bool isRecursive, bool addSelectedCount = true)
     {
         return result.Type switch
         {
@@ -91,7 +95,7 @@ public static class ResultManager
         });
     }
 
-    internal static Result CreateFolderResult(string title, string subtitle, string path, int score = 0, bool addSelectedCount = true)
+    internal Result CreateFolderResult(string title, string subtitle, string path, int score = 0, bool addSelectedCount = true)
     {
         return new Result
         {
@@ -100,7 +104,7 @@ public static class ResultManager
             SubTitle = subtitle,
             AutocompleteText = GetAutoCompleteText(path, ResultType.Folder),
             CopyText = path,
-            PreviewPanel = new Lazy<UserControl>(() => new PreviewPanel(Main.Settings, path, ResultType.Folder)),
+            PreviewPanel = new Lazy<UserControl>(() => new PreviewPanel(_settings, _context, path, ResultType.Folder)),
             Action = _ =>
             {
                 OpenFolder(path);
@@ -113,7 +117,7 @@ public static class ResultManager
         };
     }
 
-    internal static Result CreateDriveSpaceDisplayResult(string path, int score = 500)
+    internal Result CreateDriveSpaceDisplayResult(string path, int score = 500)
     {
         string subtitle = string.Empty;
         try
@@ -122,8 +126,8 @@ public static class ResultManager
             DriveInfo drv = new(driveLetter);
             if (drv.IsReady)
             {
-                var freespace = ToReadableSize(drv.AvailableFreeSpace, 2);
-                var totalspace = ToReadableSize(drv.TotalSize, 2);
+                var freespace = ToReadableSize(drv.AvailableFreeSpace);
+                var totalspace = ToReadableSize(drv.TotalSize);
                 subtitle = $"{freespace} free of {totalspace}";
             }
         }
@@ -139,7 +143,7 @@ public static class ResultManager
             IconOrGlyph = path,
             Score = score,
             AddSelectedCount = false,
-            Action = c =>
+            Action = _ =>
             {
                 OpenFolder(path);
                 return true;
@@ -149,10 +153,10 @@ public static class ResultManager
         };
     }
 
-    internal static string ToReadableSize(long sizeOnDrive, int pi)
+    internal static string ToReadableSize(long bytes)
     {
-        var unitIndex = 0;
-        double readableSize = sizeOnDrive;
+        int unitIndex = 0;
+        double readableSize = bytes;
 
         while (readableSize > 1024.0 && unitIndex < SizeUnits.Length - 1)
         {
@@ -160,27 +164,14 @@ public static class ResultManager
             unitIndex++;
         }
 
-        var unit = SizeUnits[unitIndex] ?? "";
-
-        var returnStr = $"{Convert.ToInt32(readableSize)} {unit}";
-        if (unitIndex != 0)
-        {
-            returnStr = pi switch
-            {
-                1 => $"{readableSize:F1} {unit}",
-                2 => $"{readableSize:F2} {unit}",
-                3 => $"{readableSize:F3} {unit}",
-                _ => $"{Convert.ToInt32(readableSize)} {unit}"
-            };
-        }
-
-        return returnStr;
+        string unit = SizeUnits[unitIndex];
+        return unitIndex == 0
+            ? $"{bytes} {unit}"
+            : $"{readableSize:F2} {unit}";
     }
 
-    internal static Result CreateOpenCurrentFolderResult(string path)
+    internal Result CreateOpenCurrentFolderResult(string path)
     {
-        // Path passed from PathSearchAsync ends with Constants.DirectorySeparator ('\'), need to remove the separator
-        // so it's consistent with folder results returned by index search which does not end with one
         var folderPath = path.TrimEnd(Path.DirectorySeparatorChar);
 
         return new Result
@@ -201,14 +192,14 @@ public static class ResultManager
         };
     }
 
-    internal static Result CreateFileResult(string filePath, bool isRecursiveSearch, int score = 0, bool addSelectedCount = true)
+    internal Result CreateFileResult(string filePath, bool isRecursiveSearch, int score = 0, bool addSelectedCount = true)
     {
         var isShellLink = filePath.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase);
         var title = Path.GetFileName(filePath) ?? string.Empty;
         var directory = Path.GetDirectoryName(filePath) ?? string.Empty;
         string? shortcutTarget = isShellLink ? TryRetrieveShortcutTarget(filePath) : null;
 
-        var result = new Result
+        return new Result
         {
             Title = title,
             SubTitle =
@@ -220,26 +211,24 @@ public static class ResultManager
             Score = score,
             AddSelectedCount = addSelectedCount,
             CopyText = filePath,
-            PreviewPanel = new Lazy<UserControl>(() => new PreviewPanel(Main.Settings, filePath, ResultType.File)),
+            PreviewPanel = new Lazy<UserControl>(() => new PreviewPanel(_settings, _context, filePath, ResultType.File)),
             Action = _ =>
             {
-                OpenFile(filePath, Main.Settings.UseLocationAsWorkingDir ? directory : string.Empty);
+                OpenFile(filePath, _settings.UseLocationAsWorkingDir ? directory : string.Empty);
                 return true;
             },
             ToolTip = filePath,
             ContextData = new SearchResult { Type = ResultType.File, FullPath = filePath }
         };
-
-        return result;
     }
 
-    internal static void OpenFileAsAdmin(string filePath)
+    internal void OpenFileAsAdmin(string filePath)
     {
         string directory = Path.GetDirectoryName(filePath) ?? string.Empty;
-        OpenFile(filePath, Main.Settings.UseLocationAsWorkingDir ? directory : string.Empty, asAdmin: true);
+        OpenFile(filePath, _settings.UseLocationAsWorkingDir ? directory : string.Empty, asAdmin: true);
     }
 
-    private static void OpenFile(string filePath, string workingDir = "", bool asAdmin = false)
+    private void OpenFile(string filePath, string workingDir = "", bool asAdmin = false)
     {
         string verb = asAdmin ? "runas" : string.Empty;
         try
@@ -250,22 +239,21 @@ public static class ResultManager
         }
         catch (Exception e)
         {
-            Main.Context.Logger.LogError(e, $"Failed to open file {filePath}");
-            Main.Context.API.ShowMsgError("Could not open file");
+            _context.Logger.LogError(e, $"Failed to open file {filePath}");
+            _context.API.ShowMsgError("Could not open file");
         }
     }
 
-    private static void OpenFolder(string folderPath)
+    private void OpenFolder(string folderPath)
     {
         try
         {
             FileExplorerHelper.OpenFolder(folderPath);
-
         }
         catch (Exception e)
         {
-            Main.Context.Logger.LogError(e, $"Failed to open folder {folderPath}");
-            Main.Context.API.ShowMsgError("Could not open folder");
+            _context.Logger.LogError(e, $"Failed to open folder {folderPath}");
+            _context.API.ShowMsgError("Could not open folder");
         }
     }
 }

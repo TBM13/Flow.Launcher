@@ -1,10 +1,8 @@
 using Flow.Launcher.Plugin.MagicQuery;
 using Flow.Launcher.Plugin.MagicQuery.Settings;
-using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Hotkeys;
-using Flow.Launcher.PluginSDK.Logging;
 using Flow.Launcher.PluginSDK.Plugins;
-using Microsoft.Extensions.Logging.Abstractions;
+using Flow.Launcher.Tests.TestUtilities;
 using MagicQueryMain = Flow.Launcher.Plugin.MagicQuery.Main;
 using MagicQuerySettings = Flow.Launcher.Plugin.MagicQuery.Settings.Settings;
 
@@ -12,6 +10,23 @@ namespace Flow.Launcher.Tests.Plugins.MagicQuery;
 
 public class MagicQueryQueryHotkeyTests
 {
+    private static async Task<(MagicQueryMain Plugin, FakePublicAPI Api, PluginMetadata Metadata)> CreateInitializedPluginAsync(
+        MagicQuerySettings settings)
+    {
+        FakePublicAPI api = new();
+        api.RegisterSettings(settings);
+
+        MagicQueryMain plugin = new();
+        PluginMetadata metadata = TestFactory.CreateMetadata(
+            id: PluginMetadataDefinition.Metadata.ID,
+            name: "Magic Query",
+            plugin: plugin,
+            actionKeywords: []);
+
+        await plugin.InitAsync(TestFactory.CreateInitContext(api, metadata));
+        return (plugin, api, metadata);
+    }
+
     [Fact]
     public void QueryHotkey_DisplayNameAndDescription_UseFallbacks()
     {
@@ -39,26 +54,7 @@ public class MagicQueryQueryHotkeyTests
         settings.QueryHotkeys.Add(entry2);
         settings.QueryHotkeys.Add(entry3);
 
-        FakePublicAPI api = new(settings);
-        MagicQueryMain plugin = new();
-        PluginMetadata metadata = new()
-        {
-            ID = PluginMetadataDefinition.Metadata.ID,
-            Name = "Magic Query",
-            Author = "Test",
-            Version = "1.0.0",
-            Description = "Test",
-            ActionKeywords = [],
-            IcoPath = "test.png",
-            Plugin = plugin
-        };
-
-        await plugin.InitAsync(new PluginInitContext
-        {
-            API = api,
-            CurrentPluginMetadata = metadata,
-            Logger = new Logger<MagicQueryMain>(NullLoggerFactory.Instance)
-        });
+        var (plugin, api, _) = await CreateInitializedPluginAsync(settings);
 
         // IDs were normalized to be non-empty and unique
         Assert.False(string.IsNullOrWhiteSpace(entry1.Id));
@@ -97,26 +93,7 @@ public class MagicQueryQueryHotkeyTests
     public async Task SettingsViewModel_AddAndRemoveQueryHotkey_DynamicallyRegistersAndUnregisters()
     {
         MagicQuerySettings settings = new();
-        FakePublicAPI api = new(settings);
-        MagicQueryMain plugin = new();
-        PluginMetadata metadata = new()
-        {
-            ID = PluginMetadataDefinition.Metadata.ID,
-            Name = "Magic Query",
-            Author = "Test",
-            Version = "1.0.0",
-            Description = "Test",
-            ActionKeywords = [],
-            IcoPath = "test.png",
-            Plugin = plugin
-        };
-
-        await plugin.InitAsync(new PluginInitContext
-        {
-            API = api,
-            CurrentPluginMetadata = metadata,
-            Logger = new Logger<MagicQueryMain>(NullLoggerFactory.Instance)
-        });
+        var (plugin, api, metadata) = await CreateInitializedPluginAsync(settings);
 
         plugin.ViewModel.AddQueryHotkeyCommand.Execute(null);
 
@@ -147,57 +124,5 @@ public class MagicQueryQueryHotkeyTests
         Assert.Equal(2, api.SaveSettingsCalls);
 
         await plugin.DisposeAsync();
-    }
-
-    private sealed class FakePublicAPI(MagicQuerySettings settings) : IPublicAPI
-    {
-        public bool MainWindowVisible { get; set; }
-        public int ShowMainWindowCalls { get; private set; }
-        public string? LastChangedQuery { get; private set; }
-        public int SaveSettingsCalls { get; private set; }
-        public List<(string PluginId, HotkeyInfo Info)> RegisteredHotkeys { get; } = [];
-        public List<(string HotkeyId, bool RemoveSavedBinding)> UnregisteredHotkeys { get; } = [];
-
-        public IImageLoader ImageLoader => throw new NotImplementedException();
-        public IStringMatcher StringMatcher => throw new NotImplementedException();
-
-        public void ChangeQuery(string query, bool requery = false) => LastChangedQuery = query;
-        public void ShowMainWindow()
-        {
-            ShowMainWindowCalls++;
-            MainWindowVisible = true;
-        }
-        public void HideMainWindow() => MainWindowVisible = false;
-        public bool IsMainWindowVisible() => MainWindowVisible;
-
-        public T LoadSettingJsonStorage<T>() where T : class, new() => (T)(object)settings;
-        public void SaveSettingJsonStorage<T>() where T : class, new() => SaveSettingsCalls++;
-
-        public void RegisterHotkey(string pluginId, HotkeyInfo hotkeyInfo) =>
-            RegisteredHotkeys.Add((pluginId, hotkeyInfo));
-
-        public void UnregisterHotkey(string hotkeyId, bool removeSavedBinding = false) =>
-            UnregisteredHotkeys.Add((hotkeyId, removeSavedBinding));
-
-        public void RestartApp() => throw new NotImplementedException();
-        public void CopyToClipboard(string text, bool directCopy = false, bool showDefaultNotification = true) => throw new NotImplementedException();
-        public void SaveAppAllSettings() => throw new NotImplementedException();
-        public void SavePluginSettings() => throw new NotImplementedException();
-        public void ShowMsgError(string title, string subTitle = "") => throw new NotImplementedException();
-        public void ShowMsgErrorWithButton(string title, string buttonText, Action buttonAction, string subTitle = "") => throw new NotImplementedException();
-        public void ShowMsg(string title, string subTitle = "", string iconPath = "") => throw new NotImplementedException();
-        public void ShowMsg(string title, string subTitle, string iconPath, bool useMainWindowAsOwner = true) => throw new NotImplementedException();
-        public void ShowMsgWithButton(string title, string buttonText, Action buttonAction, string subTitle = "", string iconPath = "") => throw new NotImplementedException();
-        public void ShowMsgWithButton(string title, string buttonText, Action buttonAction, string subTitle, string iconPath, bool useMainWindowAsOwner = true) => throw new NotImplementedException();
-        public void OpenSettingDialog() => throw new NotImplementedException();
-        public IReadOnlyList<PluginMetadata> GetAllPlugins() => throw new NotImplementedException();
-        public IReadOnlyList<PluginMetadata> GetAllInitializedPlugins(bool includeFailed) => throw new NotImplementedException();
-        public void AddActionKeyword(string pluginId, string newActionKeyword) => throw new NotImplementedException();
-        public void RemoveActionKeyword(string pluginId, string oldActionKeyword) => throw new NotImplementedException();
-        public bool ActionKeywordAssigned(string actionKeyword) => throw new NotImplementedException();
-        public void ReQuery(bool reselect = true) => throw new NotImplementedException();
-        public void SavePluginCaches() => throw new NotImplementedException();
-        public Task<T> LoadCacheBinaryStorageAsync<T>(string cacheName, string cacheDirectory, T defaultData) where T : class, new() => throw new NotImplementedException();
-        public void SaveCacheBinaryStorage<T>(string cacheName, string cacheDirectory) where T : class, new() => throw new NotImplementedException();
     }
 }

@@ -83,23 +83,17 @@ public class PublicAPIInstance : IPublicAPI, IDisposable
     }
 
     public void ShowMsgError(string title, string subTitle = "") =>
-        ShowMsg(title, subTitle, Constant.ErrorIcon, true);
+        ShowMsg(title, subTitle, Constant.ErrorIcon);
 
     public void ShowMsgErrorWithButton(string title, string buttonText, Action buttonAction, string subTitle = "") =>
-        ShowMsgWithButton(title, buttonText, buttonAction, subTitle, Constant.ErrorIcon, true);
+        ShowMsgWithButton(title, buttonText, buttonAction, subTitle, Constant.ErrorIcon);
 
-    public void ShowMsg(string title, string subTitle = "", string iconPath = "") =>
-        ShowMsg(title, subTitle, iconPath, true);
-
-    public void ShowMsg(string title, string subTitle, string iconPath, bool useMainWindowAsOwner = true)
+    public void ShowMsg(string title, string subTitle = "", string iconPath = "")
     {
         _notification.Show(title, subTitle, iconPath);
     }
 
-    public void ShowMsgWithButton(string title, string buttonText, Action buttonAction, string subTitle = "", string iconPath = "") =>
-        ShowMsgWithButton(title, buttonText, buttonAction, subTitle, iconPath, true);
-
-    public void ShowMsgWithButton(string title, string buttonText, Action buttonAction, string subTitle, string iconPath, bool useMainWindowAsOwner = true)
+    public void ShowMsgWithButton(string title, string buttonText, Action buttonAction, string subTitle = "", string iconPath = "")
     {
         _notification.ShowWithButton(title, buttonText, buttonAction, subTitle, iconPath);
     }
@@ -210,8 +204,6 @@ public class PublicAPIInstance : IPublicAPI, IDisposable
         ShowMsgError("Failed to copy");
     }
 
-    public IReadOnlyList<PluginMetadata> GetAllPlugins() => _pluginManager.GetAllLoadedPlugins();
-
     public IReadOnlyList<PluginMetadata> GetAllInitializedPlugins(bool includeFailed) =>
         _pluginManager.GetAllInitializedPlugins(includeFailed);
 
@@ -233,9 +225,7 @@ public class PublicAPIInstance : IPublicAPI, IDisposable
         {
             ShowMsg(
                 "Hotkey Conflict",
-                $"{plugin.Name}: {conflict.HotkeyName} ({conflict.ConflictingHotkey.ToDisplayString()}) - {conflict.Reason}",
-                string.Empty,
-                false);
+                $"{plugin.Name}: {conflict.HotkeyName} ({conflict.ConflictingHotkey.ToDisplayString()}) - {conflict.Reason}");
         }
     }
 
@@ -292,7 +282,7 @@ public class PublicAPIInstance : IPublicAPI, IDisposable
         }
     }
 
-    public async Task<T> LoadCacheBinaryStorageAsync<T>(string cacheName, string cacheDirectory, T defaultData) where T : class, new()
+    public async Task<T> LoadCacheBinaryStorageAsync<T>(string cacheName, string cacheDirectory) where T : class, new()
     {
         ISavable storage = _pluginBinaryStorages.GetOrAdd(
             (cacheName, cacheDirectory, typeof(T)),

@@ -1,7 +1,4 @@
-using System.ComponentModel;
-using Flow.Launcher.Core.Settings;
 using Flow.Launcher.Core.Text;
-using Flow.Launcher.Core.UserSettings;
 using Flow.Launcher.PluginSDK.API;
 
 namespace Flow.Launcher.Tests.Core.Text;
@@ -9,7 +6,7 @@ namespace Flow.Launcher.Tests.Core.Text;
 public class StringMatcherTests
 {
     private static StringMatcher CreateMatcher(SearchPrecision precision = SearchPrecision.Regular) =>
-        new(new FakeSettingsAPI { QuerySearchPrecision = precision });
+        new(precision);
 
     [Theory]
     [InlineData("conectividad", "Servicio de administración de conectividad móvil")]
@@ -241,36 +238,5 @@ public class StringMatcherTests
         // "abc" must not reuse the already-claimed characters of "xyzabc".
         MatchResult result = matcher.FuzzySearch("abc xyzabc", "xyzabc");
         Assert.False(result.IsThresholdMet);
-    }
-
-    private sealed class FakeSettingsAPI : ISettingsAPI
-    {
-        public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
-        public event PropertyChangingEventHandler? PropertyChanging { add { } remove { } }
-
-        public void Save() { }
-        public bool StartOnSystemStartup { get; set; }
-        public bool ShowTaskbarWhenOpened { get; set; }
-        public DisplayType Display { get; set; }
-        public int DisplayNumber { get; set; }
-        public double LastDisplayWidth { get; set; }
-        public double LastDisplayHeight { get; set; }
-        public DisplayPosition DisplayPosition { get; set; }
-        public double CustomDisplayPositionLeft { get; set; }
-        public double CustomDisplayPositionTop { get; set; }
-        public bool HideOnLostFocus { get; set; }
-        public bool ShowHomePage { get; set; }
-        public bool AlwaysPreview { get; set; }
-        public SearchPrecision QuerySearchPrecision { get; set; } = SearchPrecision.Regular;
-        public LastQueryMode LastQueryMode { get; set; }
-        public ColorScheme ColorScheme { get; set; }
-        public int MaxResultsToShow { get; set; }
-        public double WindowWidth { get; set; }
-        public double SettingWindowWidth { get; set; }
-        public double SettingWindowHeight { get; set; }
-        public bool SettingWindowMaximized { get; set; }
-        public bool IgnoreHotkeysOnFullscreen { get; set; }
-        public Dictionary<string, string> Hotkeys { get; } = [];
-        public PluginsSettings PluginSettings { get; } = new();
     }
 }

@@ -1,10 +1,8 @@
 using System.Runtime.CompilerServices;
 using System.Windows;
-using System.Windows.Input;
 using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.Core.UserSettings;
 using Flow.Launcher.PluginSDK;
-using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Plugins;
 using Flow.Launcher.PluginSDK.Plugins.Interfaces;
 using Microsoft.Extensions.Logging.Abstractions;

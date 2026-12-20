@@ -11,12 +11,12 @@ public class JsonStorage<T>(ILoggerFactory loggerFactory, string filePath)
 {
     private static readonly JsonSerializerOptions SerializerOptions = new() { WriteIndented = true };
 
-    protected override T? Deserialize(FileStream stream)
+    protected override T? Deserialize(Stream stream)
     {
         return JsonSerializer.Deserialize<T>(stream, SerializerOptions);
     }
 
-    protected override Task<T?> DeserializeAsync(FileStream stream)
+    protected override Task<T?> DeserializeAsync(Stream stream)
         => JsonSerializer.DeserializeAsync<T>(stream, SerializerOptions).AsTask();
 
     protected override void Serialize(Stream stream, T data)

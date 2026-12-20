@@ -1,0 +1,122 @@
+using Flow.Launcher.Core.Hotkeys;
+using Flow.Launcher.PluginSDK.Hotkeys;
+using Flow.Launcher.PluginSDK.Plugins;
+using Flow.Launcher.PluginSDK.Plugins.Interfaces;
+using Flow.Launcher.Tests.TestUtilities;
+using Flow.Launcher.ViewModel;
+using Microsoft.Extensions.Logging.Abstractions;
+using System.Windows.Controls;
+
+namespace Flow.Launcher.Tests.ViewModel;
+
+public class PluginViewModelTests
+{
+    private sealed class NoOpGlobalHotkeyService : IGlobalHotkeyService
+    {
+        public event Action<Hotkey>? OnHotkeyTriggered { add { } remove { } }
+        public event Action<Hotkey>? OnHotkeyRecorded { add { } remove { } }
+        public void Initialize() { }
+        public void SetRegisteredHotkeys(IReadOnlyCollection<Hotkey> hotkeys) { }
+        public void SetRecordingMode(bool recording) { }
+        public void SetPaused(bool paused) { }
+        public void SetIgnoreHotkeysOnFullscreen(bool ignore) { }
+        public void Dispose() { }
+    }
+
+    private sealed class ThrowingSettingPlugin : IPlugin, ISettingProvider
+    {
+        public ValueTask InitAsync(PluginInitContext context) => ValueTask.CompletedTask;
+        public Control CreateSettingPanel() => throw new InvalidOperationException("panel failed");
+    }
+
+    [Fact]
+    public void RefreshesHotkeysOnHotkeysChanged_AndUnsubscribesOnDispose()
+    {
+        FakeSettingsAPI settings = new();
+        using HotkeyManager manager = new(new(NullLoggerFactory.Instance), settings, new NoOpGlobalHotkeyService());
+
+        PluginMetadata plugin = TestFactory.CreateMetadata("p1", "Plugin 1");
+        PluginMetadata otherPlugin = TestFactory.CreateMetadata("p2", "Plugin 2");
+
+        using PluginViewModel vm = new(
+            new(NullLoggerFactory.Instance),
+            new FakeImageLoader(),
+            manager,
+            plugin,
+            new Flow.Launcher.Core.UserSettings.Plugin
+            {
+                ID = plugin.ID,
+                Name = plugin.Name,
+                Version = plugin.Version,
+                ActionKeywords = [],
+                Priority = 0
+            });
+
+        Assert.False(vm.HasHotkeys);
+        Assert.Empty(vm.Hotkeys);
+
+        GlobalHotkeyInfo hk1 = new() { Id = "p1.h1", Name = "First", DefaultHotkey = default };
+        GlobalHotkeyInfo otherHk = new() { Id = "p2.h1", Name = "Other", DefaultHotkey = default };
+
+        manager.RegisterHotkey(hk1, plugin);
+        Assert.True(vm.HasHotkeys);
+        Assert.Same(hk1, Assert.Single(vm.Hotkeys));
+
+        manager.RegisterHotkey(otherHk, otherPlugin);
+        Assert.Single(vm.Hotkeys);
+
+        manager.UnregisterHotkey(hk1.Id, removeSavedBinding: true);
+        Assert.False(vm.HasHotkeys);
+        Assert.Empty(vm.Hotkeys);
+
+        vm.Dispose();
+        GlobalHotkeyInfo hk2 = new() { Id = "p1.h2", Name = "Second", DefaultHotkey = default };
+        manager.RegisterHotkey(hk2, plugin);
+        Assert.Empty(vm.Hotkeys);
+    }
+
+    [Fact]
+    public void StateAndSettingsSync_AndTryCreateSettingPanelCatchesExceptions()
+    {
+        FakeSettingsAPI settings = new();
+        using HotkeyManager manager = new(new(NullLoggerFactory.Instance), settings, new NoOpGlobalHotkeyService());
+
+        PluginMetadata plugin = TestFactory.CreateMetadata(
+            id: "p1",
+            name: "Plugin 1",
+            plugin: new ThrowingSettingPlugin(),
+            actionKeywords: ["kw1", "kw2"]);
+        Flow.Launcher.Core.UserSettings.Plugin pluginSettings = new()
+        {
+            ID = plugin.ID,
+            Name = plugin.Name,
+            Version = plugin.Version,
+            ActionKeywords = ["kw1", "kw2"],
+            Priority = 0
+        };
+
+        using PluginViewModel vm = new(
+            new(NullLoggerFactory.Instance),
+            new FakeImageLoader(),
+            manager,
+            plugin,
+            pluginSettings);
+
+        Assert.True(vm.HasActionKeywords);
+        Assert.Equal("kw1 kw2", vm.ActionKeywordsText);
+
+        vm.PluginState = false;
+        Assert.True(plugin.Disabled);
+        Assert.True(pluginSettings.Disabled);
+
+        vm.PluginHomeState = false;
+        Assert.True(plugin.HomeDisabled);
+        Assert.True(pluginSettings.HomeDisabled);
+
+        vm.Priority = 3;
+        Assert.Equal(3, plugin.Priority);
+        Assert.Equal(3, pluginSettings.Priority);
+
+        Assert.Null(vm.TryCreateSettingPanel());
+    }
+}

@@ -13,7 +13,6 @@ using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.Core.Settings;
 using Flow.Launcher.Core.Storage;
 using Flow.Launcher.Core.UserSettings;
-using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Plugins;
@@ -28,10 +27,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly ISettingsAPI _settings;
     private readonly PluginManager _pluginManager;
     private readonly IImageLoader _imageLoader;
+    private readonly IStringMatcher _stringMatcher;
+    private readonly Action<string> _copyToClipboard;
 
     private Query? _lastQuery;
 
-    private readonly JsonStorage<UserSelectedRecord> _userSelectedRecordStorage;
+    private readonly IStorage<UserSelectedRecord> _userSelectedRecordStorage;
     private readonly UserSelectedRecord _userSelectedRecord;
 
     private CancellationTokenSource? _updateSource; // Used to cancel old query flows
@@ -39,18 +40,44 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private readonly ResultsViewModel _results, _contextMenu;
     private List<Result>? _contextMenuItems;
-
-    private bool _taskbarShownByFlow = false;
+    private bool _selectAllOnNextShow;
 
     internal event Action? BeforeShow;
+    internal event Action? CaretMoveToEndRequested;
+    internal event Action? SelectAllQueryRequested;
 
-    public MainViewModel(ILoggerFactory loggerFactory,
-        ISettingsAPI settings, PluginManager pluginManager,
-        IImageLoader imageLoader)
+    public MainViewModel(
+        ILoggerFactory loggerFactory,
+        ISettingsAPI settings,
+        PluginManager pluginManager,
+        IImageLoader imageLoader,
+        IStringMatcher stringMatcher)
+        : this(
+            loggerFactory,
+            settings,
+            pluginManager,
+            imageLoader,
+            stringMatcher,
+            new JsonStorage<UserSelectedRecord>(
+                loggerFactory, Path.Combine(DataLocation.SettingsDirectory, "UserSelectedRecord.json")),
+            static text => IPublicAPI.Instance.CopyToClipboard(text, directCopy: false))
+    {
+    }
+
+    internal MainViewModel(
+        ILoggerFactory loggerFactory,
+        ISettingsAPI settings,
+        PluginManager pluginManager,
+        IImageLoader imageLoader,
+        IStringMatcher stringMatcher,
+        IStorage<UserSelectedRecord> userSelectedRecordStorage,
+        Action<string>? copyToClipboard = null)
     {
         _logger = new(loggerFactory);
         _pluginManager = pluginManager;
         _imageLoader = imageLoader;
+        _stringMatcher = stringMatcher;
+        _copyToClipboard = copyToClipboard ?? (static _ => { });
 
         _queryText = "";
         _lastQuery = null;
@@ -58,8 +85,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _settings = settings;
         _settings.PropertyChanged += OnSettingsPropertyChanged;
 
-        _userSelectedRecordStorage = new JsonStorage<UserSelectedRecord>(
-            loggerFactory, Path.Combine(DataLocation.SettingsDirectory, "UserSelectedRecord.json"));
+        _userSelectedRecordStorage = userSelectedRecordStorage;
         _userSelectedRecord = _userSelectedRecordStorage.TryLoad();
 
         _contextMenu = new ResultsViewModel(_settings)
@@ -81,7 +107,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             {
                 case nameof(_results.SelectedItem) when !_results.IsUpdating:
                     PreviewSelectedItem = _results.SelectedItem;
-                    if (InternalPreviewVisible && PreviewSelectedItem is { Result.PreviewPanel: null })
+                    if (IsPreviewVisible && PreviewSelectedItem is { Result.PreviewPanel: null })
                         _ = PreviewSelectedItem.LoadPreviewImageAsync();
                     break;
             }
@@ -199,7 +225,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     ChangeQueryText(autocompleteText);
                 else
                 {
-                    string actionKeyword = _lastQuery!.ActionKeyword.Length == 0
+                    string actionKeyword = string.IsNullOrEmpty(_lastQuery?.ActionKeyword)
                         ? string.Empty
                         : _lastQuery.ActionKeyword + ' ';
 
@@ -254,7 +280,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         string? copyText = _results.SelectedItem?.Result.CopyText;
         if (copyText is not null)
-            IPublicAPI.Instance.CopyToClipboard(copyText, directCopy: false);
+            _copyToClipboard(copyText);
     }
 
     #endregion
@@ -277,30 +303,30 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     internal void IncreaseWidth()
     {
-        MainWindowWidth += 100;
-        MainWindowLeft -= 50;
+        MainWindowWidth += Const.WindowWidthStep;
+        MainWindowLeft -= Const.WindowWidthStep / 2;
     }
 
     internal void DecreaseWidth()
     {
-        if (MainWindowWidth - 100 < 400)
-            MainWindowWidth = 400;
+        if (MainWindowWidth - Const.WindowWidthStep < Const.MinWindowWidth)
+            MainWindowWidth = Const.MinWindowWidth;
         else
         {
-            MainWindowWidth -= 100;
-            MainWindowLeft += 50;
+            MainWindowWidth -= Const.WindowWidthStep;
+            MainWindowLeft += Const.WindowWidthStep / 2;
         }
     }
 
     internal void IncreaseMaxResult()
     {
-        if (_settings.MaxResultsToShow < 17)
+        if (_settings.MaxResultsToShow < Const.MaxResultsToShow)
             _settings.MaxResultsToShow++;
     }
 
     internal void DecreaseMaxResult()
     {
-        if (_settings.MaxResultsToShow > 2)
+        if (_settings.MaxResultsToShow > Const.MinResultsToShow)
             _settings.MaxResultsToShow--;
     }
 
@@ -325,10 +351,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
             QueryText = queryText;
             // When we are changing query from codes, we should not delay the query
             Query(isReQuery: false);
-
-            // set to false so the subsequent set true triggers
-            // PropertyChanged and MoveQueryTextToEnd is called
-            QueryTextCursorMovedToEnd = false;
         }
         else if (isReQuery)
         {
@@ -336,15 +358,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             Query(isReQuery: true);
         }
 
-        QueryTextCursorMovedToEnd = true;
+        CaretMoveToEndRequested?.Invoke();
     }
-
-    [ObservableProperty]
-    public partial bool LastQuerySelected { get; set; }
-
-    // This is not a reliable indicator of the cursor's position, it is manually set for a specific purpose.
-    [ObservableProperty]
-    public partial bool QueryTextCursorMovedToEnd { get; set; }
 
     private string _queryTextBeforeLeaveResults = string.Empty;
     public ResultsViewModel SelectedResults
@@ -367,7 +382,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 // Returning from context menu: restore query text and caret without re-running the query
                 _contextMenuItems = null;
                 QueryText = _queryTextBeforeLeaveResults;
-                QueryTextCursorMovedToEnd = true;
+                CaretMoveToEndRequested?.Invoke();
             }
             else
             {
@@ -417,9 +432,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     #region Preview
 
-    private const int RESULTAREA_COLUMN_PREVIEWSHOWN = 1;
-    private const int RESULTAREA_COLUMN_PREVIEWHIDDEN = 3;
-
     private DefaultPreview? _defaultPreview;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PreviewContent))]
@@ -427,24 +439,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(PreviewMinHeight))]
     public partial ResultViewModel? PreviewSelectedItem { get; set; }
 
-    public bool InternalPreviewVisible
-    {
-        get
-        {
-            if (ResultAreaColumn == RESULTAREA_COLUMN_PREVIEWSHOWN)
-                return true;
-            if (ResultAreaColumn == RESULTAREA_COLUMN_PREVIEWHIDDEN)
-                return false;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ResultAreaColumnSpan))]
+    [NotifyPropertyChangedFor(nameof(PreviewContent))]
+    [NotifyPropertyChangedFor(nameof(PreviewVisibility))]
+    [NotifyPropertyChangedFor(nameof(PreviewMinHeight))]
+    public partial bool IsPreviewVisible { get; set; }
 
-            throw new InvalidOperationException();
-        }
-    }
+    public int ResultAreaColumnSpan => IsPreviewVisible ? 1 : 3;
 
     public Control? PreviewContent
     {
         get
         {
-            if (!InternalPreviewVisible || PreviewSelectedItem == null)
+            if (!IsPreviewVisible || PreviewSelectedItem == null)
             {
                 if (_defaultPreview is not null)
                     _defaultPreview.DataContext = null;
@@ -467,7 +475,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private const double DefaultPreviewMinHeight = 380;
 
     public Visibility PreviewVisibility =>
-        !InternalPreviewVisible || PreviewSelectedItem == null ? Visibility.Collapsed : Visibility.Visible;
+        !IsPreviewVisible || PreviewSelectedItem == null ? Visibility.Collapsed : Visibility.Visible;
 
     public double PreviewMaxHeight => CalculatePreviewMaxHeight(_settings.MaxResultsToShow);
 
@@ -481,22 +489,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     internal static double CalculatePreviewMinHeight(Visibility previewVisibility, double previewMaxHeight) =>
         previewVisibility == Visibility.Visible ? Math.Min(DefaultPreviewMinHeight, previewMaxHeight) : 0;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(InternalPreviewVisible))]
-    [NotifyPropertyChangedFor(nameof(PreviewContent))]
-    [NotifyPropertyChangedFor(nameof(PreviewVisibility))]
-    [NotifyPropertyChangedFor(nameof(PreviewMinHeight))]
-    public partial int ResultAreaColumn { get; set; } = RESULTAREA_COLUMN_PREVIEWHIDDEN;
-
-    private void HidePreview()
-    {
-        if (InternalPreviewVisible)
-            ResultAreaColumn = RESULTAREA_COLUMN_PREVIEWHIDDEN;
-    }
+    private void HidePreview() => IsPreviewVisible = false;
 
     internal void TogglePreview()
     {
-        if (InternalPreviewVisible)
+        if (IsPreviewVisible)
             HidePreview();
         else
             ShowInternalPreview();
@@ -504,7 +501,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void ShowInternalPreview()
     {
-        ResultAreaColumn = RESULTAREA_COLUMN_PREVIEWSHOWN;
+        IsPreviewVisible = true;
         if (PreviewSelectedItem is { Result.PreviewPanel: null })
             _ = PreviewSelectedItem.LoadPreviewImageAsync();
     }
@@ -550,7 +547,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             viewModels = [];
             foreach (Result result in _contextMenuItems)
             {
-                MatchResult match = IPublicAPI.Instance.StringMatcher.FuzzySearchBest(query, result.Title, result.SubTitle);
+                MatchResult match = _stringMatcher.FuzzySearchBest(query, result.Title, result.SubTitle);
                 if (match.IsThresholdMet)
                     viewModels.Add(new ResultViewModel(_imageLoader, result, score: match.Score));
             }
@@ -565,7 +562,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _contextMenu.UpdateResults(viewModels);
     }
 
-    private async Task QueryResultsAsync(bool isReQuery = false, bool reSelect = true)
+    internal async Task QueryResultsAsync(bool isReQuery = false, bool reSelect = true)
     {
         const int initialBatchWindowMs = 20;
         const int streamingFlushIntervalMs = 25;
@@ -622,7 +619,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
             allPluginsTask = Task.WhenAll(activePlugins.Select(plugin => Task.Run(async () =>
             {
-                int priorityScore = plugin.Priority * 150;
+                int priorityScore = plugin.Priority * Const.PluginPriorityMultiplier;
                 await foreach (Result result in _pluginManager.QueryForPluginAsync(plugin, query, token).ConfigureAwait(false))
                 {
                     if (token.IsCancellationRequested)
@@ -796,7 +793,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private int CalculateFinalScore(Result result, int priorityScore, Query query)
+    internal int CalculateFinalScore(Result result, int priorityScore, Query query)
     {
         int selectedCount = result.AddSelectedCount
             ? _userSelectedRecord.GetSelectedCount(result, query)
@@ -828,11 +825,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         MainWindowVisibility = Visibility.Visible;
         MainWindowVisibilityStatus = true;
 
-        // Show the taskbar if the setting is enabled
-        if (_settings.ShowTaskbarWhenOpened && !_taskbarShownByFlow)
+        if (_selectAllOnNextShow)
         {
-            TaskbarHelper.ShowTaskbar();
-            _taskbarShownByFlow = true;
+            _selectAllOnNextShow = false;
+            SelectAllQueryRequested?.Invoke();
         }
     }
 
@@ -844,13 +840,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        // Immediately hide window and taskbar without blocking on plugin queries
-        if (_taskbarShownByFlow)
-        {
-            TaskbarHelper.HideTaskbar();
-            _taskbarShownByFlow = false;
-        }
-
         MainWindowVisibilityStatus = false;
         MainWindowVisibility = Visibility.Collapsed;
 
@@ -860,11 +849,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
         switch (_settings.LastQueryMode)
         {
             case LastQueryMode.Empty:
+                _selectAllOnNextShow = false;
                 ChangeQueryText(string.Empty);
                 break;
             case LastQueryMode.Preserved:
+                _selectAllOnNextShow = false;
+                break;
             case LastQueryMode.Selected:
-                LastQuerySelected = _settings.LastQueryMode == LastQueryMode.Preserved;
+                _selectAllOnNextShow = true;
                 break;
             case LastQueryMode.ActionKeywordPreserved:
             case LastQueryMode.ActionKeywordSelected:
@@ -874,8 +866,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     newQuery += " ";
                 ChangeQueryText(newQuery ?? string.Empty);
 
-                if (_settings.LastQueryMode == LastQueryMode.ActionKeywordSelected)
-                    LastQuerySelected = false;
+                _selectAllOnNextShow = _settings.LastQueryMode == LastQueryMode.ActionKeywordSelected;
                 break;
         }
     }
@@ -885,7 +876,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     public bool TrySave()
     {
-        return _userSelectedRecord.SaveTo(_userSelectedRecordStorage);
+        return _userSelectedRecordStorage.TrySave();
     }
 
     #endregion

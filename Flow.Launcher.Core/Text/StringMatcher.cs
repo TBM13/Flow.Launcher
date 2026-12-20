@@ -6,8 +6,18 @@ using Flow.Launcher.PluginSDK.API;
 
 namespace Flow.Launcher.Core.Text;
 
-public class StringMatcher(ISettingsAPI settings) : IStringMatcher
+public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
 {
+    public StringMatcher(ISettingsAPI settings)
+        : this(() => settings.QuerySearchPrecision)
+    {
+    }
+
+    public StringMatcher(SearchPrecision precision)
+        : this(() => precision)
+    {
+    }
+
     private const int StackCharLimit = 512;
     private const int StackTokenLimit = 128;
     private const int MaxDpOperations = 16384;
@@ -17,7 +27,7 @@ public class StringMatcher(ISettingsAPI settings) : IStringMatcher
     private const char LatinTableEnd = '\u024F';
     private static readonly char[] LatinFoldTable = BuildLatinFoldTable();
 
-    private readonly ISettingsAPI _settings = settings;
+    private readonly Func<SearchPrecision> _getPrecision = getPrecision;
 
     private enum BoundaryKind : byte
     {
@@ -191,7 +201,7 @@ public class StringMatcher(ISettingsAPI settings) : IStringMatcher
             ReadOnlySpan<byte> candBoundaries = boundariesBuf[..candLen];
             ReadOnlySpan<bool> candAcronyms = isAcronymBuf[..candLen];
 
-            int threshold = (int)_settings.QuerySearchPrecision;
+            int threshold = (int)_getPrecision();
             int bestScore = query.TokenRanges.Length == 1
                 ? ScoreSingleToken(query.Chars, query.NonSpaceCount, candChars, candBoundaries, candAcronyms)
                 : ScoreMultiToken(in query, candChars, candBoundaries, candAcronyms, threshold);

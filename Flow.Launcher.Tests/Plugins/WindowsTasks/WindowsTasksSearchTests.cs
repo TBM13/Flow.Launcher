@@ -1,18 +1,13 @@
-using System.ComponentModel;
-using System.Windows.Input;
-using Flow.Launcher.Core.Settings;
 using Flow.Launcher.Core.Text;
-using Flow.Launcher.Core.UserSettings;
 using Flow.Launcher.Plugin.WindowsTasks;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
-using Flow.Launcher.PluginSDK.Hotkeys;
 
 namespace Flow.Launcher.Tests.Plugins.WindowsTasks;
 
 public class WindowsTasksSearchTests
 {
-    private readonly StringMatcher _matcher = new(new FakeSettingsAPI());
+    private readonly StringMatcher _matcher = new(SearchPrecision.Regular);
     private readonly Main.TaskSnapshot _snapshot = BuildTestSnapshot();
 
     private static Main.TaskSnapshot BuildTestSnapshot()
@@ -203,36 +198,5 @@ public class WindowsTasksSearchTests
 
         Result enableMenu = Assert.Single(disabledMenus);
         Assert.Equal("Enable", enableMenu.Title);
-    }
-
-    private sealed class FakeSettingsAPI : ISettingsAPI
-    {
-        public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
-        public event PropertyChangingEventHandler? PropertyChanging { add { } remove { } }
-
-        public void Save() { }
-        public bool StartOnSystemStartup { get; set; }
-        public bool ShowTaskbarWhenOpened { get; set; }
-        public DisplayType Display { get; set; }
-        public int DisplayNumber { get; set; }
-        public double LastDisplayWidth { get; set; }
-        public double LastDisplayHeight { get; set; }
-        public DisplayPosition DisplayPosition { get; set; }
-        public double CustomDisplayPositionLeft { get; set; }
-        public double CustomDisplayPositionTop { get; set; }
-        public bool HideOnLostFocus { get; set; }
-        public bool ShowHomePage { get; set; }
-        public bool AlwaysPreview { get; set; }
-        public SearchPrecision QuerySearchPrecision { get; set; } = SearchPrecision.Regular;
-        public LastQueryMode LastQueryMode { get; set; }
-        public ColorScheme ColorScheme { get; set; }
-        public int MaxResultsToShow { get; set; }
-        public double WindowWidth { get; set; }
-        public double SettingWindowWidth { get; set; }
-        public double SettingWindowHeight { get; set; }
-        public bool SettingWindowMaximized { get; set; }
-        public bool IgnoreHotkeysOnFullscreen { get; set; }
-        public Dictionary<string, string> Hotkeys { get; } = [];
-        public PluginsSettings PluginSettings { get; } = new();
     }
 }

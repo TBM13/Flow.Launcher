@@ -1,6 +1,4 @@
-﻿using System.Dynamic;
-
-namespace Flow.Launcher.Plugin.WindowsSettings.Settings;
+﻿namespace Flow.Launcher.Plugin.WindowsSettings.Settings;
 
 public static class AllSettings
 {

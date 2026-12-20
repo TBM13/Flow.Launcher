@@ -651,26 +651,19 @@ public class Main : IPlugin, IContextMenu
         string actionName = enabled ? "enable" : "disable";
         try
         {
-            int exitCode = await Interop.Programs.ProcessHelper.RunElevatedAsync(
+            Interop.Programs.ElevatedProcessResult result = await Interop.Programs.ProcessHelper.TryRunElevatedAsync(
                 Path.Combine(Environment.SystemDirectory, "schtasks.exe"),
                 ["/Change", "/TN", taskPath, enabled ? "/Enable" : "/Disable"]).ConfigureAwait(false);
 
-            if (exitCode != 0)
-            {
-                _context.Logger.LogError($"schtasks exited with code {exitCode} while trying to {actionName} task '{taskPath}'");
-                _context.API.ShowMsgError($"Failed to {actionName} task", $"schtasks returned exit code {exitCode}.");
-                return false;
-            }
-        }
-        catch (Win32Exception ex)
-        {
-            // User cancelled the UAC prompt (ERROR_CANCELLED = 1223)
-            if (ex.NativeErrorCode == 1223)
+            if (result.CancelledByUser)
                 return false;
 
-            _context.Logger.LogError(ex, $"Failed to {actionName} task '{taskPath}'");
-            _context.API.ShowMsgError($"Failed to {actionName} task", ex.Message);
-            return false;
+            if (result.ExitCode != 0)
+            {
+                _context.Logger.LogError($"schtasks exited with code {result.ExitCode} while trying to {actionName} task '{taskPath}'");
+                _context.API.ShowMsgError($"Failed to {actionName} task", $"schtasks returned exit code {result.ExitCode}.");
+                return false;
+            }
         }
         catch (Exception ex)
         {

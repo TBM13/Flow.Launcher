@@ -6,34 +6,10 @@ using Flow.Launcher.PluginSDK.Plugins;
 
 namespace Flow.Launcher.Plugin.Explorer.Search;
 
-public class SearchManager(Settings settings, PluginInitContext context)
+public class SearchManager(ResultManager resultManager, PluginInitContext context)
 {
-    internal PluginInitContext Context = context;
-    internal Settings Settings = settings;
-
-    /// <summary>
-    /// Note: A path that ends with "\" and one that doesn't will not be regarded as equal.
-    /// </summary>
-    public class PathEqualityComparator : IEqualityComparer<Result>
-    {
-        public static PathEqualityComparator Default => field ??= new PathEqualityComparator();
-
-        public bool Equals(Result? x, Result? y)
-        {
-            if (ReferenceEquals(x, y)) return true;
-            if (x is null || y is null) return false;
-
-            return x.Title.Equals(y.Title, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(x.SubTitle, y.SubTitle, StringComparison.OrdinalIgnoreCase);
-        }
-
-        public int GetHashCode(Result obj)
-        {
-            return HashCode.Combine(
-                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Title),
-                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.SubTitle ?? string.Empty));
-        }
-    }
+    private readonly ResultManager _resultManager = resultManager;
+    private readonly PluginInitContext _context = context;
 
     internal async IAsyncEnumerable<Result> SearchAsync(
         Query query,
@@ -76,11 +52,11 @@ public class SearchManager(Settings settings, PluginInitContext context)
         return search;
     }
 
-    internal static Result? TryCreateTildeResult(string? userProfilePath = null)
+    internal Result? TryCreateTildeResult(string? userProfilePath = null)
     {
         string expandedPath = ExpandTildePath("~", userProfilePath);
         return Directory.Exists(expandedPath)
-            ? ResultManager.CreateFolderResult("~", expandedPath, expandedPath)
+            ? _resultManager.CreateFolderResult("~", expandedPath, expandedPath)
             : null;
     }
 
@@ -99,7 +75,8 @@ public class SearchManager(Settings settings, PluginInitContext context)
 
         if (EnvironmentVariables.IsEnvironmentVariableSearch(querySearch))
         {
-            foreach (Result suggestion in EnvironmentVariables.GetEnvironmentStringPathSuggestions(querySearch, Context))
+            foreach (Result suggestion in EnvironmentVariables.GetEnvironmentStringPathSuggestions(
+                querySearch, _resultManager, _context.API.StringMatcher))
             {
                 token.ThrowIfCancellationRequested();
                 yield return suggestion;
@@ -127,33 +104,27 @@ public class SearchManager(Settings settings, PluginInitContext context)
             : path[(path.LastIndexOf(Path.DirectorySeparatorChar) + 1)..];
         bool isBrowse = string.IsNullOrWhiteSpace(searchPart);
 
-        HashSet<Result> seenResults = new(PathEqualityComparator.Default);
-
         if (isBrowse)
         {
             string normalizedDirPath = dirPath.EndsWith(Path.DirectorySeparatorChar)
                 ? dirPath
                 : dirPath + Path.DirectorySeparatorChar;
             Result headerResult = normalizedDirPath.EndsWith(":\\")
-                ? ResultManager.CreateDriveSpaceDisplayResult(normalizedDirPath)
-                : ResultManager.CreateOpenCurrentFolderResult(normalizedDirPath);
+                ? _resultManager.CreateDriveSpaceDisplayResult(normalizedDirPath)
+                : _resultManager.CreateOpenCurrentFolderResult(normalizedDirPath);
 
-            if (seenResults.Add(headerResult))
-                yield return headerResult;
+            yield return headerResult;
         }
 
         token.ThrowIfCancellationRequested();
 
         IEnumerable<SearchResult> directoryResult = DirectoryInfoSearch.Search(
-            dirPath, searchPart, Context.API.StringMatcher, token, out bool isRecursive, Context.Logger);
+            dirPath, searchPart, _context.API.StringMatcher, token, out bool isRecursive, _context.Logger);
 
         foreach (SearchResult directory in directoryResult)
         {
             token.ThrowIfCancellationRequested();
-
-            Result result = ResultManager.CreateResult(directory, isRecursive, addSelectedCount: !isBrowse);
-            if (seenResults.Add(result))
-                yield return result;
+            yield return _resultManager.CreateResult(directory, isRecursive, addSelectedCount: !isBrowse);
         }
     }
 }

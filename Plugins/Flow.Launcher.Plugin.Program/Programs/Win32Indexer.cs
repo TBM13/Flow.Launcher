@@ -222,10 +222,10 @@ internal static class Win32Indexer
                 resolvedTarget = expandedTarget;
             }
 
-            if (!FileHelper.TryGetAttributes(resolvedTarget, out FileAttribs targetAttrs))
+            if (!FileHelper.TryGetAttributes(resolvedTarget, out FileAttributes targetAttrs))
                 return null;
 
-            if ((targetAttrs & FileAttribs.Directory) == 0)
+            if ((targetAttrs & FileAttributes.Directory) == 0)
             {
                 executableName = Path.GetFileNameWithoutExtension(resolvedTarget);
                 if (string.IsNullOrWhiteSpace(description))

@@ -185,8 +185,8 @@ public partial class ResultListBox
 
     private void ResultListBox_OnPreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (Mouse.DirectlyOver is FrameworkElement { DataContext: ResultViewModel result })
-            RightClickResultCommand?.Execute(result.Result);
+        if (Mouse.DirectlyOver is FrameworkElement { DataContext: ResultViewModel })
+            RightClickResultCommand?.Execute(null);
     }
 
     private void ResultListBox_OnPreviewMouseUp(object sender, MouseButtonEventArgs e)

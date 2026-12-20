@@ -3,6 +3,8 @@ using System.Diagnostics;
 using Flow.Launcher.Interop;
 using Flow.Launcher.Interop.Programs;
 using Flow.Launcher.Interop.Services;
+using Flow.Launcher.PluginSDK.Logging;
+using Flow.Launcher.PluginSDK.Plugins;
 
 namespace Flow.Launcher.Plugin.ProcessKiller;
 
@@ -27,7 +29,7 @@ internal static class ProcessUtils
         }
     }
 
-    public static List<ProcessInfo>? GetKillableProcesses(Settings.Settings settings, bool forceRefresh = false)
+    public static List<ProcessInfo>? GetKillableProcesses(Settings.Settings settings, Logger logger, bool forceRefresh = false)
     {
         bool needWindows = settings.ShowWindowTitle || settings.PutVisibleWindowProcessesTop;
         long now = Environment.TickCount64;
@@ -64,7 +66,7 @@ internal static class ProcessUtils
                 if (pid is 0 or 4)
                     continue;
 
-                string path = TryGetProcessFileName(pid, p.ProcessName);
+                string path = TryGetProcessFileName(pid, p.ProcessName, logger);
                 if (string.IsNullOrEmpty(path))
                     // Processes without a file path are usually system processes
                     continue;
@@ -152,7 +154,7 @@ internal static class ProcessUtils
     /// <summary>
     /// Returns all processes whose path match the given one.
     /// </summary>
-    public static List<(int Pid, string ProcessName)> GetProcessesWithPath(string processPath)
+    public static List<(int Pid, string ProcessName)> GetProcessesWithPath(string processPath, Logger logger)
     {
         Process[] allProcesses = Process.GetProcesses();
         List<(int Pid, string ProcessName)> matches = [];
@@ -165,7 +167,7 @@ internal static class ProcessUtils
                 if (pid is 0 or 4)
                     continue;
 
-                string path = TryGetProcessFileName(pid, p.ProcessName);
+                string path = TryGetProcessFileName(pid, p.ProcessName, logger);
                 if (path.Equals(processPath, StringComparison.OrdinalIgnoreCase))
                     matches.Add((pid, p.ProcessName));
             }
@@ -174,7 +176,7 @@ internal static class ProcessUtils
         return matches;
     }
 
-    public static void TryKill(int pid, string processName)
+    public static void TryKill(int pid, string processName, PluginInitContext context)
     {
         try
         {
@@ -191,12 +193,12 @@ internal static class ProcessUtils
         }
         catch (Exception e)
         {
-            Main.Context.Logger.LogError(e, $"Failed to kill process {processName} ({pid})");
-            Main.Context.API.ShowMsgError($"Failed to kill {processName} ({pid}): {e.Message}");
+            context.Logger.LogError(e, $"Failed to kill process {processName} ({pid})");
+            context.API.ShowMsgError($"Failed to kill {processName} ({pid}): {e.Message}");
         }
     }
 
-    private static string TryGetProcessFileName(int pid, string processName)
+    private static string TryGetProcessFileName(int pid, string processName, Logger logger)
     {
         try
         {
@@ -206,7 +208,7 @@ internal static class ProcessUtils
         {
             // It is common to get access denied errors
             if (e is not Win32Exception win32Ex || win32Ex.NativeErrorCode != 5)
-                Main.Context.Logger.LogError(e, $"Failed to get file name for process {processName} ({pid})");
+                logger.LogError(e, $"Failed to get file name for process {processName} ({pid})");
 
             return string.Empty;
         }

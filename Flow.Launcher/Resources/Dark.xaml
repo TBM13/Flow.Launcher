@@ -5,17 +5,11 @@
     <SolidColorBrush x:Key="SeparatorForeground" Color="#24FFFFFF" />
     <SolidColorBrush x:Key="ItemSelectedBackgroundColor" Color="#198F8F8F" />
 
-    <SolidColorBrush x:Key="Color00B" Color="#2b2b2b" />
     <SolidColorBrush x:Key="Color01B" Color="#202020" />
-    <SolidColorBrush x:Key="Color03B" Color="#1d1d1d" />
     <SolidColorBrush x:Key="Color05B" Color="#ffffff" />
     <SolidColorBrush x:Key="Color15B" Color="#5d5d5d" />
 
-    <!--  Typo  -->
-    <SolidColorBrush x:Key="PopuBGColor" Color="#202020" />
-    <SolidColorBrush x:Key="PopupTextColor" Color="#cfcfcf" />
-    <SolidColorBrush x:Key="PopupButtonAreaBGColor" Color="#2b2b2b" />
-    <SolidColorBrush x:Key="PopupButtonAreaBorderColor" Color="#3f3f3f" />
+    <SolidColorBrush x:Key="PopupBackgroundColor" Color="#202020" />
 
     <SolidColorBrush x:Key="ContextSeparator" Color="#3c3c3c" />
 

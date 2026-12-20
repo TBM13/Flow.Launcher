@@ -74,12 +74,6 @@ public class PluginsSettings
         }
         return null;
     }
-
-    public Plugin? RemovePluginSettings(string id)
-    {
-        Plugins.Remove(id, out var plugin);
-        return plugin;
-    }
 }
 
 public class Plugin

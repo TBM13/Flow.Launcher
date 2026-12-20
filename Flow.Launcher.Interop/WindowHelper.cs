@@ -307,32 +307,16 @@ public static partial class WindowHelper
             cyBottomHeight = -1
         };
 
-        BOOL dark = isDark;
-        DWM_WINDOW_CORNER_PREFERENCE corner = DWM_WINDOW_CORNER_PREFERENCE.DWMWCP_ROUND;
-        uint borderColor = isDark ? DarkPopupBorderColor : LightPopupBorderColor;
         DWM_SYSTEMBACKDROP_TYPE backdrop = DWM_SYSTEMBACKDROP_TYPE.DWMSBT_MAINWINDOW;
 
         unsafe
         {
-            _ = PInvoke.DwmExtendFrameIntoClientArea(hWnd, in margins);
-
-            _ = PInvoke.DwmSetWindowAttribute(
+            ApplyCommonDwmAttributes(
                 hWnd,
-                DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE,
-                &dark,
-                (uint)sizeof(BOOL));
-
-            _ = PInvoke.DwmSetWindowAttribute(
-                hWnd,
-                DWMWINDOWATTRIBUTE.DWMWA_WINDOW_CORNER_PREFERENCE,
-                &corner,
-                (uint)sizeof(DWM_WINDOW_CORNER_PREFERENCE));
-
-            _ = PInvoke.DwmSetWindowAttribute(
-                hWnd,
-                DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR,
-                &borderColor,
-                sizeof(uint));
+                in margins,
+                isDark,
+                DWM_WINDOW_CORNER_PREFERENCE.DWMWCP_ROUND,
+                isDark ? DarkPopupBorderColor : LightPopupBorderColor);
 
             HRESULT hr = PInvoke.DwmSetWindowAttribute(
                 hWnd,
@@ -342,6 +326,35 @@ public static partial class WindowHelper
 
             return hr.Succeeded;
         }
+    }
+
+    private static unsafe void ApplyCommonDwmAttributes(
+        HWND hWnd,
+        in MARGINS margins,
+        bool isDark,
+        DWM_WINDOW_CORNER_PREFERENCE corner,
+        uint borderColor)
+    {
+        BOOL dark = isDark;
+        _ = PInvoke.DwmExtendFrameIntoClientArea(hWnd, in margins);
+
+        _ = PInvoke.DwmSetWindowAttribute(
+            hWnd,
+            DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE,
+            &dark,
+            (uint)sizeof(BOOL));
+
+        _ = PInvoke.DwmSetWindowAttribute(
+            hWnd,
+            DWMWINDOWATTRIBUTE.DWMWA_WINDOW_CORNER_PREFERENCE,
+            &corner,
+            (uint)sizeof(DWM_WINDOW_CORNER_PREFERENCE));
+
+        _ = PInvoke.DwmSetWindowAttribute(
+            hWnd,
+            DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR,
+            &borderColor,
+            sizeof(uint));
     }
 
     /// <summary>
@@ -399,29 +412,10 @@ public static partial class WindowHelper
             return;
 
         HWND hWnd = new(hwnd);
-        BOOL dark = isDark;
 
         unsafe
         {
-            _ = PInvoke.DwmExtendFrameIntoClientArea(hWnd, in margins);
-
-            _ = PInvoke.DwmSetWindowAttribute(
-                hWnd,
-                DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE,
-                &dark,
-                (uint)sizeof(BOOL));
-
-            _ = PInvoke.DwmSetWindowAttribute(
-                hWnd,
-                DWMWINDOWATTRIBUTE.DWMWA_WINDOW_CORNER_PREFERENCE,
-                &corner,
-                (uint)sizeof(DWM_WINDOW_CORNER_PREFERENCE));
-
-            _ = PInvoke.DwmSetWindowAttribute(
-                hWnd,
-                DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR,
-                &borderColor,
-                sizeof(uint));
+            ApplyCommonDwmAttributes(hWnd, in margins, isDark, corner, borderColor);
 
             // Clear DWMWA_SYSTEMBACKDROP_TYPE so WPF Fluent's automatic Mica/Auto backdrop
             // does not override WCA_ACCENT_POLICY (which works even on inactive/WS_EX_NOACTIVATE windows).
@@ -519,8 +513,27 @@ public static partial class WindowHelper
         int height,
         bool topmost = true,
         bool noActivate = true)
+        => SetWindowPosCore(hwnd, x, y, width, height, resize: true, topmost, noActivate);
+
+    /// <summary>
+    /// Moves a window to exact physical screen pixel coordinates without resizing or activating it.
+    /// </summary>
+    public static void SetWindowPositionPhysical(nint hwnd, int x, int y, bool topmost = true)
+        => SetWindowPosCore(hwnd, x, y, 0, 0, resize: false, topmost, noActivate: true);
+
+    private static void SetWindowPosCore(
+        nint hwnd,
+        int x,
+        int y,
+        int width,
+        int height,
+        bool resize,
+        bool topmost,
+        bool noActivate)
     {
         SET_WINDOW_POS_FLAGS flags = SET_WINDOW_POS_FLAGS.SWP_NOOWNERZORDER;
+        if (!resize)
+            flags |= SET_WINDOW_POS_FLAGS.SWP_NOSIZE;
         if (noActivate)
             flags |= SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE;
 
@@ -529,22 +542,6 @@ public static partial class WindowHelper
             flags |= SET_WINDOW_POS_FLAGS.SWP_NOZORDER;
 
         PInvoke.SetWindowPos(new(hwnd), insertAfter, x, y, width, height, flags);
-    }
-
-    /// <summary>
-    /// Moves a window to exact physical screen pixel coordinates without resizing or activating it.
-    /// </summary>
-    public static void SetWindowPositionPhysical(nint hwnd, int x, int y, bool topmost = true)
-    {
-        SET_WINDOW_POS_FLAGS flags = SET_WINDOW_POS_FLAGS.SWP_NOSIZE
-            | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE
-            | SET_WINDOW_POS_FLAGS.SWP_NOOWNERZORDER;
-
-        HWND insertAfter = topmost ? new HWND(-1) : new HWND(0);
-        if (!topmost)
-            flags |= SET_WINDOW_POS_FLAGS.SWP_NOZORDER;
-
-        PInvoke.SetWindowPos(new(hwnd), insertAfter, x, y, 0, 0, flags);
     }
 
     /// <summary>

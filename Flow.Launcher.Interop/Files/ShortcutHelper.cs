@@ -20,8 +20,6 @@ public readonly record struct ShortcutInfo(string TargetPath, string Description
 /// </summary>
 public static class ShortcutHelper
 {
-    public const string SHELL_LINK_EXTENSION = ".lnk";
-
     /// <summary>
     /// Creates a ShellLink COM object, loads the .lnk file, and returns the <see cref="IShellLinkW"/> interface.
     /// </summary>
@@ -54,41 +52,6 @@ public static class ShortcutHelper
             throw new PathTooLongException("Target path is too long");
 
         return targetPath;
-    }
-
-    /// <summary>
-    /// Gets the description and command-line arguments associated with a Shell Link (.lnk) file.
-    /// </summary>
-    /// <exception cref="InvalidOperationException"></exception>
-    /// <exception cref="COMException"></exception>
-    public static unsafe (string description, string args) RetrieveDescriptionAndArgs(string path)
-    {
-        IShellLinkW link = LoadShellLink(path);
-
-        char* descriptionBuffer = stackalloc char[(int)PInvoke.INFOTIPSIZE];
-        link.GetDescription(descriptionBuffer, (int)PInvoke.INFOTIPSIZE).ThrowOnFailure();
-        string description = new(descriptionBuffer);
-
-        string args;
-        PROPERTYKEY pKey = PInvoke.PKEY_Link_Arguments;
-        PROPVARIANT propVar = default;
-        try
-        {
-            ((IPropertyStore)link).GetValue(in pKey, out propVar).ThrowOnFailure();
-            args = propVar.Anonymous.Anonymous.vt switch
-            {
-                VARENUM.VT_EMPTY => string.Empty,
-                VARENUM.VT_LPWSTR => propVar.Anonymous.Anonymous.Anonymous.pwszVal.ToString(),
-                _ => throw new InvalidOperationException(
-                    $"Unexpected variant type for ShellLink args: {propVar.Anonymous.Anonymous.vt}")
-            };
-        }
-        finally
-        {
-            PInvoke.PropVariantClear(ref propVar);
-        }
-
-        return (description, args);
     }
 
     /// <summary>

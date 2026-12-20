@@ -64,8 +64,6 @@ MonitorFromPoint
 OpenProcessToken
 CloseHandle
 OpenProcess
-DuplicateTokenEx
-CreateProcessWithTokenW
 StrRetToStr
 CreatePopupMenu
 DestroyMenu
@@ -79,15 +77,10 @@ CMINVOKECOMMANDINFO
 CMINVOKECOMMANDINFOEX
 SHGDNF
 SHOW_WINDOW_CMD
-STRRET_TYPE
 PKEY_Link_Arguments
 IPropertyStore
 PropVariantClear
 VARENUM
-CreateEnvironmentBlock
-DestroyEnvironmentBlock
-WTS_E_FAILEDEXTRACTION
-WTS_E_EXTRACTIONPENDING
 SetWindowsHookEx
 CallNextHookEx
 GetModuleHandle
@@ -112,10 +105,8 @@ GetWindowText
 EnumWindows
 QueryFullProcessImageName
 SHLoadIndirectString
-E_PENDING
 GetFileAttributes
 INVALID_FILE_ATTRIBUTES
-FILE_FLAGS_AND_ATTRIBUTES
 SHGFI_FLAGS
 SHGetFileInfo
 PrivateExtractIcons
@@ -193,12 +184,9 @@ CM_NOTIFY_FILTER_TYPE
 CM_NOTIFY_ACTION
 CM_NOTIFY_FILTER_FLAG_ALL_DEVICE_INSTANCES
 CONFIGRET
-DEVPROPTYPE
-DEVPROP_TRUE
 DEVPKEY_NAME
 DEVPKEY_Device_DeviceDesc
 DEVPKEY_Device_FriendlyName
-DEVPKEY_Device_Class
 DEVPKEY_Device_ClassGuid
 DEVPKEY_Device_Manufacturer
 DEVPKEY_Device_LocationInfo
@@ -243,7 +231,6 @@ SERVICE_USER_SERVICE
 SERVICE_USERSERVICE_INSTANCE
 E_FAIL
 HRESULT_FROM_WIN32
-WIN32_ERROR
 GetDC
 SetWindowPos
 SET_WINDOW_POS_FLAGS

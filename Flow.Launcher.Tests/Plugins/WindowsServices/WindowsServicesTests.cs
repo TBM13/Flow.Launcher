@@ -1,9 +1,34 @@
-﻿using Flow.Launcher.Plugin.WindowsServices;
+﻿using Flow.Launcher.Core.Text;
+using Flow.Launcher.Interop.Services;
+using Flow.Launcher.Plugin.WindowsServices;
+using Flow.Launcher.PluginSDK;
+using Flow.Launcher.PluginSDK.API;
+using Flow.Launcher.Tests.TestUtilities;
 
 namespace Flow.Launcher.Tests.Plugins.WindowsServices;
 
 public class WindowsServicesTests
 {
+    private static ServiceInfo MakeService(
+        string name,
+        string displayName,
+        ServiceState state = ServiceState.Running,
+        uint pid = 0,
+        bool canStop = true,
+        bool canPause = false,
+        ServiceStartType startType = ServiceStartType.Automatic) => new(
+            name,
+            displayName,
+            state,
+            pid,
+            ServiceKind.Win32OwnProcess,
+            IsInteractive: false,
+            CanStop: canStop,
+            CanPauseAndContinue: canPause,
+            StartType: startType,
+            IsDelayedAutoStart: false,
+            HasTriggers: false);
+
     [Fact]
     public void BuildElevatedPowerShellScript_EscapesQuotesAndTargetsExpectedCommands()
     {
@@ -24,5 +49,69 @@ public class WindowsServicesTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             ServiceManager.BuildElevatedPowerShellScript("wuauserv", ServiceAction.Start));
+    }
+
+    [Fact]
+    public async Task ExecuteQuery_AppliesExpectedRankingTiers()
+    {
+        Main plugin = new();
+        await plugin.InitAsync(TestFactory.CreateInitContext());
+        StringMatcher matcher = new(SearchPrecision.Regular);
+
+        ServiceInfo svc1 = MakeService("wuauserv", "Windows Update", ServiceState.Running, pid: 4321);
+        ServiceInfo svc2 = MakeService("WSearch", "Windows Search", ServiceState.Stopped, pid: 0, startType: ServiceStartType.Manual);
+        ServicesSnapshot snapshot = new(
+            [svc1, svc2],
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [svc1.ServiceName] = svc1.DisplayName,
+                [svc2.ServiceName] = svc2.DisplayName
+            });
+
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        // Empty search with keyword lists all sorted alphabetically
+        List<Result> all = [.. plugin.ExecuteQuery(TestFactory.CreateQuery("", "svc"), snapshot, matcher, ct)];
+        Assert.Equal(["Windows Search", "Windows Update"], all.Select(r => r.Title));
+
+        // PID exact match scores 2500
+        Result pidMatch = Assert.Single(plugin.ExecuteQuery(TestFactory.CreateQuery("4321", "svc"), snapshot, matcher, ct));
+        Assert.Equal("Windows Update", pidMatch.Title);
+        Assert.Equal(2500, pidMatch.Score);
+
+        // Exact ServiceName scores 2200
+        Result exactName = Assert.Single(plugin.ExecuteQuery(TestFactory.CreateQuery("wuauserv", "svc"), snapshot, matcher, ct));
+        Assert.Equal(2200, exactName.Score);
+
+        // State metadata match ("Stopped") matches WSearch without +1000 name boost
+        Result stateMatch = Assert.Single(plugin.ExecuteQuery(TestFactory.CreateQuery("Stopped", "svc"), snapshot, matcher, ct));
+        Assert.Equal("Windows Search", stateMatch.Title);
+        Assert.True(stateMatch.Score is > 0 and < 1000);
+    }
+
+    [Fact]
+    public async Task LoadContextMenusAsync_ReturnsStateAppropriateLifecycleActions()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        Main plugin = new();
+        await plugin.InitAsync(TestFactory.CreateInitContext());
+
+        ServiceInfo running = MakeService("svc1", "Running Service", ServiceState.Running, canStop: true, canPause: true);
+        List<Result> runningMenus = await plugin.LoadContextMenusAsync(
+            new Result { Title = running.DisplayName, ContextData = running },
+            new ActionContext { ResultPosition = default },
+            ct).ToListAsync(ct);
+
+        Assert.Contains(runningMenus, r => r.Title == "Restart");
+        Assert.Contains(runningMenus, r => r.Title == "Stop");
+        Assert.Contains(runningMenus, r => r.Title == "Pause");
+        Assert.DoesNotContain(runningMenus, r => r.Title == "Start");
+
+        // Unexpected context data yields empty instead of throwing
+        List<Result> empty = await plugin.LoadContextMenusAsync(
+            new Result { Title = "Bad", ContextData = "not-a-service" },
+            new ActionContext { ResultPosition = default },
+            ct).ToListAsync(ct);
+        Assert.Empty(empty);
     }
 }

@@ -1,0 +1,251 @@
+using System.Runtime.CompilerServices;
+using System.Windows;
+using Flow.Launcher.Core.Plugin;
+using Flow.Launcher.Core.Settings;
+using Flow.Launcher.Core.Text;
+using Flow.Launcher.PluginSDK;
+using Flow.Launcher.PluginSDK.API;
+using Flow.Launcher.PluginSDK.Plugins;
+using Flow.Launcher.PluginSDK.Plugins.Interfaces;
+using Flow.Launcher.Tests.TestUtilities;
+using Flow.Launcher.ViewModel;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Flow.Launcher.Tests.ViewModel;
+
+public class MainViewModelTests
+{
+    private sealed class ContextMenuTestPlugin(
+        Func<Query, IEnumerable<Result>> onQuery,
+        Func<Result, IEnumerable<Result>>? onContextMenu = null) : IPlugin, IContextMenu
+    {
+        public ValueTask InitAsync(PluginInitContext context) => ValueTask.CompletedTask;
+
+        public async IAsyncEnumerable<Result> QueryAsync(
+            Query query,
+            [EnumeratorCancellation] CancellationToken token)
+        {
+            foreach (Result r in onQuery(query))
+            {
+                token.ThrowIfCancellationRequested();
+                yield return r;
+            }
+        }
+
+        public async IAsyncEnumerable<Result> LoadContextMenusAsync(
+            Result selectedResult,
+            ActionContext context,
+            [EnumeratorCancellation] CancellationToken token = default)
+        {
+            if (onContextMenu is null)
+                yield break;
+
+            foreach (Result r in onContextMenu(selectedResult))
+                yield return r;
+        }
+    }
+
+    private static async Task<(MainViewModel Vm, FakeSettingsAPI Settings, TestFactory.InMemoryStorage<UserSelectedRecord> Storage, List<string> Copied)> CreateViewModelAsync(
+        params PluginMetadata[] plugins)
+    {
+        FakeSettingsAPI settings = new();
+        FakeImageLoader imageLoader = new();
+        StringMatcher matcher = new(settings);
+        TestFactory.InMemoryStorage<UserSelectedRecord> storage = new();
+        List<string> copied = [];
+
+        PluginManager pluginManager = new(NullLoggerFactory.Instance, [.. plugins]);
+        await pluginManager.InitializePluginsAsync();
+
+        MainViewModel vm = new(
+            NullLoggerFactory.Instance,
+            settings,
+            pluginManager,
+            imageLoader,
+            matcher,
+            storage,
+            text => copied.Add(text));
+
+        return (vm, settings, storage, copied);
+    }
+
+    [Fact]
+    public async Task QueryResultsAsync_ScoresAndSortsByScorePriorityAndSelectedCount()
+    {
+        PluginMetadata lowPriority = TestFactory.CreateMetadata(
+            id: "p-low",
+            name: "Low",
+            priority: 0,
+            plugin: new ContextMenuTestPlugin(_ => [new Result { Title = "Alpha", Score = 50 }]));
+
+        PluginMetadata highPriority = TestFactory.CreateMetadata(
+            id: "p-high",
+            name: "High",
+            priority: 2,
+            plugin: new ContextMenuTestPlugin(_ => [new Result { Title = "Beta", Score = 10 }]));
+
+        var (vm, _, _, _) = await CreateViewModelAsync(lowPriority, highPriority);
+        using var scope = vm;
+
+        vm.QueryText = "test";
+        await vm.QueryResultsAsync();
+
+        Assert.Equal(2, vm.SelectedResults.Results.Count);
+        Assert.Equal("Beta", vm.SelectedResults.Results[0].Result.Title); // 10 + 2*150 = 310
+        Assert.Equal("Alpha", vm.SelectedResults.Results[1].Result.Title); // 50
+    }
+
+    [Fact]
+    public async Task Backspace_RemovesLastPathSegmentAndPreservesActionKeyword()
+    {
+        PluginMetadata explorer = TestFactory.CreateMetadata(
+            id: "p-exp",
+            name: "Explorer",
+            actionKeywords: ["exp"],
+            plugin: new ContextMenuTestPlugin(_ => []));
+
+        var (vm, _, _, _) = await CreateViewModelAsync(explorer);
+        using var scope = vm;
+
+        vm.QueryText = @"exp C:\Users\Alice\Documents\";
+        await vm.QueryResultsAsync();
+
+        vm.Backspace();
+        Assert.Equal(@"exp C:\Users\Alice\", vm.QueryText);
+    }
+
+    [Fact]
+    public async Task AutocompleteQuery_HandlesPrependActionKeywordTrueAndFalse()
+    {
+        PluginMetadata plugin = TestFactory.CreateMetadata(
+            id: "p1",
+            name: "Settings",
+            actionKeywords: ["cfg"],
+            plugin: new ContextMenuTestPlugin(_ =>
+            [
+                new Result { Title = "Display", AutocompleteText = (true, "System/Display/") },
+                new Result { Title = "Raw", AutocompleteText = (false, "raw query") }
+            ]));
+
+        var (vm, _, _, _) = await CreateViewModelAsync(plugin);
+        using var scope = vm;
+
+        vm.QueryText = "cfg disp";
+        await vm.QueryResultsAsync();
+
+        vm.AutocompleteQuery();
+        Assert.Equal("cfg System/Display/", vm.QueryText);
+    }
+
+    [Fact]
+    public async Task ContextMenu_FiltersItemsAndEscRestoresOriginalQuery()
+    {
+        PluginMetadata plugin = TestFactory.CreateMetadata(
+            id: "p1",
+            name: "Files",
+            plugin: new ContextMenuTestPlugin(
+                _ => [new Result { Title = "Report.pdf", SubTitle = @"C:\Report.pdf" }],
+                _ =>
+                [
+                    new Result { Title = "Open Folder", SubTitle = "Reveal in Explorer" },
+                    new Result { Title = "Delete File", SubTitle = "Move to Recycle Bin" }
+                ]));
+
+        var (vm, _, _, _) = await CreateViewModelAsync(plugin);
+        using var scope = vm;
+
+        int caretMoves = 0;
+        vm.CaretMoveToEndRequested += () => caretMoves++;
+
+        vm.QueryText = "report";
+        await vm.QueryResultsAsync();
+        await vm.LoadContextMenuAsync();
+
+        Assert.True(vm.ContextMenuSelected);
+        Assert.Equal(string.Empty, vm.QueryText);
+        Assert.Equal(2, vm.SelectedResults.Results.Count);
+
+        vm.QueryText = "delete";
+        vm.Query();
+        Assert.Single(vm.SelectedResults.Results);
+        Assert.Equal("Delete File", vm.SelectedResults.Results[0].Result.Title);
+
+        vm.Esc();
+        Assert.False(vm.ContextMenuSelected);
+        Assert.Equal("report", vm.QueryText);
+        Assert.True(caretMoves > 0);
+    }
+
+    [Fact]
+    public async Task HideAndShow_RespectLastQueryModesAndEvents()
+    {
+        var (vm, settings, _, _) = await CreateViewModelAsync();
+        using var scope = vm;
+
+        int selectAllCount = 0;
+        vm.SelectAllQueryRequested += () => selectAllCount++;
+
+        settings.LastQueryMode = LastQueryMode.Selected;
+        vm.QueryText = "hello";
+        vm.Hide();
+        Assert.Equal("hello", vm.QueryText);
+        Assert.False(vm.MainWindowVisibilityStatus);
+        Assert.Equal(Visibility.Collapsed, vm.MainWindowVisibility);
+
+        vm.Show();
+        Assert.True(vm.MainWindowVisibilityStatus);
+        Assert.Equal(Visibility.Visible, vm.MainWindowVisibility);
+        Assert.Equal(1, selectAllCount);
+
+        // Second show after Preserved mode does not request select-all
+        settings.LastQueryMode = LastQueryMode.Preserved;
+        vm.Hide();
+        vm.Show();
+        Assert.Equal(1, selectAllCount);
+
+        // Empty mode clears query on Hide
+        settings.LastQueryMode = LastQueryMode.Empty;
+        vm.Hide();
+        Assert.Equal(string.Empty, vm.QueryText);
+    }
+
+    [Fact]
+    public async Task WindowWidth_MaxResults_Preview_AndCopyAlternative_BehaveCorrectly()
+    {
+        PluginMetadata plugin = TestFactory.CreateMetadata(
+            id: "p1",
+            name: "CopyPlugin",
+            plugin: new ContextMenuTestPlugin(_ => [new Result { Title = "Item", CopyText = "copied-value" }]));
+
+        var (vm, settings, _, copied) = await CreateViewModelAsync(plugin);
+        using var scope = vm;
+
+        vm.Show();
+        settings.WindowWidth = 450;
+        vm.DecreaseWidth();
+        Assert.Equal(400, vm.MainWindowWidth);
+
+        vm.IncreaseWidth();
+        Assert.Equal(500, vm.MainWindowWidth);
+
+        settings.MaxResultsToShow = 2;
+        vm.DecreaseMaxResult();
+        Assert.Equal(2, settings.MaxResultsToShow);
+
+        settings.MaxResultsToShow = 17;
+        vm.IncreaseMaxResult();
+        Assert.Equal(17, settings.MaxResultsToShow);
+
+        // Preview state drives ResultAreaColumnSpan cleanly
+        Assert.False(vm.IsPreviewVisible);
+        Assert.Equal(3, vm.ResultAreaColumnSpan);
+        vm.TogglePreview();
+        Assert.True(vm.IsPreviewVisible);
+        Assert.Equal(1, vm.ResultAreaColumnSpan);
+
+        vm.QueryText = "item";
+        await vm.QueryResultsAsync();
+        vm.CopyAlternative();
+        Assert.Equal(["copied-value"], copied);
+    }
+}

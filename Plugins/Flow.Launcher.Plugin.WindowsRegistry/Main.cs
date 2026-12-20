@@ -84,56 +84,96 @@ public sealed class Main : IPlugin, ISettingProvider
             yield return result;
     }
 
-    private IEnumerable<Result> ExecuteQuery(Query query, CancellationToken token)
+    internal readonly record struct ParsedRegistryQuery(
+        bool IsRootBrowse,
+        bool IsRootSearch,
+        string? HiveName,
+        string SubKeyPath,
+        string SearchPart,
+        bool IsRecursive)
     {
-        string search = query.Search.Replace('/', '\\');
+        public static readonly ParsedRegistryQuery Invalid = default;
+        public bool IsValid => IsRootBrowse || IsRootSearch || HiveName is not null;
+    }
+
+    internal static ParsedRegistryQuery ParseQuery(string rawSearch, bool hasActionKeyword)
+    {
+        string search = rawSearch.Replace('/', '\\');
 
         if (string.IsNullOrWhiteSpace(search))
         {
-            if (query.ActionKeyword.Length > 0)
-            {
-                foreach (RegistryHiveInfo h in RootHives)
-                {
-                    token.ThrowIfCancellationRequested();
-                    yield return CreateKeyResult(h.FullName, h.FullName, isRecursive: false, score: 0, addSelectedCount: false);
-                }
-            }
-            yield break;
+            return hasActionKeyword
+                ? new ParsedRegistryQuery(IsRootBrowse: true, IsRootSearch: false, HiveName: null, SubKeyPath: string.Empty, SearchPart: string.Empty, IsRecursive: false)
+                : ParsedRegistryQuery.Invalid;
         }
 
         int firstSeparator = search.IndexOf('\\');
         if (firstSeparator == -1)
         {
-            if (query.ActionKeyword.Length == 0)
-                yield break;
-
-            foreach (Result result in SearchRootHives(search, token))
-                yield return result;
-
-            yield break;
+            return hasActionKeyword
+                ? new ParsedRegistryQuery(IsRootBrowse: false, IsRootSearch: true, HiveName: null, SubKeyPath: string.Empty, SearchPart: search, IsRecursive: false)
+                : ParsedRegistryQuery.Invalid;
         }
 
         if (firstSeparator == 0)
+            return ParsedRegistryQuery.Invalid;
+
+        string hiveName = search[..firstSeparator];
+        int lastSeparator = search.LastIndexOf('\\');
+        string subKeyPath = lastSeparator > firstSeparator
+            ? search.AsSpan(firstSeparator + 1, lastSeparator - firstSeparator - 1).Trim('\\').ToString()
+            : string.Empty;
+
+        string searchPart = search[(lastSeparator + 1)..];
+        bool isRecursive = searchPart.StartsWith('>');
+        if (isRecursive)
+            searchPart = searchPart[1..];
+
+        return new ParsedRegistryQuery(
+            IsRootBrowse: false,
+            IsRootSearch: false,
+            HiveName: hiveName,
+            SubKeyPath: subKeyPath,
+            SearchPart: searchPart,
+            IsRecursive: isRecursive);
+    }
+
+    private IEnumerable<Result> ExecuteQuery(Query query, CancellationToken token)
+    {
+        ParsedRegistryQuery parsed = ParseQuery(query.Search, query.ActionKeyword.Length > 0);
+        if (!parsed.IsValid)
             yield break;
 
-        RegistryHiveInfo? hive = FindHive(search.AsSpan(0, firstSeparator));
+        if (parsed.IsRootBrowse)
+        {
+            foreach (RegistryHiveInfo h in RootHives)
+            {
+                token.ThrowIfCancellationRequested();
+                yield return CreateKeyResult(h.FullName, h.FullName, isRecursive: false, score: 0, addSelectedCount: false);
+            }
+            yield break;
+        }
+
+        if (parsed.IsRootSearch)
+        {
+            foreach (Result result in SearchRootHives(parsed.SearchPart, token))
+                yield return result;
+            yield break;
+        }
+
+        RegistryHiveInfo? hive = FindHive(parsed.HiveName);
         if (hive is null)
             yield break;
 
-        int lastSeparator = search.LastIndexOf('\\');
-        ReadOnlySpan<char> subKeyPath = lastSeparator > firstSeparator
-            ? search.AsSpan(firstSeparator + 1, lastSeparator - firstSeparator - 1).Trim('\\')
-            : [];
-
         RegistryKey? openedKey = null;
         RegistryKey targetKey;
-        if (subKeyPath.IsEmpty)
+        if (parsed.SubKeyPath.Length == 0)
         {
             targetKey = hive.Key;
         }
         else
         {
-            openedKey = TryOpenSubKey(hive.Key, subKeyPath.ToString());
+            openedKey = TryOpenSubKey(hive.Key, parsed.SubKeyPath);
             if (openedKey is null)
                 yield break;
 
@@ -142,8 +182,18 @@ public sealed class Main : IPlugin, ISettingProvider
 
         try
         {
-            string searchPart = search[(lastSeparator + 1)..];
-            if (string.IsNullOrWhiteSpace(searchPart))
+            if (parsed.IsRecursive)
+            {
+                if (string.IsNullOrWhiteSpace(parsed.SearchPart))
+                    yield break;
+
+                foreach (Result result in SearchRecursive(targetKey, parsed.SearchPart, token))
+                    yield return result;
+
+                yield break;
+            }
+
+            if (string.IsNullOrWhiteSpace(parsed.SearchPart))
             {
                 foreach (Result result in BrowseKey(targetKey, token))
                     yield return result;
@@ -151,19 +201,7 @@ public sealed class Main : IPlugin, ISettingProvider
                 yield break;
             }
 
-            if (searchPart.StartsWith('>'))
-            {
-                string recursiveSearch = searchPart[1..];
-                if (string.IsNullOrWhiteSpace(recursiveSearch))
-                    yield break;
-
-                foreach (Result result in SearchRecursive(targetKey, recursiveSearch, token))
-                    yield return result;
-
-                yield break;
-            }
-
-            foreach (Result result in SearchKey(targetKey, searchPart, token))
+            foreach (Result result in SearchKey(targetKey, parsed.SearchPart, token))
                 yield return result;
         }
         finally
@@ -479,23 +517,28 @@ public sealed class Main : IPlugin, ISettingProvider
         _ => BinaryValueIcon
     };
 
+    internal static string FormatValueData(object? value, RegistryValueKind kind)
+    {
+        if (value is null)
+            return string.Empty;
+
+        return kind switch
+        {
+            RegistryValueKind.String or RegistryValueKind.ExpandString => value.ToString() ?? string.Empty,
+            RegistryValueKind.MultiString when value is string[] lines => string.Join(" ", lines),
+            RegistryValueKind.DWord => FormatDWord(value),
+            RegistryValueKind.QWord => FormatQWord(value),
+            RegistryValueKind.Binary when value is byte[] bytes => FormatBinary(bytes),
+            _ => value.ToString() ?? string.Empty
+        };
+    }
+
     private static string FormatValueData(RegistryKey key, string valueName, RegistryValueKind kind)
     {
         try
         {
             object? value = key.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-            if (value is null)
-                return string.Empty;
-
-            return kind switch
-            {
-                RegistryValueKind.String or RegistryValueKind.ExpandString => value.ToString() ?? string.Empty,
-                RegistryValueKind.MultiString when value is string[] lines => string.Join(" ", lines),
-                RegistryValueKind.DWord => FormatDWord(value),
-                RegistryValueKind.QWord => FormatQWord(value),
-                RegistryValueKind.Binary when value is byte[] bytes => FormatBinary(bytes),
-                _ => value.ToString() ?? string.Empty
-            };
+            return FormatValueData(value, kind);
         }
         catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
         {

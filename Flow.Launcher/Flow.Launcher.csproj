@@ -6,7 +6,7 @@
     <UseWPF>true</UseWPF>
 
     <StartupObject>Flow.Launcher.App.App</StartupObject>
-    <ApplicationIcon>App\app.ico</ApplicationIcon>
+    <ApplicationIcon>Images\app.ico</ApplicationIcon>
     <ApplicationManifest>App\app.manifest</ApplicationManifest>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
 

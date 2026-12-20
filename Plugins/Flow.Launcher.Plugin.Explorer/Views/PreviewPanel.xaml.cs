@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Flow.Launcher.Plugin.Explorer.Search;
+using Flow.Launcher.PluginSDK.Plugins;
 using XamlAnimatedGif;
 
 namespace Flow.Launcher.Plugin.Explorer.Views;
@@ -31,6 +32,7 @@ public partial class PreviewPanel : UserControl
     private ImageSource _previewImage = new BitmapImage();
 
     private readonly Settings _settings;
+    private readonly PluginInitContext _context;
     private readonly Uri? _gifUri;
     private CancellationTokenSource? _folderSizeCts;
     private bool _hasAnimationError;
@@ -53,9 +55,10 @@ public partial class PreviewPanel : UserControl
         ? Visibility.Visible
         : Visibility.Collapsed;
 
-    public PreviewPanel(Settings settings, string filePath, ResultType type)
+    public PreviewPanel(Settings settings, PluginInitContext context, string filePath, ResultType type)
     {
         _settings = settings;
+        _context = context;
         FilePath = filePath;
         FileName = Path.GetFileName(filePath);
         _gifUri = TryResolveGifUri(filePath, type);
@@ -108,7 +111,7 @@ public partial class PreviewPanel : UserControl
                 if (info.Exists)
                 {
                     if (needSize)
-                        FileSize = ResultManager.ToReadableSize(info.Length, 2);
+                        FileSize = ResultManager.ToReadableSize(info.Length);
                     if (needCreated)
                         CreatedAt = FormatTimestamp(info.CreationTime);
                     if (needModified)
@@ -123,7 +126,7 @@ public partial class PreviewPanel : UserControl
             }
             catch (Exception e)
             {
-                Main.Context.Logger.LogError(e, $"Failed to read metadata for file {filePath}");
+                _context.Logger.LogError(e, $"Failed to read metadata for file {filePath}");
                 if (needSize) FileSize = "Unknown";
                 if (needCreated) CreatedAt = "Unknown";
                 if (needModified) LastModifiedAt = "Unknown";
@@ -151,7 +154,7 @@ public partial class PreviewPanel : UserControl
                 }
                 catch (Exception e)
                 {
-                    Main.Context.Logger.LogError(e, $"Failed to read metadata for folder {filePath}");
+                    _context.Logger.LogError(e, $"Failed to read metadata for folder {filePath}");
                     if (needCreated) CreatedAt = "Unknown";
                     if (needModified) LastModifiedAt = "Unknown";
                 }
@@ -269,107 +272,15 @@ public partial class PreviewPanel : UserControl
     {
         try
         {
-            PreviewImage = await Main.Context.API.ImageLoader.LoadAsync(FilePath, true).ConfigureAwait(false);
+            PreviewImage = await _context.API.ImageLoader.LoadAsync(FilePath, true).ConfigureAwait(false);
         }
         catch (Exception e)
         {
-            Main.Context.Logger.LogError(e, $"Failed to load preview image for {FilePath}");
+            _context.Logger.LogError(e, $"Failed to load preview image for {FilePath}");
         }
     }
 
-    public string GetFileSize(string filePath)
-    {
-        try
-        {
-            var fileInfo = new FileInfo(filePath);
-            return ResultManager.ToReadableSize(fileInfo.Length, 2);
-        }
-        catch (FileNotFoundException)
-        {
-            Main.Context.Logger.LogError($"File not found: {filePath}");
-            return "Unknown";
-        }
-        catch (UnauthorizedAccessException)
-        {
-            Main.Context.Logger.LogError($"Access denied to file: {filePath}");
-            return "Unknown";
-        }
-        catch (Exception e)
-        {
-            Main.Context.Logger.LogError(e, $"Failed to get file size for {filePath}");
-            return "Unknown";
-        }
-    }
-
-    public static string GetFileCreatedAt(string filePath, string previewPanelDateFormat, string previewPanelTimeFormat, bool showFileAgeInPreviewPanel)
-    {
-        try
-        {
-            var createdDate = File.GetCreationTime(filePath);
-            var formattedDate = createdDate.ToString(
-                $"{previewPanelDateFormat} {previewPanelTimeFormat}",
-                CultureInfo.CurrentCulture
-            );
-
-            var result = formattedDate;
-            if (showFileAgeInPreviewPanel) result = $"{GetFileAge(createdDate)} - {formattedDate}";
-            return result;
-        }
-        catch (FileNotFoundException)
-        {
-            Main.Context.Logger.LogError($"File not found: {filePath}");
-            return "Unknown";
-        }
-        catch (UnauthorizedAccessException)
-        {
-            Main.Context.Logger.LogError($"Access denied to file: {filePath}");
-            return "Unknown";
-        }
-        catch (Exception e)
-        {
-            Main.Context.Logger.LogError(e, $"Failed to get file created date for {filePath}");
-            return "Unknown";
-        }
-    }
-
-    public static string GetFileLastModifiedAt(string filePath, string previewPanelDateFormat, string previewPanelTimeFormat, bool showFileAgeInPreviewPanel)
-    {
-        try
-        {
-            var lastModifiedDate = File.GetLastWriteTime(filePath);
-            var formattedDate = lastModifiedDate.ToString(
-                $"{previewPanelDateFormat} {previewPanelTimeFormat}",
-                CultureInfo.CurrentCulture
-            );
-
-            var result = formattedDate;
-            if (showFileAgeInPreviewPanel) result = $"{GetFileAge(lastModifiedDate)} - {formattedDate}";
-            return result;
-        }
-        catch (FileNotFoundException)
-        {
-            Main.Context.Logger.LogError($"File not found: {filePath}");
-            return "Unknown";
-        }
-        catch (UnauthorizedAccessException)
-        {
-            Main.Context.Logger.LogError($"Access denied to file: {filePath}");
-            return "Unknown";
-        }
-        catch (Exception e)
-        {
-            Main.Context.Logger.LogError(e, $"Failed to get file modified date for {filePath}");
-            return "Unknown";
-        }
-    }
-
-    public static string GetFolderSize(string folderPath)
-    {
-        using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-        return GetFolderSize(folderPath, timeoutCts.Token);
-    }
-
-    public static string GetFolderSize(string folderPath, CancellationToken token)
+    private string GetFolderSize(string folderPath, CancellationToken token)
     {
         try
         {
@@ -393,21 +304,16 @@ public partial class PreviewPanel : UserControl
             foreach (long fileLength in sizes)
                 total += fileLength;
 
-            return ResultManager.ToReadableSize(total, 2);
+            return ResultManager.ToReadableSize(total);
         }
-        catch (FileNotFoundException)
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            Main.Context.Logger.LogError($"Folder not found: {folderPath}");
-            return "Unknown";
-        }
-        catch (DirectoryNotFoundException)
-        {
-            Main.Context.Logger.LogError($"Folder not found: {folderPath}");
+            _context.Logger.LogError($"Folder not found: {folderPath}");
             return "Unknown";
         }
         catch (UnauthorizedAccessException)
         {
-            Main.Context.Logger.LogError($"Access denied to folder: {folderPath}");
+            _context.Logger.LogError($"Access denied to folder: {folderPath}");
             return "Unknown";
         }
         catch (OperationCanceledException)
@@ -416,69 +322,7 @@ public partial class PreviewPanel : UserControl
         }
         catch (Exception e)
         {
-            Main.Context.Logger.LogError(e, $"Failed to get folder size for {folderPath}");
-            return "Unknown";
-        }
-    }
-
-    public static string GetFolderCreatedAt(string folderPath, string previewPanelDateFormat, string previewPanelTimeFormat, bool showFileAgeInPreviewPanel)
-    {
-        try
-        {
-            var createdDate = Directory.GetCreationTime(folderPath);
-            var formattedDate = createdDate.ToString(
-                $"{previewPanelDateFormat} {previewPanelTimeFormat}",
-                CultureInfo.CurrentCulture
-            );
-
-            var result = formattedDate;
-            if (showFileAgeInPreviewPanel) result = $"{GetFileAge(createdDate)} - {formattedDate}";
-            return result;
-        }
-        catch (FileNotFoundException)
-        {
-            Main.Context.Logger.LogError($"Folder not found: {folderPath}");
-            return "Unknown";
-        }
-        catch (UnauthorizedAccessException)
-        {
-            Main.Context.Logger.LogError($"Access denied to folder: {folderPath}");
-            return "Unknown";
-        }
-        catch (Exception e)
-        {
-            Main.Context.Logger.LogError(e, $"Failed to get folder created date for {folderPath}");
-            return "Unknown";
-        }
-    }
-
-    public static string GetFolderLastModifiedAt(string folderPath, string previewPanelDateFormat, string previewPanelTimeFormat, bool showFileAgeInPreviewPanel)
-    {
-        try
-        {
-            var lastModifiedDate = Directory.GetLastWriteTime(folderPath);
-            var formattedDate = lastModifiedDate.ToString(
-                $"{previewPanelDateFormat} {previewPanelTimeFormat}",
-                CultureInfo.CurrentCulture
-            );
-
-            var result = formattedDate;
-            if (showFileAgeInPreviewPanel) result = $"{GetFileAge(lastModifiedDate)} - {formattedDate}";
-            return result;
-        }
-        catch (FileNotFoundException)
-        {
-            Main.Context.Logger.LogError($"Folder not found: {folderPath}");
-            return "Unknown";
-        }
-        catch (UnauthorizedAccessException)
-        {
-            Main.Context.Logger.LogError($"Access denied to folder: {folderPath}");
-            return "Unknown";
-        }
-        catch (Exception e)
-        {
-            Main.Context.Logger.LogError(e, $"Failed to get folder modified date for {folderPath}");
+            _context.Logger.LogError(e, $"Failed to get folder size for {folderPath}");
             return "Unknown";
         }
     }

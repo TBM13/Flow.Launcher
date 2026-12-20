@@ -1,5 +1,4 @@
-﻿using System.Diagnostics;
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using System.Windows.Controls;
 using Flow.Launcher.Plugin.ProcessKiller.Settings;
 using Flow.Launcher.PluginSDK;
@@ -27,14 +26,13 @@ public static class PluginMetadataDefinition
 
 public class Main : IPlugin, IContextMenu, ISettingProvider
 {
+    private PluginInitContext _context = null!;
     private Settings.Settings _settings = null!;
     private SettingsViewModel _viewModel = null!;
 
-    public static PluginInitContext Context { get; private set; } = null!;
-
     public ValueTask InitAsync(PluginInitContext context)
     {
-        Context = context;
+        _context = context;
         _settings = context.API.LoadSettingJsonStorage<Settings.Settings>();
         _viewModel = new SettingsViewModel(_settings);
         return ValueTask.CompletedTask;
@@ -48,8 +46,20 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
         if (query.IsHomeQuery)
             yield break;
 
-        List<ProcessInfo>? killableProcesses = ProcessUtils.GetKillableProcesses(_settings, forceRefresh: query.IsReQuery);
+        List<ProcessInfo>? killableProcesses = ProcessUtils.GetKillableProcesses(_settings, _context.Logger, forceRefresh: query.IsReQuery);
         if (killableProcesses is null)
+            yield break;
+
+        foreach (Result result in ExecuteQuery(query, killableProcesses, token))
+            yield return result;
+    }
+
+    internal IEnumerable<Result> ExecuteQuery(
+        Query query,
+        IReadOnlyList<ProcessInfo> killableProcesses,
+        CancellationToken token = default)
+    {
+        if (query.IsHomeQuery)
             yield break;
 
         string searchTerm = query.Search;
@@ -67,7 +77,7 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
             int score = 0;
             if (hasSearchTerm)
             {
-                MatchResult match = Context.API.StringMatcher.FuzzySearchBest(
+                MatchResult match = _context.API.StringMatcher.FuzzySearchBest(
                     searchTerm, pr.WindowTitle, pr.Path, processNameIdTitle);
 
                 if (!match.IsThresholdMet)
@@ -94,10 +104,10 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
                 AutocompleteText = (true, processName),
                 AsyncAction = async _ =>
                 {
-                    await Task.Run(() => ProcessUtils.TryKill(pid, processName)).ConfigureAwait(false);
+                    await Task.Run(() => ProcessUtils.TryKill(pid, processName, _context)).ConfigureAwait(false);
                     ProcessUtils.InvalidateCache();
                     // Re-query to refresh process list
-                    Context.API.ReQuery();
+                    _context.API.ReQuery();
                     return true;
                 }
             };
@@ -133,12 +143,12 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
                         await Task.Run(() =>
                         {
                             foreach (ProcessInfo p in processesWithSamePath)
-                                ProcessUtils.TryKill(p.Pid, p.ProcessName);
+                                ProcessUtils.TryKill(p.Pid, p.ProcessName, _context);
                         }).ConfigureAwait(false);
 
                         ProcessUtils.InvalidateCache();
                         // Re-query to refresh process list
-                        Context.API.ReQuery();
+                        _context.API.ReQuery();
                         return true;
                     }
                 };
@@ -155,7 +165,7 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
             yield break;
 
         // get all non-system processes whose file path matches that of the given result (processPath)
-        List<(int Pid, string ProcessName)> processes = ProcessUtils.GetProcessesWithPath(processPath);
+        List<(int Pid, string ProcessName)> processes = ProcessUtils.GetProcessesWithPath(processPath, _context.Logger);
         if (processes.Count == 0)
             yield break;
 
@@ -168,11 +178,11 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
                 await Task.Run(() =>
                 {
                     foreach (var (pid, name) in processes)
-                        ProcessUtils.TryKill(pid, name);
+                        ProcessUtils.TryKill(pid, name, _context);
                 }).ConfigureAwait(false);
 
                 ProcessUtils.InvalidateCache();
-                Context.API.ReQuery();
+                _context.API.ReQuery();
                 return true;
             },
             IconOrGlyph = processPath

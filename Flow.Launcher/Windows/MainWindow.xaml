@@ -72,7 +72,7 @@
                 Foreground="{DynamicResource Color05B}"
                 PreviewDragOver="QueryTextBox_OnPreviewDragOver"
                 SelectionBrush="{DynamicResource AccentFillColorSelectedTextBackgroundBrush}"
-                TextChanged="QueryTextBox_TextChanged1"
+                TextChanged="OnQueryTextChanged"
                 WindowChrome.IsHitTestVisibleInChrome="True">
                 <TextBox.Template>
                     <ControlTemplate TargetType="TextBox">
@@ -144,7 +144,7 @@
             <controls:ResultListBox
                 x:Name="ResultListBox"
                 Grid.Row="1"
-                Grid.ColumnSpan="{Binding DataContext.ResultAreaColumn, ElementName=FlowMainWindow}"
+                Grid.ColumnSpan="{Binding DataContext.ResultAreaColumnSpan, ElementName=FlowMainWindow}"
                 VerticalAlignment="Top"
                 DataContext="{Binding LateSelectedResults}"
                 LeftClickResultCommand="{Binding LeftClickResultCommand}"

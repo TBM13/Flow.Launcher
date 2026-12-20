@@ -63,6 +63,23 @@ public sealed class Main : IPlugin, IContextMenu
             yield break;
         }
 
+        foreach (Result result in ExecuteQuery(query, snapshot, _matcher, token))
+            yield return result;
+    }
+
+    internal IEnumerable<Result> ExecuteQuery(
+        Query query,
+        ServicesSnapshot snapshot,
+        IStringMatcher matcher,
+        CancellationToken token = default)
+    {
+        if (query.IsHomeQuery)
+            yield break;
+
+        bool isGlobalQuery = query.ActionKeyword.Length == 0;
+        if (isGlobalQuery && string.IsNullOrWhiteSpace(query.Search))
+            yield break;
+
         string search = query.Search.Trim();
         bool isSearch = search.Length > 0;
         bool hasPidQuery = uint.TryParse(search, out uint pidQuery) && pidQuery > 0;
@@ -101,7 +118,7 @@ public sealed class Main : IPlugin, IContextMenu
             }
             else
             {
-                MatchResult nameMatch = _matcher.FuzzySearchBest(search, svc.DisplayName, svc.ServiceName);
+                MatchResult nameMatch = matcher.FuzzySearchBest(search, svc.DisplayName, svc.ServiceName);
                 if (nameMatch.IsThresholdMet)
                 {
                     score = nameMatch.Score + 1000;
@@ -109,7 +126,7 @@ public sealed class Main : IPlugin, IContextMenu
                 }
                 else
                 {
-                    MatchResult metaMatch = _matcher.FuzzySearchBest(search, svc.FormattedState, svc.FormattedStartType);
+                    MatchResult metaMatch = matcher.FuzzySearchBest(search, svc.FormattedState, svc.FormattedStartType);
                     if (metaMatch.IsThresholdMet)
                     {
                         score = metaMatch.Score;
@@ -129,7 +146,7 @@ public sealed class Main : IPlugin, IContextMenu
         [EnumeratorCancellation] CancellationToken token = default)
     {
         if (selectedResult.ContextData is not ServiceInfo svc)
-            throw new InvalidOperationException("Unexpected context data type");
+            yield break;
 
         // Lifecycle actions
         if (svc.IsRunning)

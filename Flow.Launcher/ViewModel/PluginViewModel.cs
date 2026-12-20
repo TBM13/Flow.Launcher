@@ -51,9 +51,7 @@ public partial class PluginViewModel : ObservableObject, IDisposable
                     conflicts.Select(static c => $"{c.HotkeyName} ({c.ConflictingHotkey.ToDisplayString()}) - {c.Reason}"));
                 IPublicAPI.Instance.ShowMsg(
                     "Hotkey Conflict",
-                    $"Some hotkeys for {PluginMetadata.Name} were disabled due to conflicts:\n{summary}",
-                    string.Empty,
-                    false);
+                    $"Some hotkeys for {PluginMetadata.Name} were disabled due to conflicts:\n{summary}");
             }
 
             OnPropertyChanged();

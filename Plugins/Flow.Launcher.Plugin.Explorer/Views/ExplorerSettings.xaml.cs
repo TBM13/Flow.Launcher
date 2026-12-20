@@ -8,6 +8,5 @@ public partial class ExplorerSettings
     {
         DataContext = viewModel;
         InitializeComponent();
-        DataContext = viewModel;
     }
 }

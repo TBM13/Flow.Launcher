@@ -1,35 +1,7 @@
-﻿using Windows.Win32;
-using Windows.Win32.Storage.FileSystem;
+﻿using System.IO;
+using Windows.Win32;
 
 namespace Flow.Launcher.Interop.Files;
-
-/// <summary>
-/// Wrapper of <see cref="FILE_FLAGS_AND_ATTRIBUTES"/>.
-/// </summary>
-public enum FileAttribs
-{
-    ReadOnly = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_READONLY,
-    Hidden = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_HIDDEN,
-    System = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_SYSTEM,
-    Directory = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_DIRECTORY,
-    Archive = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_ARCHIVE,
-    Device = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_DEVICE,
-    Normal = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_NORMAL,
-    Temporary = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_TEMPORARY,
-    SparseFile = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_SPARSE_FILE,
-    ReparsePoint = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_REPARSE_POINT,
-    Compressed = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_COMPRESSED,
-    Offline = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_OFFLINE,
-    NotContentIndexed = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_NOT_CONTENT_INDEXED,
-    Encrypted = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_ENCRYPTED,
-    IntegrityStream = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_INTEGRITY_STREAM,
-    Virtual = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_VIRTUAL,
-    NoScrubData = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_NO_SCRUB_DATA,
-    Pinned = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_PINNED,
-    Unpinned = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_UNPINNED,
-    RecallOnOpen = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_RECALL_ON_OPEN,
-    RecallOnDataAccess = (int)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
-}
 
 public static class FileHelper
 {
@@ -65,18 +37,16 @@ public static class FileHelper
     /// </remarks>
     /// <param name="path">The path to the file or directory.</param>
     /// <returns>True if the attributes are successfully retrieved (which means the path is valid).</returns>
-    public static bool TryGetAttributes(string path, out FileAttribs attributes)
+    public static bool TryGetAttributes(string path, out FileAttributes attributes)
     {
         uint attrFlags = PInvoke.GetFileAttributes(path);
         if (attrFlags == PInvoke.INVALID_FILE_ATTRIBUTES)
         {
-            // Path does not exist or something went wrong
-
             attributes = default;
             return false;
         }
 
-        attributes = (FileAttribs)attrFlags;
+        attributes = (FileAttributes)attrFlags;
         return true;
     }
 }

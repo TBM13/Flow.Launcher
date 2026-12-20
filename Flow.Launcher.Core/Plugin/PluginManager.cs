@@ -175,9 +175,7 @@ public class PluginManager : IAsyncDisposable
             RebuildActionKeywordCaches();
             api?.ShowMsg(
                 "Fail to Init Plugins",
-                $"Plugins: {string.Join(",", failed)} - fail to load and would be disabled, please contact plugin creator for help",
-                string.Empty,
-                false);
+                $"Plugins: {string.Join(",", failed)} - fail to load and would be disabled, please contact plugin creator for help");
         }
     }
 
@@ -218,9 +216,7 @@ public class PluginManager : IAsyncDisposable
 
             api?.ShowMsg(
                 "Hotkey Conflict",
-                $"Some plugin hotkeys were disabled due to conflicts:\n{summary}",
-                string.Empty,
-                false);
+                $"Some plugin hotkeys were disabled due to conflicts:\n{summary}");
         }
     }
 

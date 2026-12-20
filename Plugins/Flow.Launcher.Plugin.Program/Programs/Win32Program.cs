@@ -102,28 +102,18 @@ public sealed partial class Win32Program : IProgram, IEquatable<Win32Program>
         if (!query.IsEmpty)
         {
             IStringMatcher matcher = context.API.StringMatcher;
-            MatchResult match = matcher.FuzzySearch(query, displayName);
+            ReadOnlySpan<char> desc = showDescription ? Description : default;
+            ReadOnlySpan<char> exe = !string.IsNullOrEmpty(ExecutableName)
+                && !ExecutableName.Equals(displayName, StringComparison.OrdinalIgnoreCase)
+                ? ExecutableName
+                : default;
 
-            if (showDescription)
-            {
-                MatchResult descMatch = matcher.FuzzySearch(query, Description);
-                if (descMatch.Score > match.Score || (!match.IsThresholdMet && descMatch.IsThresholdMet))
-                    match = descMatch;
-            }
-
+            MatchResult match = matcher.FuzzySearchBest(query, displayName, desc, exe);
             if (useLocalized)
             {
                 MatchResult nameMatch = matcher.FuzzySearch(query, Name);
                 if (nameMatch.Score > match.Score || (!match.IsThresholdMet && nameMatch.IsThresholdMet))
                     match = nameMatch;
-            }
-
-            if (!string.IsNullOrEmpty(ExecutableName)
-                && !ExecutableName.Equals(displayName, StringComparison.OrdinalIgnoreCase))
-            {
-                MatchResult exeMatch = matcher.FuzzySearch(query, ExecutableName);
-                if (exeMatch.Score > match.Score || (!match.IsThresholdMet && exeMatch.IsThresholdMet))
-                    match = exeMatch;
             }
 
             if (!match.IsThresholdMet || match.Score <= 0)

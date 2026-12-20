@@ -37,108 +37,78 @@ public class Main : IPlugin
         return ValueTask.CompletedTask;
     }
 
+    private Result CreateConfirmedPowerCommand(
+        string title,
+        string subTitle,
+        string iconGlyph,
+        string confirmPrompt,
+        bool saveSettings,
+        Action execute) => new()
+    {
+        Title = title,
+        SubTitle = subTitle,
+        IconOrGlyph = iconGlyph,
+        AddSelectedCount = false,
+        Action = _ =>
+        {
+            MessageBoxResult result = MessageBox.Show(
+                confirmPrompt,
+                subTitle,
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+
+            if (result == MessageBoxResult.Yes)
+            {
+                if (saveSettings)
+                    _context.API.SaveAppAllSettings();
+
+                execute();
+            }
+
+            return true;
+        }
+    };
+
     private void PopulateCommands()
     {
         const string recycleBinFolder = "shell:RecycleBinFolder";
         _commands.AddRange(
         [
-            new Result
-            {
-                Title = "Shutdown",
-                SubTitle = "Shutdown Computer",
-                IconOrGlyph = "\xe7e8",
-                AddSelectedCount = false,
-                Action = c =>
-                {
-                    var result = MessageBox.Show(
-                        "Are you sure you want to shutdown the computer?", "Shutdown Computer",
-                        MessageBoxButton.YesNo, MessageBoxImage.Warning);
-
-                    if (result == MessageBoxResult.Yes)
-                    {
-                        // Save settings before shutdown to avoid data loss
-                        // TODO: Shouldn't flow be able to detect shutdowns and automatically save settings?
-                        _context.API.SaveAppAllSettings();
-
-                        OSHelper.Shutdown();
-                    }
-
-                    return true;
-                }
-            },
-            new Result
-            {
-                Title = "Restart",
-                SubTitle = "Restart Computer",
-                IconOrGlyph = "\xe777",
-                AddSelectedCount = false,
-                Action = c =>
-                {
-                    var result = MessageBox.Show(
-                        "Are you sure you want to restart the computer?", "Restart Computer",
-                        MessageBoxButton.YesNo, MessageBoxImage.Warning);
-
-                    if (result == MessageBoxResult.Yes)
-                    {
-                        // Save settings before restart to avoid data loss
-                        // TODO: Shouldn't flow be able to detect shutdowns and automatically save settings?
-                        _context.API.SaveAppAllSettings();
-
-                        OSHelper.Restart();
-                    }
-
-                    return true;
-                }
-            },
-            new Result
-            {
-                Title = "Restart With Advanced Boot Options",
-                SubTitle = "Restart the computer with Advanced Boot Options for Safe and Debugging modes, as well as other options",
-                IconOrGlyph = "\xecc5",
-                AddSelectedCount = false,
-                Action = c =>
-                {
-                    var result = MessageBox.Show(
-                        "Are you sure you want to restart the computer with Advanced Boot Options?", "Restart the computer with Advanced Boot Options for Safe and Debugging modes, as well as other options",
-                        MessageBoxButton.YesNo, MessageBoxImage.Warning);
-
-                    if (result == MessageBoxResult.Yes)
-                    {
-                        // Save settings before advanced restart to avoid data loss
-                        // TODO: Shouldn't flow be able to detect shutdowns and automatically save settings?
-                        _context.API.SaveAppAllSettings();
-
-                        OSHelper.Restart(advancedBootOptions: true);
-                    }
-
-                    return true;
-                }
-            },
-            new Result
-            {
-                Title = "Log Off/Sign Out",
-                SubTitle = "Log off",
-                IconOrGlyph = "\xe77b",
-                AddSelectedCount = false,
-                Action = c =>
-                {
-                    var result = MessageBox.Show(
-                        "Are you sure you want to log off?", "Log off",
-                        MessageBoxButton.YesNo, MessageBoxImage.Warning);
-
-                    if (result == MessageBoxResult.Yes)
-                        OSHelper.LogOff();
-
-                    return true;
-                }
-            },
+            CreateConfirmedPowerCommand(
+                "Shutdown",
+                "Shutdown Computer",
+                "\xe7e8",
+                "Are you sure you want to shutdown the computer?",
+                saveSettings: true,
+                OSHelper.Shutdown),
+            CreateConfirmedPowerCommand(
+                "Restart",
+                "Restart Computer",
+                "\xe777",
+                "Are you sure you want to restart the computer?",
+                saveSettings: true,
+                () => OSHelper.Restart()),
+            CreateConfirmedPowerCommand(
+                "Restart With Advanced Boot Options",
+                "Restart the computer with Advanced Boot Options for Safe and Debugging modes, as well as other options",
+                "\xecc5",
+                "Are you sure you want to restart the computer with Advanced Boot Options?",
+                saveSettings: true,
+                () => OSHelper.Restart(advancedBootOptions: true)),
+            CreateConfirmedPowerCommand(
+                "Log Off/Sign Out",
+                "Log off",
+                "\xe77b",
+                "Are you sure you want to log off?",
+                saveSettings: false,
+                OSHelper.LogOff),
             new Result
             {
                 Title = "Lock",
                 SubTitle = "Lock this computer",
                 IconOrGlyph = "\xe72e",
                 AddSelectedCount = false,
-                Action = c =>
+                Action = _ =>
                 {
                     OSHelper.Lock();
                     return true;
@@ -150,7 +120,7 @@ public class Main : IPlugin
                 SubTitle = "Put computer to sleep",
                 IconOrGlyph = "\xec46",
                 AddSelectedCount = false,
-                Action = c =>
+                Action = _ =>
                 {
                     OSHelper.Suspend();
                     return true;
@@ -162,7 +132,7 @@ public class Main : IPlugin
                 SubTitle = "Hibernate computer",
                 IconOrGlyph = "\xe8be",
                 AddSelectedCount = false,
-                Action= c =>
+                Action = _ =>
                 {
                     OSHelper.Suspend(hibernate: true);
                     return true;
@@ -174,7 +144,7 @@ public class Main : IPlugin
                 IconOrGlyph = "\xe74d",
                 CopyText = recycleBinFolder,
                 AddSelectedCount = false,
-                Action = c =>
+                Action = _ =>
                 {
                     // No need to de-elevate since we are file explorer which cannot bring security risks
                     Process.Start("explorer", recycleBinFolder)?.Dispose();
@@ -187,7 +157,7 @@ public class Main : IPlugin
                 SubTitle = "Exit Flow Launcher",
                 IconOrGlyph = "\xe89f",
                 AddSelectedCount = false,
-                Action = c =>
+                Action = _ =>
                 {
                     _context.API.HideMainWindow();
                     Application.Current.Dispatcher.Invoke(() => Application.Current.MainWindow.Close());
@@ -200,53 +170,19 @@ public class Main : IPlugin
                 SubTitle = "Open Flow Launcher Settings",
                 IconOrGlyph = "\xf210",
                 AddSelectedCount = false,
-                Action = c =>
+                Action = _ =>
                 {
                     _context.API.OpenSettingDialog();
                     return true;
                 }
             },
-            /*new Result
+            new Result
             {
-                Title = Localize.Cmd_ToggleDarkMode,
-                IconOrGlyph = "\xe7a1",
-                Action = c =>
-                {
-                    using var key = Registry.CurrentUser.OpenSubKey($@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", true);
-                    if (key is null)
-                    {
-                        Context.API.ShowMsgError("Failed to open registry key");
-                        return false;
-                    }
-
-                    bool lightMode = (int)key.GetValue("SystemUsesLightTheme", 0) == 1;
-                    key.SetValue("SystemUsesLightTheme", lightMode ? 0 : 1, RegistryValueKind.DWord);
-                    key.SetValue("AppsUseLightTheme", lightMode ? 0 : 1, RegistryValueKind.DWord);
-
-                    unsafe
-                    {
-                        fixed (char* pMessage = "ImmersiveColorSet")
-                        {
-                            // Without this, the taskbar's color doesn't update
-                            PInvoke.SendMessageTimeout(
-                                HWND.HWND_BROADCAST,
-                                PInvoke.WM_SETTINGCHANGE,
-                                (WPARAM)0,
-                                (LPARAM)(nint)pMessage,
-                                SEND_MESSAGE_TIMEOUT_FLAGS.SMTO_ABORTIFHUNG,
-                                2000, // Wait up to 2 seconds per window to avoid hanging
-                                null);
-                        }
-                    }
-
-                    return true;
-                }
-            },*/
-            new Result {
                 Title = "Garbage Collection",
                 IconOrGlyph = "\xE74D",
                 AddSelectedCount = false,
-                Action = c => {
+                Action = _ =>
+                {
                     GC.Collect();
                     GC.WaitForPendingFinalizers();
                     GC.Collect();

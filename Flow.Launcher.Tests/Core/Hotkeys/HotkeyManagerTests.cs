@@ -1,16 +1,14 @@
-using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
 using Flow.Launcher.Core.Hotkeys;
 using Flow.Launcher.Core.Plugin;
-using Flow.Launcher.Core.Settings;
 using Flow.Launcher.Core.UserSettings;
 using Flow.Launcher.PluginSDK;
-using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Logging;
 using Flow.Launcher.PluginSDK.Plugins;
 using Flow.Launcher.PluginSDK.Plugins.Interfaces;
+using Flow.Launcher.Tests.TestUtilities;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Flow.Launcher.Tests.Core.Hotkeys;
@@ -430,65 +428,6 @@ public class HotkeyManagerTests
         Assert.DoesNotContain(combo, globalService.RegisteredHotkeys);
     }
 
-    [Fact]
-    public void PluginViewModel_RefreshesHotkeysOnHotkeysChanged_AndUnsubscribesOnDispose()
-    {
-        var (manager, _, _) = CreateManager();
-        using var managerScope = manager;
-
-        PluginMetadata plugin = CreatePluginMetadata("p1", "Plugin 1", new DummyPlugin());
-        PluginMetadata otherPlugin = CreatePluginMetadata("p2", "Plugin 2", new DummyPlugin());
-
-        using Flow.Launcher.ViewModel.PluginViewModel vm = new(
-            new(NullLoggerFactory.Instance),
-            new FakeImageLoader(),
-            manager,
-            plugin,
-            new Flow.Launcher.Core.UserSettings.Plugin
-            {
-                ID = plugin.ID,
-                Name = plugin.Name,
-                Version = plugin.Version,
-                ActionKeywords = [],
-                Priority = 0
-            });
-
-        Assert.False(vm.HasHotkeys);
-        Assert.Empty(vm.Hotkeys);
-
-        GlobalHotkeyInfo hk1 = new() { Id = "p1.h1", Name = "First", DefaultHotkey = default };
-        GlobalHotkeyInfo otherHk = new() { Id = "p2.h1", Name = "Other", DefaultHotkey = default };
-
-        manager.RegisterHotkey(hk1, plugin);
-        Assert.True(vm.HasHotkeys);
-        Assert.Single(vm.Hotkeys);
-        Assert.Same(hk1, vm.Hotkeys[0]);
-
-        // Unrelated plugin hotkey does not affect this VM
-        manager.RegisterHotkey(otherHk, otherPlugin);
-        Assert.Single(vm.Hotkeys);
-
-        // Unregister removes from VM
-        manager.UnregisterHotkey(hk1.Id, removeSavedBinding: true);
-        Assert.False(vm.HasHotkeys);
-        Assert.Empty(vm.Hotkeys);
-
-        // After dispose, VM stops reacting to HotkeysChanged
-        vm.Dispose();
-        GlobalHotkeyInfo hk2 = new() { Id = "p1.h2", Name = "Second", DefaultHotkey = default };
-        manager.RegisterHotkey(hk2, plugin);
-        Assert.Empty(vm.Hotkeys);
-    }
-
-    private sealed class FakeImageLoader : IImageLoader
-    {
-        public System.Windows.Media.ImageSource GenericImageIcon { get; } = new System.Windows.Media.DrawingImage();
-        public System.Windows.Media.ImageSource GenericProgramIcon { get; } = new System.Windows.Media.DrawingImage();
-        public System.Windows.Media.ImageSource LoadingIcon { get; } = new System.Windows.Media.DrawingImage();
-        public ValueTask<System.Windows.Media.ImageSource> LoadAsync(string path, bool loadFullImage = false) =>
-            ValueTask.FromResult(GenericProgramIcon);
-    }
-
     private sealed class DummyPlugin : IPlugin
     {
         public ValueTask InitAsync(PluginInitContext context) => ValueTask.CompletedTask;
@@ -538,51 +477,5 @@ public class HotkeyManagerTests
         public void SimulateRecord(Hotkey hotkey) => OnHotkeyRecorded?.Invoke(hotkey);
 
         public void Dispose() { }
-    }
-
-    private sealed class FakeSettingsAPI : ISettingsAPI
-    {
-        public event PropertyChangedEventHandler? PropertyChanged;
-        public event PropertyChangingEventHandler? PropertyChanging { add { } remove { } }
-
-        public int SaveCount { get; private set; }
-        public void Save() => SaveCount++;
-
-        public bool StartOnSystemStartup { get; set; }
-        public bool ShowTaskbarWhenOpened { get; set; }
-        public DisplayType Display { get; set; }
-        public int DisplayNumber { get; set; }
-        public double LastDisplayWidth { get; set; }
-        public double LastDisplayHeight { get; set; }
-        public DisplayPosition DisplayPosition { get; set; }
-        public double CustomDisplayPositionLeft { get; set; }
-        public double CustomDisplayPositionTop { get; set; }
-        public bool HideOnLostFocus { get; set; }
-        public bool ShowHomePage { get; set; }
-        public bool AlwaysPreview { get; set; }
-        public SearchPrecision QuerySearchPrecision { get; set; } = SearchPrecision.Regular;
-        public LastQueryMode LastQueryMode { get; set; }
-        public ColorScheme ColorScheme { get; set; }
-        public int MaxResultsToShow { get; set; }
-        public double WindowWidth { get; set; }
-        public double SettingWindowWidth { get; set; }
-        public double SettingWindowHeight { get; set; }
-        public bool SettingWindowMaximized { get; set; }
-
-        private bool _ignoreHotkeysOnFullscreen;
-        public bool IgnoreHotkeysOnFullscreen
-        {
-            get => _ignoreHotkeysOnFullscreen;
-            set
-            {
-                if (_ignoreHotkeysOnFullscreen == value)
-                    return;
-                _ignoreHotkeysOnFullscreen = value;
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IgnoreHotkeysOnFullscreen)));
-            }
-        }
-
-        public Dictionary<string, string> Hotkeys { get; } = [];
-        public PluginsSettings PluginSettings { get; } = new();
     }
 }

@@ -1,5 +1,4 @@
-﻿using System.Windows;
-using Flow.Launcher.PluginSDK.Hotkeys;
+﻿using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Plugins;
 
 namespace Flow.Launcher.PluginSDK.API;
@@ -90,7 +89,7 @@ public interface IPublicAPI
     bool IsMainWindowVisible();
 
     /// <summary>
-    /// Show message box
+    /// Show notification message
     /// </summary>
     /// <param name="title">Message title</param>
     /// <param name="subTitle">Message subtitle</param>
@@ -98,16 +97,7 @@ public interface IPublicAPI
     void ShowMsg(string title, string subTitle = "", string iconPath = "");
 
     /// <summary>
-    /// Show message box
-    /// </summary>
-    /// <param name="title">Message title</param>
-    /// <param name="subTitle">Message subtitle</param>
-    /// <param name="iconPath">Message icon path (relative path to your plugin folder)</param>
-    /// <param name="useMainWindowAsOwner">when true will use main windows as the owner</param>
-    void ShowMsg(string title, string subTitle, string iconPath, bool useMainWindowAsOwner = true);
-
-    /// <summary>
-    /// Show message box with button
+    /// Show notification message with button
     /// </summary>
     /// <param name="title">Message title</param>
     /// <param name="buttonText">Message button content</param>
@@ -117,29 +107,9 @@ public interface IPublicAPI
     void ShowMsgWithButton(string title, string buttonText, Action buttonAction, string subTitle = "", string iconPath = "");
 
     /// <summary>
-    /// Show message box with button
-    /// </summary>
-    /// <param name="title">Message title</param>
-    /// <param name="buttonText">Message button content</param>
-    /// <param name="buttonAction">Message button action</param>
-    /// <param name="subTitle">Message subtitle</param>
-    /// <param name="iconPath">Message icon path (relative path to your plugin folder)</param>
-    /// <param name="useMainWindowAsOwner">when true will use main windows as the owner</param>
-    void ShowMsgWithButton(string title, string buttonText, Action buttonAction, string subTitle, string iconPath, bool useMainWindowAsOwner = true);
-
-    /// <summary>
     /// Open setting dialog
     /// </summary>
     void OpenSettingDialog();
-
-    /// <summary>
-    /// Get all loaded plugins
-    /// </summary>
-    /// <remarks>
-    /// Will also return any plugins not fully initialized yet
-    /// </remarks>
-    /// <returns></returns>
-    IReadOnlyList<PluginMetadata> GetAllPlugins();
 
     /// <summary>
     /// Get all initialized plugins
@@ -229,12 +199,11 @@ public interface IPublicAPI
     /// <typeparam name="T">Type for deserialization</typeparam>
     /// <param name="cacheName">Cache file name</param>
     /// <param name="cacheDirectory">Cache directory from plugin metadata</param>
-    /// <param name="defaultData">Default data to return</param>
     /// <returns></returns>
     /// <remarks>
     /// BinaryStorage utilizes MemoryPack, which means the object must be MemoryPackSerializable <see href="https://github.com/Cysharp/MemoryPack"/>
     /// </remarks>
-    Task<T> LoadCacheBinaryStorageAsync<T>(string cacheName, string cacheDirectory, T defaultData) where T : class, new();
+    Task<T> LoadCacheBinaryStorageAsync<T>(string cacheName, string cacheDirectory) where T : class, new();
 
     /// <summary>
     /// Save BinaryStorage for current plugin's cache. This is the method used to save cache to binary in Flow.
