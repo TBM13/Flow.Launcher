@@ -1,4 +1,4 @@
-﻿using System.Buffers;
+using System.Buffers;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -276,7 +276,66 @@ public static partial class WindowHelper
     public static bool SupportsAcrylicPopup { get; } = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000);
 
     /// <summary>
-    /// Applies Windows 11 rounded corners and Acrylic blur backdrop to a popup window handle.
+    /// Whether the current OS supports Windows 11 22H2+ DWM system backdrops such as Mica.
+    /// </summary>
+    public static bool SupportsMica { get; } = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621);
+
+    /// <summary>
+    /// Applies Windows 11 Mica (wallpaper-only blur), rounded corners, dark/light mode, and border color to a window.
+    /// </summary>
+    public static bool EnableWindowMica(nint hwnd, bool isDark)
+    {
+        if (!SupportsMica || hwnd == 0)
+            return false;
+
+        HWND hWnd = new(hwnd);
+        MARGINS margins = new()
+        {
+            cxLeftWidth = -1,
+            cxRightWidth = -1,
+            cyTopHeight = -1,
+            cyBottomHeight = -1
+        };
+
+        BOOL dark = isDark;
+        DWM_WINDOW_CORNER_PREFERENCE corner = DWM_WINDOW_CORNER_PREFERENCE.DWMWCP_ROUND;
+        uint borderColor = isDark ? DarkPopupBorderColor : LightPopupBorderColor;
+        DWM_SYSTEMBACKDROP_TYPE backdrop = DWM_SYSTEMBACKDROP_TYPE.DWMSBT_MAINWINDOW;
+
+        unsafe
+        {
+            _ = PInvoke.DwmExtendFrameIntoClientArea(hWnd, in margins);
+
+            _ = PInvoke.DwmSetWindowAttribute(
+                hWnd,
+                DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE,
+                &dark,
+                (uint)sizeof(BOOL));
+
+            _ = PInvoke.DwmSetWindowAttribute(
+                hWnd,
+                DWMWINDOWATTRIBUTE.DWMWA_WINDOW_CORNER_PREFERENCE,
+                &corner,
+                (uint)sizeof(DWM_WINDOW_CORNER_PREFERENCE));
+
+            _ = PInvoke.DwmSetWindowAttribute(
+                hWnd,
+                DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR,
+                &borderColor,
+                sizeof(uint));
+
+            HRESULT hr = PInvoke.DwmSetWindowAttribute(
+                hWnd,
+                DWMWINDOWATTRIBUTE.DWMWA_SYSTEMBACKDROP_TYPE,
+                &backdrop,
+                (uint)sizeof(DWM_SYSTEMBACKDROP_TYPE));
+
+            return hr.Succeeded;
+        }
+    }
+
+    /// <summary>
+    /// Applies Windows 11 rounded corners and Acrylic blur backdrop to a popup or window handle.
     /// </summary>
     public static void EnablePopupAcrylic(nint hwnd, bool isDark)
     {
@@ -354,6 +413,18 @@ public static partial class WindowHelper
                 &borderColor,
                 sizeof(uint));
 
+            // Clear DWMWA_SYSTEMBACKDROP_TYPE so WPF Fluent's automatic Mica/Auto backdrop
+            // does not override WCA_ACCENT_POLICY (which works even on inactive/WS_EX_NOACTIVATE windows).
+            if (SupportsMica && accent.AccentState != AccentDisabled)
+            {
+                DWM_SYSTEMBACKDROP_TYPE none = DWM_SYSTEMBACKDROP_TYPE.DWMSBT_NONE;
+                _ = PInvoke.DwmSetWindowAttribute(
+                    hWnd,
+                    DWMWINDOWATTRIBUTE.DWMWA_SYSTEMBACKDROP_TYPE,
+                    &none,
+                    (uint)sizeof(DWM_SYSTEMBACKDROP_TYPE));
+            }
+
             WindowCompositionAttributeData data = new()
             {
                 Attribute = WcaAccentPolicy,
@@ -395,6 +466,75 @@ public static partial class WindowHelper
             & ~(uint)WINDOW_EX_STYLE.WS_EX_APPWINDOW;
 
         SetWindowStyle(window, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE, (int)newExStyle);
+    }
+
+    /// <summary>
+    /// Excludes the window from screen capture APIs (such as GDI BitBlt / DWM capture) on Windows 10 2004+.
+    /// </summary>
+    public static bool ExcludeFromCapture(nint hwnd)
+    {
+        if (hwnd == 0)
+            return false;
+
+        return PInvoke.SetWindowDisplayAffinity(
+            new(hwnd),
+            WINDOW_DISPLAY_AFFINITY.WDA_EXCLUDEFROMCAPTURE);
+    }
+
+    /// <summary>
+    /// Makes the window click-through, non-activating, and hidden from Alt+Tab.
+    /// </summary>
+    public static void MakeClickThrough(nint hwnd)
+    {
+        HWND window = new(hwnd);
+        int exStyle = GetWindowStyle(window, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
+
+        uint newExStyle = ((uint)exStyle
+            | (uint)WINDOW_EX_STYLE.WS_EX_TRANSPARENT
+            | (uint)WINDOW_EX_STYLE.WS_EX_NOACTIVATE
+            | (uint)WINDOW_EX_STYLE.WS_EX_TOOLWINDOW)
+            & ~(uint)WINDOW_EX_STYLE.WS_EX_APPWINDOW;
+
+        SetWindowStyle(window, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE, (int)newExStyle);
+    }
+
+    /// <summary>
+    /// Moves and resizes a window using physical screen pixel coordinates.
+    /// </summary>
+    public static void MoveWindowPhysical(
+        nint hwnd,
+        int x,
+        int y,
+        int width,
+        int height,
+        bool topmost = true,
+        bool noActivate = true)
+    {
+        SET_WINDOW_POS_FLAGS flags = SET_WINDOW_POS_FLAGS.SWP_NOOWNERZORDER;
+        if (noActivate)
+            flags |= SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE;
+
+        HWND insertAfter = topmost ? new HWND(-1) : new HWND(0);
+        if (!topmost)
+            flags |= SET_WINDOW_POS_FLAGS.SWP_NOZORDER;
+
+        PInvoke.SetWindowPos(new(hwnd), insertAfter, x, y, width, height, flags);
+    }
+
+    /// <summary>
+    /// Moves a window to exact physical screen pixel coordinates without resizing or activating it.
+    /// </summary>
+    public static void SetWindowPositionPhysical(nint hwnd, int x, int y, bool topmost = true)
+    {
+        SET_WINDOW_POS_FLAGS flags = SET_WINDOW_POS_FLAGS.SWP_NOSIZE
+            | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE
+            | SET_WINDOW_POS_FLAGS.SWP_NOOWNERZORDER;
+
+        HWND insertAfter = topmost ? new HWND(-1) : new HWND(0);
+        if (!topmost)
+            flags |= SET_WINDOW_POS_FLAGS.SWP_NOZORDER;
+
+        PInvoke.SetWindowPos(new(hwnd), insertAfter, x, y, 0, 0, flags);
     }
 
     /// <summary>

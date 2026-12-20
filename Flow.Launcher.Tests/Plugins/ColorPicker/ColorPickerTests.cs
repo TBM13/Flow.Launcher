@@ -1,0 +1,314 @@
+using System.Windows.Input;
+using Flow.Launcher.Plugin.ColorPicker;
+using Flow.Launcher.Plugin.ColorPicker.Core;
+using Flow.Launcher.Plugin.ColorPicker.UI;
+using Flow.Launcher.PluginSDK;
+using Flow.Launcher.PluginSDK.Hotkeys;
+using ColorPickerSettings = Flow.Launcher.Plugin.ColorPicker.Settings;
+
+namespace Flow.Launcher.Tests.Plugins.ColorPicker;
+
+public class ColorPickerTests
+{
+    [Fact]
+    public void ColorModel_ConversionsMatchPowerToysReference()
+    {
+        // Reference color from PowerToys screenshot: #010755 -> rgb(1, 7, 85), hsl(236, 98%, 17%), hsv(236, 99%, 33%)
+        ColorModel color = new(1, 7, 85);
+
+        Assert.Equal("#010755", ColorFormatter.Format(color, ColorFormatType.Hex, new ColorFormatOptions(IncludeHashInHex: true, UppercaseHex: false)));
+        Assert.Equal("010755", ColorFormatter.Format(color, ColorFormatType.Hex, new ColorFormatOptions(IncludeHashInHex: false, UppercaseHex: false)));
+        Assert.Equal("#010755", ColorFormatter.Format(color, ColorFormatType.Hex, new ColorFormatOptions(IncludeHashInHex: true, UppercaseHex: true)));
+        Assert.Equal("rgb(1, 7, 85)", ColorFormatter.Format(color, ColorFormatType.Rgb));
+        Assert.Equal("hsl(236, 98%, 17%)", ColorFormatter.Format(color, ColorFormatType.Hsl));
+        Assert.Equal("hsv(236, 99%, 33%)", ColorFormatter.Format(color, ColorFormatType.Hsv));
+        Assert.Equal("cmyk(99%, 92%, 0%, 67%)", ColorFormatter.Format(color, ColorFormatType.Cmyk));
+    }
+
+    [Theory]
+    [InlineData(255, 0, 0)]
+    [InlineData(0, 255, 0)]
+    [InlineData(0, 0, 255)]
+    [InlineData(0, 0, 0)]
+    [InlineData(255, 255, 255)]
+    [InlineData(128, 128, 128)]
+    [InlineData(9, 62, 252)]
+    [InlineData(245, 222, 130)]
+    public void ColorModel_HsvAndHslAndCmykRoundTripsPreserveRgb(byte r, byte g, byte b)
+    {
+        ColorModel original = new(r, g, b);
+
+        var (hh, hs, hl) = original.ToHsl();
+        ColorModel fromHsl = ColorModel.FromHsl(hh, hs, hl);
+        Assert.InRange(Math.Abs(fromHsl.R - r), 0, 1);
+        Assert.InRange(Math.Abs(fromHsl.G - g), 0, 1);
+        Assert.InRange(Math.Abs(fromHsl.B - b), 0, 1);
+
+        var (vh, vs, vv) = original.ToHsv();
+        ColorModel fromHsv = ColorModel.FromHsv(vh, vs, vv);
+        Assert.InRange(Math.Abs(fromHsv.R - r), 0, 1);
+        Assert.InRange(Math.Abs(fromHsv.G - g), 0, 1);
+        Assert.InRange(Math.Abs(fromHsv.B - b), 0, 1);
+
+        var (c, m, y, k) = original.ToCmyk();
+        ColorModel fromCmyk = ColorModel.FromCmyk(c, m, y, k);
+        Assert.InRange(Math.Abs(fromCmyk.R - r), 0, 1);
+        Assert.InRange(Math.Abs(fromCmyk.G - g), 0, 1);
+        Assert.InRange(Math.Abs(fromCmyk.B - b), 0, 1);
+    }
+
+    [Theory]
+    [InlineData("#093efc", 9, 62, 252, 255)]
+    [InlineData("#093EFC", 9, 62, 252, 255)]
+    [InlineData("#f0a", 255, 0, 170, 255)]
+    [InlineData("#f0a8", 255, 0, 170, 136)]
+    [InlineData("#01075580", 1, 7, 85, 128)]
+    [InlineData("rgb(1, 7, 85)", 1, 7, 85, 255)]
+    [InlineData("rgb(1 7 85)", 1, 7, 85, 255)]
+    [InlineData("rgba(1, 7, 85, 0.5)", 1, 7, 85, 128)]
+    [InlineData("rgb(100%, 0%, 50%)", 255, 0, 128, 255)]
+    [InlineData("hsl(0, 100%, 50%)", 255, 0, 0, 255)]
+    [InlineData("hsv(120, 100%, 100%)", 0, 255, 0, 255)]
+    [InlineData("cmyk(100%, 0%, 0%, 0%)", 0, 255, 255, 255)]
+    [InlineData("vec4(1.0, 0.0, 0.0, 1.0)", 255, 0, 0, 255)]
+    public void ColorParser_TryParseStrict_ParsesValidColorLiterals(string input, byte r, byte g, byte b, byte a)
+    {
+        Assert.True(ColorParser.TryParseStrict(input, out ColorModel parsed));
+        Assert.Equal(new ColorModel(r, g, b, a), parsed);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("facade")]
+    [InlineData("coffee")]
+    [InlineData("123456")]
+    [InlineData("0x093efc")]
+    [InlineData("blue")]
+    [InlineData("#12")]
+    [InlineData("#12345")]
+    [InlineData("#gggggg")]
+    [InlineData("rgb(256, 0, 0)")]
+    [InlineData("rgb(-1, 0, 0)")]
+    [InlineData("hsl(0, 101%, 50%)")]
+    public void ColorParser_TryParseStrict_RejectsNonColorOrAmbiguousInputs(string input)
+    {
+        Assert.False(ColorParser.TryParseStrict(input, out _));
+    }
+
+    [Theory]
+    [InlineData("093efc", 9, 62, 252)]
+    [InlineData("blue", 0, 0, 255)]
+    [InlineData("Cornflower Blue", 100, 149, 237)]
+    [InlineData("rebeccapurple", 102, 51, 153)]
+    [InlineData("darkgrey", 169, 169, 169)]
+    public void ColorParser_TryParseRelaxed_AcceptsBareHexAndNamedColors(string input, byte r, byte g, byte b)
+    {
+        Assert.True(ColorParser.TryParseRelaxed(input, out ColorModel parsed));
+        Assert.Equal(new ColorModel(r, g, b), parsed);
+    }
+
+    [Fact]
+    public void ColorNameHelper_IdentifiesPowerToysHslColorNames()
+    {
+        Assert.Equal("Blue", ColorNameHelper.GetNearestColorName(new ColorModel(9, 62, 252)));
+        Assert.Equal("Dark Blue", ColorNameHelper.GetNearestColorName(new ColorModel(1, 7, 85)));
+        Assert.Equal("Black", ColorNameHelper.GetNearestColorName(new ColorModel(7, 7, 8)));
+        Assert.Equal("Red", ColorNameHelper.GetNearestColorName(new ColorModel(255, 0, 0)));
+        Assert.Equal("White", ColorNameHelper.GetNearestColorName(new ColorModel(255, 255, 255)));
+        Assert.Equal("Gray", ColorNameHelper.GetNearestColorName(new ColorModel(128, 128, 128)));
+        Assert.Equal("Light Gray", ColorNameHelper.GetNearestColorName(new ColorModel(200, 200, 200)));
+        Assert.Equal("Dark Gray", ColorNameHelper.GetNearestColorName(new ColorModel(70, 70, 70)));
+    }
+
+    [Fact]
+    public void ColorPickerSession_SmoothScrollAccumulatesTouchpadDeltas()
+    {
+        int acc = 0;
+
+        // Small precision touchpad deltas should not trigger until reaching 120
+        Assert.Equal(0, ColorPickerSession.AccumulateWheelDelta(ref acc, 30));
+        Assert.Equal(0, ColorPickerSession.AccumulateWheelDelta(ref acc, 40));
+        Assert.Equal(0, ColorPickerSession.AccumulateWheelDelta(ref acc, 40));
+        Assert.Equal(1, ColorPickerSession.AccumulateWheelDelta(ref acc, 20)); // total 130 -> 1 step, 10 remainder
+        Assert.Equal(10, acc);
+
+        // Reversing direction clears positive remainder immediately
+        Assert.Equal(0, ColorPickerSession.AccumulateWheelDelta(ref acc, -50));
+        Assert.Equal(-50, acc);
+        Assert.Equal(-1, ColorPickerSession.AccumulateWheelDelta(ref acc, -70));
+        Assert.Equal(0, acc);
+
+        // Standard discrete mouse wheel detent triggers 1 step immediately
+        Assert.Equal(1, ColorPickerSession.AccumulateWheelDelta(ref acc, 120));
+        Assert.Equal(0, acc);
+    }
+
+    [Fact]
+    public void ColorSwatchHelper_ReturnsFrozenCachedImageSource()
+    {
+        ColorModel color = new(9, 62, 252);
+        var first = ColorSwatchHelper.CreateSwatchIcon(color);
+        var second = ColorSwatchHelper.CreateSwatchIcon(color);
+
+        Assert.True(first.IsFrozen);
+        Assert.Same(first, second);
+    }
+
+    [Fact]
+    public void ColorShadesHelper_GeneratesFiveOrderedShadesAroundCenter()
+    {
+        ColorModel center = new(1, 7, 85);
+        ColorModel[] shades = ColorShadesHelper.GenerateShades(center);
+
+        Assert.Equal(5, shades.Length);
+        Assert.Equal(center, shades[2]);
+        Assert.True(shades[0].ToHsl().L > shades[1].ToHsl().L);
+        Assert.True(shades[1].ToHsl().L > shades[2].ToHsl().L);
+        Assert.True(shades[2].ToHsl().L > shades[3].ToHsl().L);
+        Assert.True(shades[3].ToHsl().L > shades[4].ToHsl().L);
+    }
+
+    [Fact]
+    public void Settings_HistoryDeduplicatesAndCapsAtMaxCount()
+    {
+        ColorPickerSettings settings = new();
+        for (int i = 0; i < ColorPickerSettings.MaxHistoryCount + 5; i++)
+            settings.AddToHistory(new ColorModel((byte)i, 10, 20));
+
+        Assert.Equal(ColorPickerSettings.MaxHistoryCount, settings.ColorHistory.Count);
+
+        ColorModel repeated = new(10, 10, 20);
+        settings.AddToHistory(repeated);
+        Assert.Equal(ColorPickerSettings.MaxHistoryCount, settings.ColorHistory.Count);
+        Assert.Equal("#0A0A14", settings.ColorHistory[0]);
+    }
+
+    [Fact]
+    public void Plugin_RegistersDefaultWinShiftCGlobalHotkey()
+    {
+        Main plugin = new();
+        HotkeyInfo hotkey = Assert.Single(plugin.RegisterHotkeys());
+
+        GlobalHotkeyInfo global = Assert.IsType<GlobalHotkeyInfo>(hotkey);
+        Assert.Equal(Main.ActivateHotkeyId, global.Id);
+        Assert.Equal(new Hotkey(Key.C, ModifierKeys.Windows | ModifierKeys.Shift), global.DefaultHotkey);
+    }
+
+    [Fact]
+    public async Task Plugin_QueryAsync_ReturnsColorPreviewResultForHexAndRgbAndNamedQueries()
+    {
+        Main plugin = new();
+
+        List<Result> hexResults = await CollectAsync(plugin.QueryAsync(CreateQuery("#093efc"), TestContext.Current.CancellationToken));
+        Result hexResult = Assert.Single(hexResults);
+        Assert.Equal("#093efc", hexResult.Title);
+        Assert.Equal((true, "#093efc"), hexResult.AutocompleteText);
+        Assert.Contains("Blue", hexResult.SubTitle);
+        Assert.NotNull(hexResult.Icon);
+        Assert.True(hexResult.Icon.IsFrozen);
+        Assert.NotNull(hexResult.PreviewPanel);
+
+        List<Result> rgbResults = await CollectAsync(plugin.QueryAsync(CreateQuery("rgb(1, 7, 85)"), TestContext.Current.CancellationToken));
+        Result rgbResult = Assert.Single(rgbResults);
+        Assert.Equal("#010755", rgbResult.Title);
+        Assert.Equal((true, "#010755"), rgbResult.AutocompleteText);
+        Assert.NotNull(rgbResult.Action);
+
+        List<Result> namedResults = await CollectAsync(plugin.QueryAsync(CreateQuery("color blue"), TestContext.Current.CancellationToken));
+        Assert.NotEmpty(namedResults);
+        Assert.Contains(namedResults, r => r.Title == "#0000ff");
+
+        List<Result> nonColorResults = await CollectAsync(plugin.QueryAsync(CreateQuery("notepad"), TestContext.Current.CancellationToken));
+        Assert.Empty(nonColorResults);
+    }
+
+    [Fact]
+    public void EditorViewModel_FineTuneSyncsHsvRgbAndHexAndCommitsToHistory()
+    {
+        ColorPickerSettings settings = new();
+        List<string> copied = [];
+        bool saved = false;
+
+        ColorEditorViewModel vm = new(settings, copied.Add, () => saved = true);
+        vm.SelectColor(new ColorModel(1, 7, 85), addToHistory: true);
+
+        Assert.Equal(5, vm.FormatItems.Count);
+        Assert.Equal("#010755", vm.FormatItems[0].Value);
+        Assert.Single(vm.HistoryItems);
+        Assert.True(vm.HistoryItems[0].IsSelected);
+
+        vm.OpenFineTune();
+        Assert.True(vm.IsFineTuneOpen);
+        Assert.Equal("1", vm.EditRText);
+        Assert.Equal("7", vm.EditGText);
+        Assert.Equal("85", vm.EditBText);
+        Assert.Equal("010755", vm.EditHexText);
+
+        vm.EditHexText = "ff8800";
+        Assert.Equal("255", vm.EditRText);
+        Assert.Equal("136", vm.EditGText);
+        Assert.Equal("0", vm.EditBText);
+
+        vm.CommitFineTune();
+        Assert.False(vm.IsFineTuneOpen);
+        Assert.Equal(new ColorModel(255, 136, 0), vm.SelectedColor);
+        Assert.Equal(2, vm.HistoryItems.Count);
+        Assert.True(saved);
+    }
+
+    [Fact]
+    public void EditorViewModel_HistoryPaginationNavigatesAndClampsPages()
+    {
+        ColorPickerSettings settings = new();
+        for (int i = 0; i < 8; i++)
+            settings.AddToHistory(new ColorModel((byte)(i * 20), 50, 100));
+
+        ColorEditorViewModel vm = new(settings, _ => { }, () => { });
+        vm.SelectColor(new ColorModel(140, 50, 100), addToHistory: false);
+
+        Assert.Equal(0, vm.HistoryPageIndex);
+        Assert.Equal(2, vm.HistoryPageCount);
+        Assert.False(vm.CanGoPrevHistoryPage);
+        Assert.True(vm.CanGoNextHistoryPage);
+        Assert.Equal(ColorEditorViewModel.HistoryPageSize, vm.HistoryItems.Count);
+
+        vm.NextHistoryPage();
+        Assert.Equal(1, vm.HistoryPageIndex);
+        Assert.True(vm.CanGoPrevHistoryPage);
+        Assert.False(vm.CanGoNextHistoryPage);
+        Assert.Equal(2, vm.HistoryItems.Count);
+
+        // Removing the remaining items on page 2 clamps back to page 1
+        vm.RemoveHistoryItem(vm.HistoryItems[0]);
+        Assert.Single(vm.HistoryItems);
+        vm.RemoveHistoryItem(vm.HistoryItems[0]);
+        Assert.Equal(0, vm.HistoryPageIndex);
+        Assert.Equal(1, vm.HistoryPageCount);
+        Assert.False(vm.CanGoNextHistoryPage);
+        Assert.Equal(ColorEditorViewModel.HistoryPageSize, vm.HistoryItems.Count);
+
+        // Adding a new color resets pagination back to page 0
+        vm.SelectColor(new ColorModel(255, 0, 0), addToHistory: true);
+        Assert.Equal(0, vm.HistoryPageIndex);
+        Assert.Equal(2, vm.HistoryPageCount);
+        Assert.Equal(new ColorModel(255, 0, 0), vm.HistoryItems[0].Color);
+    }
+
+    private static Query CreateQuery(string search) => new()
+    {
+        OriginalQuery = search,
+        Search = search,
+        ActionKeyword = string.Empty,
+        IsHomeQuery = string.IsNullOrEmpty(search),
+        IsReQuery = false
+    };
+
+    private static async Task<List<Result>> CollectAsync(IAsyncEnumerable<Result> stream)
+    {
+        List<Result> results = [];
+        await foreach (Result item in stream)
+            results.Add(item);
+        return results;
+    }
+}

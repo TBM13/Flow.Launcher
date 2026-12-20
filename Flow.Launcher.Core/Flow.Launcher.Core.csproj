@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Plugins\Flow.Launcher.Plugin.Calculator\Flow.Launcher.Plugin.Calculator.csproj" />
+    <ProjectReference Include="..\Plugins\Flow.Launcher.Plugin.ColorPicker\Flow.Launcher.Plugin.ColorPicker.csproj" />
     <ProjectReference Include="..\Plugins\Flow.Launcher.Plugin.Explorer\Flow.Launcher.Plugin.Explorer.csproj" />
     <ProjectReference Include="..\Plugins\Flow.Launcher.Plugin.MagicQuery\Flow.Launcher.Plugin.MagicQuery.csproj" />
     <ProjectReference Include="..\Plugins\Flow.Launcher.Plugin.PluginIndicator\Flow.Launcher.Plugin.PluginIndicator.csproj" />

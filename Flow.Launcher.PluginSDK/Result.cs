@@ -1,4 +1,5 @@
 ﻿using System.Windows.Controls;
+using System.Windows.Media;
 using Flow.Launcher.PluginSDK.Hotkeys;
 
 namespace Flow.Launcher.PluginSDK;
@@ -50,6 +51,16 @@ public record Result
     /// The path to an image, or a Segoe Fluent glyph (e.g. "\ue701").
     /// </summary>
     public string? IconOrGlyph { get; set; }
+
+    /// <summary>
+    /// Optional pre-rendered <see cref="ImageSource"/> for this result.
+    /// When set, takes precedence over <see cref="IconOrGlyph"/>.
+    /// </summary>
+    /// <remarks>
+    /// The assigned <see cref="ImageSource"/> must be frozen (<see cref="System.Windows.Freezable.Freeze"/>)
+    /// so it can be safely created on background query threads and does not retain WPF change-tracking handlers.
+    /// </remarks>
+    public ImageSource? Icon { get; set; }
 
     /// <summary>
     /// The path to an overlay image rendered on the bottom-left of the result's icon.

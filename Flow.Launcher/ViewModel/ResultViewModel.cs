@@ -20,13 +20,15 @@ public partial class ResultViewModel : ObservableObject
     [ObservableProperty]
     public partial Func<Point?>? GetScreenCenterPoint { get; set; }
 
-    public Visibility ShowIcon => !string.IsNullOrEmpty(Result.IconOrGlyph) && ShowGlyph != Visibility.Visible
+    public Visibility ShowIcon => Result.Icon is not null
+        || (!string.IsNullOrEmpty(Result.IconOrGlyph) && ShowGlyph != Visibility.Visible)
         ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ShowOverlayImage => !string.IsNullOrEmpty(Result.OverlayImagePath)
         ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ShowPreviewImage => !string.IsNullOrEmpty(Result.Preview.PreviewImagePath)
         ? Visibility.Visible : ShowIcon;
-    public Visibility ShowGlyph => GlyphUtils.IsGlyph(Result.IconOrGlyph) ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ShowGlyph => Result.Icon is null && GlyphUtils.IsGlyph(Result.IconOrGlyph)
+        ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ShowSubTitle => string.IsNullOrEmpty(Result.SubTitle) ? Visibility.Collapsed : Visibility.Visible;
     public Visibility ShowHotkey => Result.Hotkey is { Hotkey.IsValid: true } ? Visibility.Visible : Visibility.Collapsed;
     public IReadOnlyList<string> HotkeyDisplayParts =>
@@ -64,8 +66,8 @@ public partial class ResultViewModel : ObservableObject
         PluginID = pluginId;
         Score = score ?? result.Score;
 
-        Image = _imageLoader.LoadingIcon;
-        PreviewImage = _imageLoader.LoadingIcon;
+        Image = Result.Icon ?? _imageLoader.LoadingIcon;
+        PreviewImage = Result.Icon ?? _imageLoader.LoadingIcon;
     }
 
     public async Task LoadImageAsync()
@@ -73,7 +75,7 @@ public partial class ResultViewModel : ObservableObject
         if (Interlocked.Exchange(ref _imageLoadStarted, 1) != 0)
             return;
 
-        if (ShowIcon == Visibility.Visible)
+        if (Result.Icon is null && ShowIcon == Visibility.Visible)
             Image = await _imageLoader.LoadAsync(Result.IconOrGlyph!, false);
 
         if (ShowOverlayImage == Visibility.Visible)
@@ -86,8 +88,8 @@ public partial class ResultViewModel : ObservableObject
             return;
 
         string? imagePath = Result.Preview.PreviewImagePath ?? Result.IconOrGlyph;
-        if (ShowPreviewImage == Visibility.Visible)
-            PreviewImage = await _imageLoader.LoadAsync(imagePath!, true);
+        if (!string.IsNullOrEmpty(imagePath) && (Result.Preview.PreviewImagePath is not null || Result.Icon is null) && ShowPreviewImage == Visibility.Visible)
+            PreviewImage = await _imageLoader.LoadAsync(imagePath, true);
     }
 
     public override bool Equals(object? obj)

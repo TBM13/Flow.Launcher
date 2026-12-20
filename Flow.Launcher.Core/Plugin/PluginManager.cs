@@ -16,6 +16,7 @@ public class PluginManager : IAsyncDisposable
     private static readonly PluginMetadata[] DefaultPlugins =
     [
         Launcher.Plugin.Calculator.PluginMetadataDefinition.Metadata,
+        Launcher.Plugin.ColorPicker.PluginMetadataDefinition.Metadata,
         Launcher.Plugin.MagicQuery.PluginMetadataDefinition.Metadata,
         Launcher.Plugin.Explorer.PluginMetadataDefinition.Metadata,
         Launcher.Plugin.PluginIndicator.PluginMetadataDefinition.Metadata,

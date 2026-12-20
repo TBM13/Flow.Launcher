@@ -1,0 +1,78 @@
+<UserControl
+    x:Class="Flow.Launcher.Plugin.ColorPicker.Views.ColorPickerSettings"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:pluginsdk="http://schemas.flowlauncher.com/pluginsdk"
+    xmlns:vm="clr-namespace:Flow.Launcher.Plugin.ColorPicker.ViewModels"
+    d:DataContext="{d:DesignInstance vm:SettingsViewModel}"
+    d:DesignHeight="450"
+    d:DesignWidth="700"
+    mc:Ignorable="d">
+
+    <StackPanel>
+        <pluginsdk:SettingsCard Description="Color format copied to the clipboard when picking a color." Header="Default color format">
+            <ComboBox
+                MinWidth="140"
+                ItemsSource="{Binding AvailableFormats}"
+                SelectedItem="{Binding SelectedDefaultFormat, Mode=TwoWay}" />
+        </pluginsdk:SettingsCard>
+
+        <pluginsdk:SettingsCard Description="Prefix hexadecimal values with '#' (e.g. #093efc instead of 093efc)." Header="Include '#' prefix in HEX">
+            <pluginsdk:ToggleSwitch IsChecked="{Binding Settings.IncludeHashInHex, Mode=TwoWay}" />
+        </pluginsdk:SettingsCard>
+
+        <pluginsdk:SettingsCard Description="Display hexadecimal digits in uppercase (e.g. #093EFC)." Header="Uppercase HEX">
+            <pluginsdk:ToggleSwitch IsChecked="{Binding Settings.UppercaseHex, Mode=TwoWay}" />
+        </pluginsdk:SettingsCard>
+
+        <pluginsdk:SettingsCard Description="Display the color's name beneath the value in the mouse preview." Header="Show color name in cursor preview">
+            <pluginsdk:ToggleSwitch IsChecked="{Binding Settings.ShowColorNameInPreview, Mode=TwoWay}" />
+        </pluginsdk:SettingsCard>
+
+        <pluginsdk:SettingsCard Description="Choose which color formats are shown in the Color Editor and preview panel." Header="Color formats">
+            <WrapPanel MaxWidth="360" HorizontalAlignment="Right">
+                <CheckBox
+                    Margin="0 2 14 2"
+                    Content="HEX"
+                    IsChecked="{Binding Settings.ShowHexFormat, Mode=TwoWay}" />
+                <CheckBox
+                    Margin="0 2 14 2"
+                    Content="RGB"
+                    IsChecked="{Binding Settings.ShowRgbFormat, Mode=TwoWay}" />
+                <CheckBox
+                    Margin="0 2 14 2"
+                    Content="HSL"
+                    IsChecked="{Binding Settings.ShowHslFormat, Mode=TwoWay}" />
+                <CheckBox
+                    Margin="0 2 14 2"
+                    Content="HSV"
+                    IsChecked="{Binding Settings.ShowHsvFormat, Mode=TwoWay}" />
+                <CheckBox
+                    Margin="0 2 14 2"
+                    Content="CMYK"
+                    IsChecked="{Binding Settings.ShowCmykFormat, Mode=TwoWay}" />
+                <CheckBox
+                    Margin="0 2 14 2"
+                    Content="VEC4"
+                    IsChecked="{Binding Settings.ShowVec4Format, Mode=TwoWay}" />
+                <CheckBox
+                    Margin="0 2 14 2"
+                    Content="HEX (0x)"
+                    IsChecked="{Binding Settings.ShowHexIntegerFormat, Mode=TwoWay}" />
+                <CheckBox
+                    Margin="0 2 0 2"
+                    Content="DEC"
+                    IsChecked="{Binding Settings.ShowDecimalFormat, Mode=TwoWay}" />
+            </WrapPanel>
+        </pluginsdk:SettingsCard>
+
+        <pluginsdk:SettingsCard Description="{Binding HistorySummary}" Header="Color history">
+            <Button
+                Click="ClearHistory_Click"
+                Content="Clear history"
+                IsEnabled="{Binding HasHistory}" />
+        </pluginsdk:SettingsCard>
+    </StackPanel>
+</UserControl>

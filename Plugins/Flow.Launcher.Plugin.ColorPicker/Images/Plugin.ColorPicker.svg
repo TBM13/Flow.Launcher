@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    
+    <filter id="collarShadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#1A2632" flood-opacity="0.28" />
+    </filter>
+
+    <filter id="innerShadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-color="#1A2632" flood-opacity="0.18" />
+    </filter>
+
+    
+    <linearGradient id="slateGrey" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#879098" />
+      <stop offset="100%" stop-color="#68737C" />
+    </linearGradient>
+
+    
+    <linearGradient id="offWhite" x1="0%" y1="0%" x2="100%" y2="10%">
+      <stop offset="0%" stop-color="#F5F7F9" />
+      <stop offset="100%" stop-color="#DCE1E6" />
+    </linearGradient>
+
+    
+    <linearGradient id="fluentBlue" x1="0%" y1="0%" x2="100%" y2="15%">
+      <stop offset="0%" stop-color="#1265AE" />
+      <stop offset="100%" stop-color="#084B8A" />
+    </linearGradient>
+
+    
+    <linearGradient id="deepNavy" x1="0%" y1="0%" x2="100%" y2="20%">
+      <stop offset="0%" stop-color="#003E78" />
+      <stop offset="100%" stop-color="#002D5A" />
+    </linearGradient>
+
+    
+    <linearGradient id="warmGold" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F3D49C" />
+      <stop offset="100%" stop-color="#EBC888" />
+    </linearGradient>
+
+    
+    <clipPath id="innerChannelClip">
+      <path d="M -11.5 -9 L -11.5 27 C -11.5 36, -5.5 40, -3.5 47 A 3.5 3.5 0 0 0 3.5 47 C 5.5 40, 11.5 36, 11.5 27 L 11.5 -9 Z" />
+    </clipPath>
+  </defs>
+
+  
+  <g transform="translate(64, 64) rotate(45)">
+    <path d="M -16.5 -14 L -16.5 -49.5 A 16.5 16.5 0 0 1 16.5 -49.5 L 16.5 -14 Z" fill="url(#fluentBlue)" />
+  </g>
+
+  
+  <g transform="translate(64, 64) rotate(45)">
+    <path d="M -17 -12 L -17 28 C -17 41, -6 45, -6 56 L -6 63.5 A 6 6 0 0 0 6 63.5 L 6 56 C 6 45, 17 41, 17 28 L 17 -12 Z" fill="url(#slateGrey)" />
+  </g>
+
+  
+  <g filter="url(#innerShadow)">
+    <g transform="translate(64, 64) rotate(45)">
+      <path d="M -11.5 -9 L -11.5 27 C -11.5 36, -5.5 40, -3.5 47 A 3.5 3.5 0 0 0 3.5 47 C 5.5 40, 11.5 36, 11.5 27 L 11.5 -9 Z" fill="url(#offWhite)" />
+      <g clip-path="url(#innerChannelClip)">
+        <path d="M -20 34.14 L 20 -5.86 L 20 60 L -20 60 Z" fill="url(#warmGold)" />
+      </g>
+    </g>
+  </g>
+
+  
+  <g filter="url(#collarShadow)">
+    <g transform="translate(64, 64) rotate(45)">
+      <rect x="-26" y="-22" width="52" height="14" rx="7" fill="url(#deepNavy)" />
+    </g>
+  </g>
+</svg>

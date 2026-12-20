@@ -1,0 +1,765 @@
+<Window
+    x:Class="Flow.Launcher.Plugin.ColorPicker.UI.ColorEditorWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:pluginsdk="http://schemas.flowlauncher.com/pluginsdk"
+    xmlns:ui="clr-namespace:Flow.Launcher.Plugin.ColorPicker.UI"
+    Title="Color Picker"
+    Width="420"
+    Height="390"
+    MinWidth="420"
+    MinHeight="390"
+    MaxWidth="420"
+    MaxHeight="390"
+    d:DataContext="{d:DesignInstance Type=ui:ColorEditorViewModel}"
+    Background="Transparent"
+    Icon="pack://application:,,,/Images/app.png"
+    Loaded="Window_Loaded"
+    PreviewKeyDown="Window_PreviewKeyDown"
+    ResizeMode="CanResize"
+    ShowInTaskbar="False"
+    SnapsToDevicePixels="True"
+    TextOptions.TextFormattingMode="Display"
+    Topmost="True"
+    UseLayoutRounding="True"
+    WindowStartupLocation="Manual"
+    WindowStyle="None"
+    mc:Ignorable="d">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome
+            CaptionHeight="38"
+            GlassFrameThickness="-1"
+            ResizeBorderThickness="0" />
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+        <!--  Updated dynamically on theme changes for crisp opaque Fluent slider thumbs  -->
+        <SolidColorBrush x:Key="ThumbOuterFill" Color="#454545" />
+        <SolidColorBrush x:Key="ThumbOuterBorder" Color="#26FFFFFF" />
+
+        <!--  Gradient HSV Slider Style with Windows 11 Fluent 2 thumb  -->
+        <Style x:Key="ColorGradientSliderStyle" TargetType="{x:Type Slider}">
+            <Setter Property="Height" Value="24" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="IsMoveToPointEnabled" Value="False" />
+            <Setter Property="Focusable" Value="True" />
+            <EventSetter Event="PreviewMouseLeftButtonDown" Handler="ColorSlider_PreviewMouseLeftButtonDown" />
+            <EventSetter Event="PreviewMouseMove" Handler="ColorSlider_PreviewMouseMove" />
+            <EventSetter Event="PreviewMouseLeftButtonUp" Handler="ColorSlider_PreviewMouseLeftButtonUp" />
+            <EventSetter Event="LostMouseCapture" Handler="ColorSlider_LostMouseCapture" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Slider}">
+                        <Grid Background="Transparent" VerticalAlignment="Stretch">
+                            <Grid VerticalAlignment="Center">
+                            <Border
+                                Height="10"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="#26FFFFFF"
+                                BorderThickness="1"
+                                CornerRadius="5"
+                                SnapsToDevicePixels="True" />
+                            <Track x:Name="PART_Track">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="Slider.DecreaseLarge" Opacity="0" />
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="Slider.IncreaseLarge" Opacity="0" />
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Width="20" Height="20" Cursor="Hand">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="{x:Type Thumb}">
+                                                <Grid Width="20" Height="20">
+                                                    <Ellipse
+                                                        x:Name="OuterCircle"
+                                                        Width="20"
+                                                        Height="20"
+                                                        Fill="{DynamicResource ThumbOuterFill}"
+                                                        Stroke="{DynamicResource ThumbOuterBorder}"
+                                                        StrokeThickness="1">
+                                                        <Ellipse.Effect>
+                                                            <DropShadowEffect
+                                                                BlurRadius="3"
+                                                                Direction="270"
+                                                                Opacity="0.24"
+                                                                ShadowDepth="1"
+                                                                Color="#000000" />
+                                                        </Ellipse.Effect>
+                                                    </Ellipse>
+                                                    <Ellipse
+                                                        x:Name="InnerDot"
+                                                        Width="10"
+                                                        Height="10"
+                                                        Fill="{DynamicResource AccentFillColorDefaultBrush}" />
+                                                </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="InnerDot" Property="Width" Value="14" />
+                                                        <Setter TargetName="InnerDot" Property="Height" Value="14" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsDragging" Value="True">
+                                                        <Setter TargetName="InnerDot" Property="Width" Value="8" />
+                                                        <Setter TargetName="InnerDot" Property="Height" Value="8" />
+                                                        <Setter TargetName="InnerDot" Property="Opacity" Value="0.85" />
+                                                    </Trigger>
+                                                    <DataTrigger Binding="{Binding IsMouseCaptured, RelativeSource={RelativeSource AncestorType={x:Type Slider}}}" Value="True">
+                                                        <Setter TargetName="InnerDot" Property="Width" Value="8" />
+                                                        <Setter TargetName="InnerDot" Property="Height" Value="8" />
+                                                        <Setter TargetName="InnerDot" Property="Opacity" Value="0.85" />
+                                                    </DataTrigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                            </Grid>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  History pagination chevron button  -->
+        <Style x:Key="HistoryNavButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border
+                            x:Name="Bg"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                                <Setter Property="Opacity" Value="0.45" />
+                                <Setter Property="Cursor" Value="Arrow" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Shade Bar Segment Button  -->
+        <Style x:Key="ShadeSegmentButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Grid Background="{TemplateBinding Background}">
+                            <Border
+                                x:Name="HoverHighlight"
+                                Background="#00FFFFFF"
+                                BorderBrush="Transparent"
+                                BorderThickness="1.5" />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="HoverHighlight" Property="Background" Value="#1EFFFFFF" />
+                                <Setter TargetName="HoverHighlight" Property="BorderBrush" Value="#AAFFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="HoverHighlight" Property="Background" Value="#30000000" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Format Card Button  -->
+        <Style x:Key="FormatCardCopyButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border
+                            x:Name="Bg"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Titlebar Close Button  -->
+        <Style x:Key="TitleCloseButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Width" Value="44" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border
+                            x:Name="Bg"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="0 8 0 0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#C42B1C" />
+                                <Setter Property="Foreground" Value="#FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#B02619" />
+                                <Setter Property="Foreground" Value="#FFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border
+        x:Name="RootBorder"
+        Background="Transparent"
+        BorderThickness="0">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="38" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!--  Title bar  -->
+            <Grid Grid.Row="0">
+                <StackPanel
+                    Margin="14 0 0 0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal">
+                    <Image
+                        Width="16"
+                        Height="16"
+                        Margin="0 0 10 0"
+                        RenderOptions.BitmapScalingMode="HighQuality"
+                        Source="pack://application:,,,/Images/app.png" />
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        FontSize="13"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="Color Picker" />
+                </StackPanel>
+
+                <Button
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Click="CloseButton_Click"
+                    Style="{StaticResource TitleCloseButtonStyle}"
+                    ToolTip="Close (Esc)">
+                    <pluginsdk:FontIcon FontSize="10" Glyph="&#xE8BB;" />
+                </Button>
+            </Grid>
+
+            <!--  Top toolbar: Pick button + Color history circles (no settings button)  -->
+            <Grid Grid.Row="1" Margin="16 6 16 14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Button
+                    Grid.Column="0"
+                    Height="34"
+                    Margin="0 0 14 0"
+                    Padding="12 0 14 0"
+                    Click="PickButton_Click"
+                    Cursor="Hand">
+                    <StackPanel Orientation="Horizontal">
+                        <pluginsdk:FontIcon
+                            Margin="0 0 8 0"
+                            VerticalAlignment="Center"
+                            FontSize="14"
+                            Glyph="&#xEF3C;" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontSize="13"
+                            FontWeight="Medium"
+                            Text="Pick" />
+                    </StackPanel>
+                </Button>
+
+                <Grid Grid.Column="1" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Button
+                        Grid.Column="0"
+                        Margin="0 0 4 0"
+                        Click="PrevHistoryPage_Click"
+                        IsEnabled="{Binding CanGoPrevHistoryPage}"
+                        Style="{StaticResource HistoryNavButtonStyle}"
+                        ToolTip="{Binding PrevHistoryPageToolTip}">
+                        <pluginsdk:FontIcon FontSize="11" Glyph="&#xE76B;" />
+                    </Button>
+
+                    <ItemsControl
+                        Grid.Column="1"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        ItemsSource="{Binding HistoryItems}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel VerticalAlignment="Center" Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type ui:ColorHistoryItem}">
+                                <Button
+                                    Margin="3 0"
+                                    Padding="0"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Click="HistoryItem_Click"
+                                    Cursor="Hand"
+                                    Tag="{Binding}"
+                                    ToolTip="{Binding ToolTip}">
+                                    <Button.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem
+                                                Click="RemoveHistoryItem_Click"
+                                                Header="Remove from history"
+                                                Tag="{Binding}" />
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="{x:Type Button}">
+                                            <Grid Width="30" Height="30">
+                                                <!--  Outer selection ring  -->
+                                                <Ellipse
+                                                    x:Name="SelectionRing"
+                                                    Width="30"
+                                                    Height="30"
+                                                    Stroke="{DynamicResource TextFillColorPrimaryBrush}"
+                                                    StrokeThickness="1.75"
+                                                    Visibility="{Binding IsSelected, Converter={StaticResource BoolToVis}}" />
+                                                <!--  Color circle  -->
+                                                <Ellipse
+                                                    x:Name="ColorCircle"
+                                                    Width="22"
+                                                    Height="22"
+                                                    Fill="{Binding FillBrush}"
+                                                    Stroke="{Binding OutlineBrush}"
+                                                    StrokeThickness="1" />
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="ColorCircle" Property="Width" Value="24" />
+                                                    <Setter TargetName="ColorCircle" Property="Height" Value="24" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <Button
+                        Grid.Column="2"
+                        Margin="4 0 0 0"
+                        Click="NextHistoryPage_Click"
+                        IsEnabled="{Binding CanGoNextHistoryPage}"
+                        Style="{StaticResource HistoryNavButtonStyle}"
+                        ToolTip="{Binding NextHistoryPageToolTip}">
+                        <pluginsdk:FontIcon FontSize="11" Glyph="&#xE76C;" />
+                    </Button>
+                </Grid>
+            </Grid>
+
+            <!--  Main area: Left shade strip + Right format cards  -->
+            <Grid Grid.Row="2" Margin="16 0 4 16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="26" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!--  Left vertical color shades strip  -->
+                <Border
+                    Grid.Column="0"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    ClipToBounds="True"
+                    CornerRadius="5">
+                    <Grid x:Name="ShadeGrid" SizeChanged="ShadeGrid_SizeChanged">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="2.2*" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Button
+                            Grid.Row="0"
+                            Background="{Binding ShadeLighter2.FillBrush}"
+                            Click="ShadeButton_Click"
+                            Style="{StaticResource ShadeSegmentButtonStyle}"
+                            Tag="{Binding ShadeLighter2}" />
+                        <Button
+                            Grid.Row="1"
+                            Background="{Binding ShadeLighter1.FillBrush}"
+                            Click="ShadeButton_Click"
+                            Style="{StaticResource ShadeSegmentButtonStyle}"
+                            Tag="{Binding ShadeLighter1}" />
+                        <Button
+                            Grid.Row="2"
+                            Background="{Binding ShadeCenter.FillBrush}"
+                            Click="ShadeButton_Click"
+                            Style="{StaticResource ShadeSegmentButtonStyle}"
+                            Tag="{Binding ShadeCenter}">
+                            <pluginsdk:FontIcon
+                                FontSize="11"
+                                Foreground="{Binding ShadeCenter.ForegroundBrush}"
+                                Glyph="&#xE70F;"
+                                Opacity="0.7" />
+                        </Button>
+                        <Button
+                            Grid.Row="3"
+                            Background="{Binding ShadeDarker1.FillBrush}"
+                            Click="ShadeButton_Click"
+                            Style="{StaticResource ShadeSegmentButtonStyle}"
+                            Tag="{Binding ShadeDarker1}" />
+                        <Button
+                            Grid.Row="4"
+                            Background="{Binding ShadeDarker2.FillBrush}"
+                            Click="ShadeButton_Click"
+                            Style="{StaticResource ShadeSegmentButtonStyle}"
+                            Tag="{Binding ShadeDarker2}" />
+                    </Grid>
+                </Border>
+
+                <!--  Right scrollable color format rows  -->
+                <ScrollViewer
+                    x:Name="FormatsScrollViewer"
+                    Grid.Column="2"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
+                    <ItemsControl Margin="0 0 14 0" ItemsSource="{Binding FormatItems}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type ui:ColorFormatItem}">
+                                <Border
+                                    Margin="0 0 0 8"
+                                    Padding="14 9 8 9"
+                                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Cursor="Hand"
+                                    MouseLeftButtonUp="FormatCard_MouseLeftButtonUp"
+                                    Tag="{Binding}"
+                                    ToolTip="Click to copy">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="64" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock
+                                            Grid.Column="0"
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            FontWeight="SemiBold"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                            Text="{Binding Label}" />
+
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            FontSize="14"
+                                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                            Text="{Binding Value}"
+                                            TextTrimming="CharacterEllipsis" />
+
+                                        <Button
+                                            Grid.Column="2"
+                                            Click="CopyFormatButton_Click"
+                                            Style="{StaticResource FormatCardCopyButtonStyle}"
+                                            Tag="{Binding}"
+                                            ToolTip="Copy to clipboard">
+                                            <Grid>
+                                                <pluginsdk:FontIcon
+                                                    FontSize="14"
+                                                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                    Glyph="&#xE8C8;">
+                                                    <pluginsdk:FontIcon.Style>
+                                                        <Style TargetType="{x:Type pluginsdk:FontIcon}">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsCopied}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </pluginsdk:FontIcon.Style>
+                                                </pluginsdk:FontIcon>
+                                                <pluginsdk:FontIcon
+                                                    FontSize="14"
+                                                    Foreground="#22C55E"
+                                                    Glyph="&#xE73E;"
+                                                    Visibility="{Binding IsCopied, Converter={StaticResource BoolToVis}}" />
+                                            </Grid>
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+
+            <!--  Fine-Tune HSV / RGB / HEX Overlay (matching Pic 3)  -->
+            <Grid
+                Grid.Row="1"
+                Grid.RowSpan="2"
+                Background="#66000000"
+                MouseLeftButtonDown="FineTuneBackdrop_MouseLeftButtonDown"
+                Visibility="{Binding IsFineTuneOpen, Converter={StaticResource BoolToVis}}">
+                <Border
+                    Width="352"
+                    Margin="0 16 0 14"
+                    Padding="18 16"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
+                    BorderBrush="{DynamicResource SurfaceStrokeColorFlyoutBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    MouseLeftButtonDown="FineTuneCard_MouseLeftButtonDown">
+                    <Border.Effect>
+                        <DropShadowEffect
+                            BlurRadius="24"
+                            Direction="270"
+                            Opacity="0.55"
+                            ShadowDepth="6"
+                            Color="#000000" />
+                    </Border.Effect>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="40" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!--  H Slider  -->
+                        <TextBlock
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            FontSize="13"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="H" />
+                        <Slider
+                            Grid.Row="0"
+                            Grid.Column="1"
+                            Margin="0 4"
+                            Maximum="360"
+                            Minimum="0"
+                            Style="{StaticResource ColorGradientSliderStyle}"
+                            Value="{Binding EditHue, Mode=TwoWay}">
+                            <Slider.Background>
+                                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                    <GradientStop Offset="0.000" Color="#FFFF0000" />
+                                    <GradientStop Offset="0.167" Color="#FFFFFF00" />
+                                    <GradientStop Offset="0.333" Color="#FF00FF00" />
+                                    <GradientStop Offset="0.500" Color="#FF00FFFF" />
+                                    <GradientStop Offset="0.667" Color="#FF0000FF" />
+                                    <GradientStop Offset="0.833" Color="#FFFF00FF" />
+                                    <GradientStop Offset="1.000" Color="#FFFF0000" />
+                                </LinearGradientBrush>
+                            </Slider.Background>
+                        </Slider>
+
+                        <!--  S Slider  -->
+                        <TextBlock
+                            Grid.Row="1"
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            FontSize="13"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="S" />
+                        <Slider
+                            Grid.Row="1"
+                            Grid.Column="1"
+                            Margin="0 6"
+                            Maximum="100"
+                            Minimum="0"
+                            Style="{StaticResource ColorGradientSliderStyle}"
+                            Value="{Binding EditSaturation, Mode=TwoWay}">
+                            <Slider.Background>
+                                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                    <GradientStop Offset="0" Color="{Binding SaturationStartColor}" />
+                                    <GradientStop Offset="1" Color="{Binding SaturationEndColor}" />
+                                </LinearGradientBrush>
+                            </Slider.Background>
+                        </Slider>
+
+                        <!--  V Slider  -->
+                        <TextBlock
+                            Grid.Row="2"
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            FontSize="13"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="V" />
+                        <Slider
+                            Grid.Row="2"
+                            Grid.Column="1"
+                            Margin="0 6"
+                            Maximum="100"
+                            Minimum="0"
+                            Style="{StaticResource ColorGradientSliderStyle}"
+                            Value="{Binding EditValue, Mode=TwoWay}">
+                            <Slider.Background>
+                                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                    <GradientStop Offset="0" Color="#FF000000" />
+                                    <GradientStop Offset="1" Color="{Binding ValueEndColor}" />
+                                </LinearGradientBrush>
+                            </Slider.Background>
+                        </Slider>
+
+                        <!--  RGB Inputs  -->
+                        <TextBlock
+                            Grid.Row="3"
+                            Grid.Column="0"
+                            Margin="0 10 0 0"
+                            VerticalAlignment="Center"
+                            FontSize="13"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="RGB" />
+                        <Grid
+                            Grid.Row="3"
+                            Grid.Column="1"
+                            Margin="0 10 0 0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                Grid.Column="0"
+                                MaxLength="3"
+                                Text="{Binding EditRText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                ToolTip="Red (0-255)" />
+                            <TextBox
+                                Grid.Column="2"
+                                MaxLength="3"
+                                Text="{Binding EditGText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                ToolTip="Green (0-255)" />
+                            <TextBox
+                                Grid.Column="4"
+                                MaxLength="3"
+                                Text="{Binding EditBText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                ToolTip="Blue (0-255)" />
+                        </Grid>
+
+                        <!--  HEX Input + Live Preview Swatch  -->
+                        <TextBlock
+                            Grid.Row="4"
+                            Grid.Column="0"
+                            Margin="0 10 0 0"
+                            VerticalAlignment="Center"
+                            FontSize="13"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="HEX" />
+                        <Grid
+                            Grid.Row="4"
+                            Grid.Column="1"
+                            Margin="0 10 0 0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="34" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                Grid.Column="0"
+                                MaxLength="9"
+                                Text="{Binding EditHexText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                ToolTip="Hex color value" />
+                            <Border
+                                Grid.Column="2"
+                                Height="32"
+                                Background="{Binding EditPreviewBrush}"
+                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                ToolTip="Preview" />
+                        </Grid>
+
+                        <!--  Select Commit Button  -->
+                        <Button
+                            Grid.Row="5"
+                            Grid.Column="0"
+                            Grid.ColumnSpan="2"
+                            Height="36"
+                            Margin="0 16 0 0"
+                            Click="SelectFineTuneButton_Click"
+                            Content="Select"
+                            Cursor="Hand"
+                            Style="{DynamicResource AccentButtonStyle}" />
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>
