@@ -51,7 +51,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         ISettingsAPI settings,
         PluginManager pluginManager,
         IImageLoader imageLoader,
-        IStringMatcher stringMatcher)
+        IStringMatcher stringMatcher,
+        IClipboardAPI clipboard)
         : this(
             loggerFactory,
             settings,
@@ -60,7 +61,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             stringMatcher,
             new JsonStorage<UserSelectedRecord>(
                 loggerFactory, Path.Combine(DataLocation.SettingsDirectory, "UserSelectedRecord.json")),
-            static text => IPublicAPI.Instance.CopyToClipboard(text, directCopy: false))
+            text => clipboard.Copy(text, directCopy: false))
     {
     }
 

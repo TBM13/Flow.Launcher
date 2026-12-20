@@ -54,8 +54,8 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
     public ValueTask InitAsync(PluginInitContext context)
     {
         _context = context;
-        _matcher = context.API.StringMatcher;
-        _settings = context.API.LoadSettingJsonStorage<Settings.Settings>();
+        _matcher = context.StringMatcher;
+        _settings = context.Storage.LoadSettings<Settings.Settings>();
         _viewModel = new SettingsViewModel(_settings);
 
         _notificationRegistration = DeviceHelper.RegisterDeviceNotification(InvalidateCache);
@@ -367,7 +367,7 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
             AddSelectedCount = addSelectedCount,
             Action = _ =>
             {
-                _context.API.ChangeQuery(navigateQuery);
+                _context.Launcher.ChangeQuery(navigateQuery);
                 return false;
             }
         };
@@ -447,7 +447,7 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
         catch (Exception ex)
         {
             _context.Logger.LogError(ex, $"Failed to open properties for device '{device.InstanceId}'");
-            _context.API.ShowMsgError("Failed to open device properties", ex.Message);
+            _context.Notifications.ShowError("Failed to open device properties", ex.Message);
             return false;
         }
     }
@@ -466,19 +466,19 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
             if (result.ExitCode != 0)
             {
                 _context.Logger.LogError($"pnputil exited with code {result.ExitCode} while trying to {actionDescription}");
-                _context.API.ShowMsgError($"Failed to {actionDescription}", $"pnputil returned exit code {result.ExitCode}.");
+                _context.Notifications.ShowError($"Failed to {actionDescription}", $"pnputil returned exit code {result.ExitCode}.");
                 return false;
             }
         }
         catch (Exception ex)
         {
             _context.Logger.LogError(ex, $"Failed to {actionDescription}");
-            _context.API.ShowMsgError($"Failed to {actionDescription}", ex.Message);
+            _context.Notifications.ShowError($"Failed to {actionDescription}", ex.Message);
             return false;
         }
 
         InvalidateCache();
-        _context.API.ReQuery();
+        _context.Launcher.ReQuery();
         return true;
     }
 

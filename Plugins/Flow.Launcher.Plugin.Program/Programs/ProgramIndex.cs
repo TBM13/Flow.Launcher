@@ -57,12 +57,12 @@ internal sealed class ProgramIndex : IAsyncDisposable
         TryDeleteLegacyCacheFile(Path.Combine(cacheDir, "Win32.cache"));
         TryDeleteLegacyCacheFile(Path.Combine(cacheDir, "UWP.cache"));
 
-        _win32Cache = await _context.API
-            .LoadCacheBinaryStorageAsync<Win32ProgramCache>(Win32CacheName, cacheDir)
+        _win32Cache = await _context.Storage
+            .LoadCacheAsync<Win32ProgramCache>(Win32CacheName, cacheDir)
             .ConfigureAwait(false);
 
-        _uwpCache = await _context.API
-            .LoadCacheBinaryStorageAsync<UwpProgramCache>(UwpCacheName, cacheDir)
+        _uwpCache = await _context.Storage
+            .LoadCacheAsync<UwpProgramCache>(UwpCacheName, cacheDir)
             .ConfigureAwait(false);
 
         RebuildActivePrograms();
@@ -142,7 +142,7 @@ internal sealed class ProgramIndex : IAsyncDisposable
                         ct).ConfigureAwait(false);
 
                     _uwpCache.Programs = uwps;
-                    _context.API.SaveCacheBinaryStorage<UwpProgramCache>(UwpCacheName, cacheDir);
+                    _context.Storage.SaveCache<UwpProgramCache>(UwpCacheName, cacheDir);
                 }
 
                 if (includeWin32)
@@ -153,11 +153,11 @@ internal sealed class ProgramIndex : IAsyncDisposable
                         ct).ConfigureAwait(false);
 
                     _win32Cache.Programs = win32s;
-                    _context.API.SaveCacheBinaryStorage<Win32ProgramCache>(Win32CacheName, cacheDir);
+                    _context.Storage.SaveCache<Win32ProgramCache>(Win32CacheName, cacheDir);
                 }
 
                 _settings.LastIndexTime = DateTime.Now;
-                _context.API.SaveSettingJsonStorage<Settings.Settings>();
+                _context.Storage.SaveSettings<Settings.Settings>();
                 RebuildActivePrograms();
             }
             catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
@@ -216,8 +216,8 @@ internal sealed class ProgramIndex : IAsyncDisposable
             return;
 
         IndexStateChanged?.Invoke();
-        _context.API.SaveSettingJsonStorage<Settings.Settings>();
-        _context.API.ReQuery();
+        _context.Storage.SaveSettings<Settings.Settings>();
+        _context.Launcher.ReQuery();
     }
 
     public void UnhideProgram(ProgramSource source)
@@ -237,8 +237,8 @@ internal sealed class ProgramIndex : IAsyncDisposable
             return;
 
         IndexStateChanged?.Invoke();
-        _context.API.SaveSettingJsonStorage<Settings.Settings>();
-        _context.API.ReQuery();
+        _context.Storage.SaveSettings<Settings.Settings>();
+        _context.Launcher.ReQuery();
     }
 
     public void UnhideAllPrograms()
@@ -261,8 +261,8 @@ internal sealed class ProgramIndex : IAsyncDisposable
             return;
 
         IndexStateChanged?.Invoke();
-        _context.API.SaveSettingJsonStorage<Settings.Settings>();
-        _context.API.ReQuery();
+        _context.Storage.SaveSettings<Settings.Settings>();
+        _context.Launcher.ReQuery();
     }
 
     public void RefreshFileWatchers()

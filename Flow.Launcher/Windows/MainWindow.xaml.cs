@@ -26,6 +26,8 @@ public partial class MainWindow : Window
     private readonly MainViewModel _vm;
     private readonly ISettingsAPI _settings;
     private readonly HotkeyManager _hotkeyManager;
+    private readonly ILauncherAPI _launcher;
+    private readonly IClipboardAPI _clipboard;
 
     private HwndSource? _hwndSource;
     private int _initialWidth;
@@ -43,12 +45,16 @@ public partial class MainWindow : Window
         Logger<MainWindow> logger,
         MainViewModel viewModel,
         ISettingsAPI settings,
-        HotkeyManager hotkeyManager)
+        HotkeyManager hotkeyManager,
+        ILauncherAPI launcher,
+        IClipboardAPI clipboard)
     {
         _logger = logger;
         _vm = viewModel;
         _settings = settings;
         _hotkeyManager = hotkeyManager;
+        _launcher = launcher;
+        _clipboard = clipboard;
         DataContext = _vm;
 
         InitializeComponent();
@@ -378,7 +384,7 @@ public partial class MainWindow : Window
     private void OnContextMenusForSettingsClick(object sender, RoutedEventArgs e)
     {
         _vm.Hide();
-        IPublicAPI.Instance.OpenSettingDialog();
+        _launcher.OpenSettings();
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -551,11 +557,11 @@ public partial class MainWindow : Window
         if (QueryTextBox.SelectionLength == 0 && result != null)
         {
             string copyText = result.CopyText;
-            IPublicAPI.Instance.CopyToClipboard(copyText, directCopy: true);
+            _clipboard.Copy(copyText, directCopy: true);
         }
         else if (!string.IsNullOrEmpty(QueryTextBox.Text))
         {
-            IPublicAPI.Instance.CopyToClipboard(QueryTextBox.SelectedText, showDefaultNotification: false);
+            _clipboard.Copy(QueryTextBox.SelectedText, showDefaultNotification: false);
         }
     }
 

@@ -26,7 +26,7 @@ public enum PluginDisplayMode
 
 public partial class SettingsPluginsViewModel(
     ILoggerFactory loggerFactory, ISettingsAPI settings, IImageLoader imageLoader,
-    PluginManager pluginManager, HotkeyManager hotkeyManager) : BaseSettingsPageViewModel, IDisposable
+    PluginManager pluginManager, HotkeyManager hotkeyManager, INotificationAPI notifications) : BaseSettingsPageViewModel, IDisposable
 {
     public override string Title => "Plugins";
     public override string IconPath => "pack://application:,,,/Images/plugins.png";
@@ -37,6 +37,8 @@ public partial class SettingsPluginsViewModel(
             new(loggerFactory),
             imageLoader,
             hotkeyManager,
+            notifications,
+            pluginManager,
             plugin,
             settings.PluginSettings.GetPluginSettings(plugin.ID)
                 ?? throw new InvalidOperationException($"Settings not found for plugin '{plugin.ID}'")))];

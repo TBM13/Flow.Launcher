@@ -1,0 +1,120 @@
+using Flow.Launcher.PluginSDK.API;
+using Flow.Launcher.PluginSDK.Hotkeys;
+using Flow.Launcher.PluginSDK.Plugins;
+
+namespace Flow.Launcher.Tests.TestUtilities;
+
+internal sealed class FakeLauncherAPI : ILauncherAPI
+{
+    public bool IsMainWindowVisible { get; set; }
+    public string? LastChangedQuery { get; private set; }
+    public int ShowMainWindowCalls { get; private set; }
+    public int HideMainWindowCalls { get; private set; }
+    public int ReQueryCalls { get; private set; }
+    public int OpenSettingsCalls { get; private set; }
+    public int SaveAllSettingsCalls { get; private set; }
+    public int RestartAppCalls { get; private set; }
+
+    public void ShowMainWindow()
+    {
+        ShowMainWindowCalls++;
+        IsMainWindowVisible = true;
+    }
+
+    public void HideMainWindow()
+    {
+        HideMainWindowCalls++;
+        IsMainWindowVisible = false;
+    }
+
+    public void ChangeQuery(string query, bool requery = false) => LastChangedQuery = query;
+    public void ReQuery(bool reselect = true) => ReQueryCalls++;
+    public void OpenSettings() => OpenSettingsCalls++;
+    public void SaveAllSettings() => SaveAllSettingsCalls++;
+    public void RestartApp() => RestartAppCalls++;
+}
+
+internal sealed class FakeNotificationAPI : INotificationAPI
+{
+    public List<(string Title, string SubTitle, string IconPath, bool IsError)> Messages { get; } = [];
+
+    public void Show(string title, string subTitle = "", string iconPath = "")
+        => Messages.Add((title, subTitle, iconPath, false));
+
+    public void ShowWithButton(string title, string buttonText, Action buttonAction, string subTitle = "", string iconPath = "")
+        => Messages.Add((title, subTitle, iconPath, false));
+
+    public void ShowError(string title, string subTitle = "")
+        => Messages.Add((title, subTitle, string.Empty, true));
+
+    public void ShowErrorWithButton(string title, string buttonText, Action buttonAction, string subTitle = "")
+        => Messages.Add((title, subTitle, string.Empty, true));
+}
+
+internal sealed class FakeClipboardAPI : IClipboardAPI
+{
+    public List<(string Text, bool DirectCopy, bool ShowNotification)> CopiedTexts { get; } = [];
+
+    public void Copy(string text, bool directCopy = false, bool showDefaultNotification = true)
+        => CopiedTexts.Add((text, directCopy, showDefaultNotification));
+}
+
+internal sealed class FakeStorageAPI : IStorageAPI
+{
+    private readonly Dictionary<Type, object> _settings = [];
+    private readonly Dictionary<(string, string, Type), object> _caches = [];
+
+    public int SaveSettingsCalls { get; private set; }
+    public int SaveCacheCalls { get; private set; }
+
+    public FakeStorageAPI WithSettings<T>(T instance) where T : class
+    {
+        _settings[typeof(T)] = instance;
+        return this;
+    }
+
+    public T LoadSettings<T>() where T : class, new()
+    {
+        if (_settings.TryGetValue(typeof(T), out object? existing))
+            return (T)existing;
+
+        T created = new();
+        _settings[typeof(T)] = created;
+        return created;
+    }
+
+    public void SaveSettings<T>() where T : class, new() => SaveSettingsCalls++;
+
+    public Task<T> LoadCacheAsync<T>(string cacheName, string cacheDirectory) where T : class, new()
+    {
+        var key = (cacheName, cacheDirectory, typeof(T));
+        if (_caches.TryGetValue(key, out object? existing))
+            return Task.FromResult((T)existing);
+
+        T created = new();
+        _caches[key] = created;
+        return Task.FromResult(created);
+    }
+
+    public void SaveCache<T>(string cacheName, string cacheDirectory) where T : class, new() => SaveCacheCalls++;
+}
+
+internal sealed class FakeHotkeyAPI : IHotkeyAPI
+{
+    public List<(string PluginId, HotkeyInfo Hotkey)> RegisteredHotkeys { get; } = [];
+    public List<(string HotkeyId, bool RemoveSavedBinding)> UnregisteredHotkeys { get; } = [];
+
+    public void Register(string pluginId, HotkeyInfo hotkeyInfo)
+        => RegisteredHotkeys.Add((pluginId, hotkeyInfo));
+
+    public void Unregister(string hotkeyId, bool removeSavedBinding = false)
+        => UnregisteredHotkeys.Add((hotkeyId, removeSavedBinding));
+}
+
+internal sealed class FakePluginAPI : IPluginAPI
+{
+    public List<PluginMetadata> InitializedPlugins { get; } = [];
+
+    public IReadOnlyList<PluginMetadata> GetAllInitializedPlugins(bool includeFailed = false)
+        => InitializedPlugins;
+}

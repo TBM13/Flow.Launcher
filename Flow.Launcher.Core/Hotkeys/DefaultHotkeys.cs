@@ -43,10 +43,11 @@ public static class DefaultHotkeys
             CanBeDisabled = false,
             OnHotkeyTriggered = () =>
             {
-                if (IPublicAPI.Instance.IsMainWindowVisible())
-                    IPublicAPI.Instance.HideMainWindow();
+                ILauncherAPI launcher = Ioc.Default.GetRequiredService<ILauncherAPI>();
+                if (launcher.IsMainWindowVisible)
+                    launcher.HideMainWindow();
                 else
-                    IPublicAPI.Instance.ShowMainWindow();
+                    launcher.ShowMainWindow();
             }
         },
         new()
@@ -60,12 +61,13 @@ public static class DefaultHotkeys
                 // Generate magic query before showing the main window since
                 // some plugins may need to know which window is focused right now
                 string? query = Ioc.Default.GetRequiredService<PluginManager>().GenerateMagicQuery();
+                ILauncherAPI launcher = Ioc.Default.GetRequiredService<ILauncherAPI>();
 
-                if (!IPublicAPI.Instance.IsMainWindowVisible())
-                    IPublicAPI.Instance.ShowMainWindow();
+                if (!launcher.IsMainWindowVisible)
+                    launcher.ShowMainWindow();
 
                 if (query is not null)
-                    IPublicAPI.Instance.ChangeQuery(query);
+                    launcher.ChangeQuery(query);
             }
         }
     ];

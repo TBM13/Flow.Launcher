@@ -33,7 +33,7 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
     public ValueTask InitAsync(PluginInitContext context)
     {
         _context = context;
-        _settings = context.API.LoadSettingJsonStorage<Settings.Settings>();
+        _settings = context.Storage.LoadSettings<Settings.Settings>();
         _viewModel = new SettingsViewModel(_settings);
         return ValueTask.CompletedTask;
     }
@@ -77,7 +77,7 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
             int score = 0;
             if (hasSearchTerm)
             {
-                MatchResult match = _context.API.StringMatcher.FuzzySearchBest(
+                MatchResult match = _context.StringMatcher.FuzzySearchBest(
                     searchTerm, pr.WindowTitle, pr.Path, processNameIdTitle);
 
                 if (!match.IsThresholdMet)
@@ -107,7 +107,7 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
                     await Task.Run(() => ProcessUtils.TryKill(pid, processName, _context)).ConfigureAwait(false);
                     ProcessUtils.InvalidateCache();
                     // Re-query to refresh process list
-                    _context.API.ReQuery();
+                    _context.Launcher.ReQuery();
                     return true;
                 }
             };
@@ -148,7 +148,7 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
 
                         ProcessUtils.InvalidateCache();
                         // Re-query to refresh process list
-                        _context.API.ReQuery();
+                        _context.Launcher.ReQuery();
                         return true;
                     }
                 };
@@ -182,7 +182,7 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
                 }).ConfigureAwait(false);
 
                 ProcessUtils.InvalidateCache();
-                _context.API.ReQuery();
+                _context.Launcher.ReQuery();
                 return true;
             },
             IconOrGlyph = processPath

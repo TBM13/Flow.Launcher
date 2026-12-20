@@ -9,9 +9,8 @@ public class CalculatorMainTests
     [Fact]
     public async Task QueryAsync_EvaluatesExpressions_SkipsShortInput_AndSurfacesMathErrors()
     {
-        FakePublicAPI api = new();
         Main plugin = new();
-        await plugin.InitAsync(TestFactory.CreateInitContext(api));
+        await plugin.InitAsync(TestFactory.CreateInitContext());
 
         CancellationToken ct = TestContext.Current.CancellationToken;
 

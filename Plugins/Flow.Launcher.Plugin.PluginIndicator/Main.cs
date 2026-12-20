@@ -36,7 +36,7 @@ public class Main : IPlugin
         Query query,
         [EnumeratorCancellation] CancellationToken token)
     {
-        foreach (PluginMetadata plugin in _context.API.GetAllInitializedPlugins(includeFailed: false))
+        foreach (PluginMetadata plugin in _context.Plugins.GetAllInitializedPlugins(includeFailed: false))
         {
             if (plugin.Disabled)
                 continue;
@@ -54,7 +54,7 @@ public class Main : IPlugin
                 int score = 0;
                 if (!query.IsHomeQuery && !string.IsNullOrWhiteSpace(query.Search))
                 {
-                    MatchResult match = _context.API.StringMatcher.FuzzySearchBest(query.Search, keyword, plugin.Name);
+                    MatchResult match = _context.StringMatcher.FuzzySearchBest(query.Search, keyword, plugin.Name);
                     if (!match.IsThresholdMet)
                         continue;
 
@@ -73,7 +73,7 @@ public class Main : IPlugin
                     AutocompleteText = (false, autoCompleteText),
                     Action = _ =>
                     {
-                        _context.API.ChangeQuery(autoCompleteText);
+                        _context.Launcher.ChangeQuery(autoCompleteText);
                         return false;
                     }
                 };

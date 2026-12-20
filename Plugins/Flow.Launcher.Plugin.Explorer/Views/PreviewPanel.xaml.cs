@@ -272,7 +272,7 @@ public partial class PreviewPanel : UserControl
     {
         try
         {
-            PreviewImage = await _context.API.ImageLoader.LoadAsync(FilePath, true).ConfigureAwait(false);
+            PreviewImage = await _context.ImageLoader.LoadAsync(FilePath, true).ConfigureAwait(false);
         }
         catch (Exception e)
         {

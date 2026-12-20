@@ -10,10 +10,12 @@ using Flow.Launcher.Core.Hotkeys;
 using Flow.Launcher.Core.Image;
 using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.Core.Settings;
+using Flow.Launcher.Core.Storage;
 using Flow.Launcher.Core.Text;
 using Flow.Launcher.Helper;
 using Flow.Launcher.Interop;
 using Flow.Launcher.PluginSDK.API;
+using Flow.Launcher.Services;
 using Flow.Launcher.Settings;
 using Flow.Launcher.Settings.Pages;
 using Flow.Launcher.ViewModel;
@@ -239,15 +241,21 @@ public partial class App : Application
             .ConfigureServices(services => services
                 // Core services
                 .AddTransient(typeof(PluginSDK.Logging.Logger<>))
-                .AddSingleton<IPublicAPI, PublicAPIInstance>()
                 .AddSingleton(settings)
                 .AddSingleton<AdminHelperClient>()
                 .AddSingleton<IGlobalHotkeyService, AdminHelperGlobalHotkeyService>()
                 .AddSingleton<HotkeyManager>()
                 .AddSingleton<IImageLoader, ImageLoader>()
-                .AddSingleton<PluginManager>()
-                .AddSingleton<Notification>()
                 .AddSingleton<IStringMatcher, StringMatcher>()
+                .AddSingleton<INotificationAPI, Notification>()
+                .AddSingleton<IClipboardAPI, ClipboardService>()
+                .AddSingleton<PluginStorageService>()
+                .AddSingleton<IStorageAPI>(sp => sp.GetRequiredService<PluginStorageService>())
+                .AddSingleton<PluginManager>()
+                .AddSingleton<IPluginAPI>(sp => sp.GetRequiredService<PluginManager>())
+                .AddSingleton<IHotkeyAPI, HotkeyAPIService>()
+                .AddSingleton<ILauncherAPI, LauncherService>()
+                .AddSingleton<PluginContextServices>()
 
                 // Main Window
                 .AddSingleton<MainWindow>()
@@ -272,10 +280,6 @@ public partial class App : Application
         _host = host;
         _settings = settings;
         _logger = Ioc.Default.GetRequiredService<PluginSDK.Logging.Logger<App>>();
-
-        // Initialize the API and pretty much everything
-        // TODO: Check if this is needed
-        Ioc.Default.GetRequiredService<IPublicAPI>();
 
         // Now that everything is initialized we can be more relaxed with exception handling
         SetupErrorHandling();
@@ -396,7 +400,7 @@ public partial class App : Application
         _logger.LogInfo($"Begin plugin initialization ----------------------------------------------------");
         PluginManager pluginManager = Ioc.Default.GetRequiredService<PluginManager>();
         await Task.Run(() => pluginManager.LoadPlugins(_settings.PluginSettings));
-        await pluginManager.InitializePluginsAsync();
+        await pluginManager.InitializePluginsAsync(Ioc.Default.GetRequiredService<PluginContextServices>());
 
         // Refresh home page after plugins are initialized because users may open main window during plugin initialization
         // And home page is created without full plugin list
@@ -407,7 +411,7 @@ public partial class App : Application
         }
 
         // Save all settings since we possibly update the plugin environment paths
-        await Task.Run(IPublicAPI.Instance.SaveAppAllSettings);
+        await Task.Run(Ioc.Default.GetRequiredService<ILauncherAPI>().SaveAllSettings);
 
         _logger.LogInfo($"End plugin initialization ------------------------------------------------------");
     }

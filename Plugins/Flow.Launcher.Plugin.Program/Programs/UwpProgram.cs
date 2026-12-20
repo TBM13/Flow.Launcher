@@ -38,7 +38,7 @@ public sealed partial class UwpProgram : IProgram, IEquatable<UwpProgram>
         int score = 0;
         if (!query.IsEmpty)
         {
-            IStringMatcher matcher = context.API.StringMatcher;
+            IStringMatcher matcher = context.StringMatcher;
             MatchResult match = showDescription
                 ? matcher.FuzzySearchBest(query, DisplayName, Description)
                 : matcher.FuzzySearch(query, DisplayName);
@@ -137,7 +137,7 @@ public sealed partial class UwpProgram : IProgram, IEquatable<UwpProgram>
             catch (Exception ex)
             {
                 context.Logger.LogError(ex, $"Unable to run UWP app '{command}'");
-                context.API.ShowMsgError("Error", $"Unable to run {command}: {ex.Message}");
+                context.Notifications.ShowError("Error", $"Unable to run {command}: {ex.Message}");
             }
         });
     }

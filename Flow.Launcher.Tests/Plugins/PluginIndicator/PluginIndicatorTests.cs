@@ -9,8 +9,9 @@ public class PluginIndicatorTests
     [Fact]
     public async Task QueryAsync_SkipsDisabledAndGlobalWildcards_AndMatchesByKeywordOrName()
     {
-        FakePublicAPI api = new();
-        api.InitializedPlugins.AddRange(
+        FakePluginAPI plugins = new();
+        FakeLauncherAPI launcher = new();
+        plugins.InitializedPlugins.AddRange(
         [
             TestFactory.CreateMetadata("p1", "Process Killer", actionKeywords: ["kill"]),
             TestFactory.CreateMetadata("p2", "Windows Settings", actionKeywords: ["*", "cfg"]),
@@ -18,7 +19,7 @@ public class PluginIndicatorTests
         ]);
 
         Main plugin = new();
-        await plugin.InitAsync(TestFactory.CreateInitContext(api));
+        await plugin.InitAsync(TestFactory.CreateInitContext(launcher: launcher, plugins: plugins));
 
         CancellationToken ct = TestContext.Current.CancellationToken;
         List<Result> all = await plugin.QueryAsync(TestFactory.CreateHomeQuery(), ct).ToListAsync(ct);
@@ -36,6 +37,6 @@ public class PluginIndicatorTests
         // Action changes query to "<keyword> " and keeps window open
         bool shouldHide = killerResult.Action!(new ActionContext { ResultPosition = default });
         Assert.False(shouldHide);
-        Assert.Equal("kill ", api.LastChangedQuery);
+        Assert.Equal("kill ", launcher.LastChangedQuery);
     }
 }

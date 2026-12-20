@@ -9,11 +9,10 @@ public class ProcessKillerTests
 {
     private static async Task<Main> CreatePluginAsync(ProcessKillerSettings? settings = null)
     {
-        FakePublicAPI api = new();
-        api.RegisterSettings(settings ?? new ProcessKillerSettings());
+        FakeStorageAPI storage = new FakeStorageAPI().WithSettings(settings ?? new ProcessKillerSettings());
 
         Main plugin = new();
-        await plugin.InitAsync(TestFactory.CreateInitContext(api));
+        await plugin.InitAsync(TestFactory.CreateInitContext(storage: storage));
         return plugin;
     }
 

@@ -194,7 +194,7 @@ internal static class ProcessUtils
         catch (Exception e)
         {
             context.Logger.LogError(e, $"Failed to kill process {processName} ({pid})");
-            context.API.ShowMsgError($"Failed to kill {processName} ({pid}): {e.Message}");
+            context.Notifications.ShowError($"Failed to kill {processName} ({pid}): {e.Message}");
         }
     }
 

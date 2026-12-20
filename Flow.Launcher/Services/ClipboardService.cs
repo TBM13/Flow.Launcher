@@ -1,0 +1,82 @@
+using System.Collections.Specialized;
+using System.IO;
+using System.Windows;
+using Flow.Launcher.PluginSDK.API;
+using Flow.Launcher.PluginSDK.Logging;
+
+namespace Flow.Launcher.Services;
+
+/// <summary>
+/// Implements <see cref="IClipboardAPI"/> with retry handling for transient clipboard locks.
+/// </summary>
+public sealed class ClipboardService(
+    Logger<ClipboardService> logger,
+    INotificationAPI notifications) : IClipboardAPI
+{
+    public void Copy(string text, bool directCopy = false, bool showDefaultNotification = true)
+    {
+        if (string.IsNullOrEmpty(text))
+            return;
+
+        _ = CopyAsync(text, directCopy, showDefaultNotification);
+    }
+
+    private async Task CopyAsync(string text, bool directCopy, bool showDefaultNotification)
+    {
+        bool copyAsFileDrop = false;
+        bool isFile = false;
+
+        if (directCopy)
+        {
+            (isFile, bool isDir) = await Task.Run(() =>
+                (File.Exists(text), Directory.Exists(text))).ConfigureAwait(false);
+            copyAsFileDrop = isFile || isDir;
+        }
+
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null)
+            return;
+
+        // Sometimes the clipboard is locked and cannot be accessed; retry a few times before giving up
+        const int maxRetries = 6;
+        int delayMs = copyAsFileDrop ? 50 : 100;
+        StringCollection? paths = copyAsFileDrop ? [text] : null;
+
+        for (int attempt = 1; attempt <= maxRetries; attempt++)
+        {
+            bool succeeded = await dispatcher.InvokeAsync(() =>
+            {
+                try
+                {
+                    if (paths is not null)
+                        Clipboard.SetFileDropList(paths);
+                    else
+                        Clipboard.SetText(text);
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, $"Failed to copy {(paths is not null ? "file/folder" : "text")} to clipboard, retries left: {maxRetries - attempt}");
+                    return false;
+                }
+            });
+
+            if (succeeded)
+            {
+                if (showDefaultNotification)
+                {
+                    if (paths is not null)
+                        notifications.Show($"Copy {(isFile ? "File" : "Folder")}", "Completed successfully");
+                    else
+                        notifications.Show("Copy Text", "Completed successfully");
+                }
+                return;
+            }
+
+            if (attempt < maxRetries)
+                await Task.Delay(delayMs).ConfigureAwait(false);
+        }
+
+        notifications.ShowError("Failed to copy");
+    }
+}

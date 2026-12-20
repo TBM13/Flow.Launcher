@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Flow.Launcher.Core.Plugin;
 
-public class PluginManager : IAsyncDisposable
+public class PluginManager : IPluginAPI, IAsyncDisposable
 {
     private static readonly PluginMetadata[] DefaultPlugins =
     [
@@ -53,6 +53,7 @@ public class PluginManager : IAsyncDisposable
     private readonly Lock _keywordsLock = new();
 
     private PluginsSettings? _settings;
+    private ILauncherAPI? _launcher;
     private volatile FrozenDictionary<string, PluginMetadata> _nonGlobalPlugins = FrozenDictionary<string, PluginMetadata>.Empty;
     private volatile PluginMetadata[] _globalPlugins = [];
     private volatile PluginMetadata[] _initializedPlugins = [];
@@ -109,11 +110,13 @@ public class PluginManager : IAsyncDisposable
     /// <summary>
     /// Initializes all loaded plugins asynchronously in parallel.
     /// </summary>
-    public async Task InitializePluginsAsync()
+    public async Task InitializePluginsAsync(PluginContextServices? services = null)
     {
         RebuildActionKeywordCaches();
 
-        IPublicAPI? api = IPublicAPI.Instance;
+        _launcher = services?.Launcher;
+        INotificationAPI? notifications = services?.Notifications;
+
         Task[] initTasks = [.. _entries.Select(entry => Task.Run(async () =>
         {
             PluginMetadata metadata = entry.Metadata;
@@ -122,12 +125,23 @@ public class PluginManager : IAsyncDisposable
 
             try
             {
-                await metadata.Plugin.InitAsync(new PluginInitContext
-                {
-                    Logger = new(rawLogger),
-                    API = api!,
-                    CurrentPluginMetadata = metadata
-                }).ConfigureAwait(false);
+                PluginInitContext context = services is not null
+                    ? services.CreateContext(metadata, new(rawLogger))
+                    : new PluginInitContext
+                    {
+                        CurrentPluginMetadata = metadata,
+                        Logger = new(rawLogger),
+                        Launcher = null!,
+                        Notifications = null!,
+                        Clipboard = null!,
+                        Storage = null!,
+                        Hotkeys = null!,
+                        Plugins = this,
+                        ImageLoader = null!,
+                        StringMatcher = null!
+                    };
+
+                await metadata.Plugin.InitAsync(context).ConfigureAwait(false);
 
                 entry.State = PluginInitState.Initialized;
             }
@@ -164,7 +178,7 @@ public class PluginManager : IAsyncDisposable
             .Where(e => e.State == PluginInitState.Initialized)
             .Select(e => e.Metadata)];
 
-        RegisterInitializedPluginHotkeys(api);
+        RegisterInitializedPluginHotkeys(notifications);
 
         List<string> failed = [.. _entries
             .Where(p => p.State == PluginInitState.Failed)
@@ -173,13 +187,13 @@ public class PluginManager : IAsyncDisposable
         if (failed.Count > 0)
         {
             RebuildActionKeywordCaches();
-            api?.ShowMsg(
+            notifications?.Show(
                 "Fail to Init Plugins",
                 $"Plugins: {string.Join(",", failed)} - fail to load and would be disabled, please contact plugin creator for help");
         }
     }
 
-    private void RegisterInitializedPluginHotkeys(IPublicAPI? api)
+    private void RegisterInitializedPluginHotkeys(INotificationAPI? notifications)
     {
         if (_hotkeyManager is null)
             return;
@@ -214,7 +228,7 @@ public class PluginManager : IAsyncDisposable
                 allConflicts.Select(static c =>
                     $"{(c.PluginName is not null ? $"{c.PluginName}: " : string.Empty)}{c.HotkeyName} ({c.ConflictingHotkey.ToDisplayString()}) - {c.Reason}"));
 
-            api?.ShowMsg(
+            notifications?.Show(
                 "Hotkey Conflict",
                 $"Some plugin hotkeys were disabled due to conflicts:\n{summary}");
         }
@@ -283,7 +297,7 @@ public class PluginManager : IAsyncDisposable
                 IconOrGlyph = metadata.IcoPath,
                 Action = _ =>
                 {
-                    IPublicAPI.Instance.ReQuery();
+                    _launcher?.ReQuery();
                     return false;
                 }
             };
@@ -409,7 +423,7 @@ public class PluginManager : IAsyncDisposable
 
     public IReadOnlyList<PluginMetadata> GetAllLoadedPlugins() => _plugins;
 
-    public IReadOnlyList<PluginMetadata> GetAllInitializedPlugins(bool includeFailed)
+    public IReadOnlyList<PluginMetadata> GetAllInitializedPlugins(bool includeFailed = false)
     {
         if (!includeFailed)
             return _initializedPlugins;

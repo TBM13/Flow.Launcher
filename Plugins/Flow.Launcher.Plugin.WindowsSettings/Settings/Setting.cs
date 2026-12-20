@@ -52,7 +52,7 @@ public record Setting
                 catch (Exception e)
                 {
                     ctx.Logger.LogError(e, $"Failed to start process: {string.Join(" ", command)}");
-                    ctx.API.ShowMsgError("Failed to open setting", e.Message);
+                    ctx.Notifications.ShowError("Failed to open setting", e.Message);
                     return false;
                 }
             }

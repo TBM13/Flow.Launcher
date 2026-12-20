@@ -1,13 +1,14 @@
 ﻿using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.Versioning;
+using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Logging;
 using Microsoft.Toolkit.Uwp.Notifications;
 
 namespace Flow.Launcher.Core;
 
 [SupportedOSPlatform("windows10.0.19041.0")]
-public class Notification : IDisposable
+public class Notification : INotificationAPI, IDisposable
 {
     private const int MaxPendingActions = 64;
     private static readonly TimeSpan ActionRetention = TimeSpan.FromMinutes(30);
@@ -38,7 +39,7 @@ public class Notification : IDisposable
         }
     }
 
-    public void Show(string title, string subTitle, string? iconPath = null)
+    public void Show(string title, string subTitle = "", string iconPath = "")
     {
         string resolvedIconPath = ResolveIconPath(iconPath);
 
@@ -56,7 +57,7 @@ public class Notification : IDisposable
         }
     }
 
-    public void ShowWithButton(string title, string buttonText, Action buttonAction, string subTitle, string? iconPath = null)
+    public void ShowWithButton(string title, string buttonText, Action buttonAction, string subTitle = "", string iconPath = "")
     {
         string resolvedIconPath = ResolveIconPath(iconPath);
         string guid = Guid.NewGuid().ToString();
@@ -79,6 +80,12 @@ public class Notification : IDisposable
             _logger.LogError(e, $"Failed to show notification with button: '{title}'");
         }
     }
+
+    public void ShowError(string title, string subTitle = "")
+        => Show(title, subTitle, Constant.ErrorIcon);
+
+    public void ShowErrorWithButton(string title, string buttonText, Action buttonAction, string subTitle = "")
+        => ShowWithButton(title, buttonText, buttonAction, subTitle, Constant.ErrorIcon);
 
     private static string ResolveIconPath(string? iconPath)
     {

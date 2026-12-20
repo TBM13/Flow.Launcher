@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
+using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.Core.Storage;
+using Flow.Launcher.Core.Text;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Logging;
@@ -64,13 +66,45 @@ internal static class TestFactory
     };
 
     public static PluginInitContext CreateInitContext(
-        IPublicAPI? api = null,
-        PluginMetadata? metadata = null) => new()
+        PluginMetadata? metadata = null,
+        ILauncherAPI? launcher = null,
+        INotificationAPI? notifications = null,
+        IClipboardAPI? clipboard = null,
+        IStorageAPI? storage = null,
+        IHotkeyAPI? hotkeys = null,
+        IPluginAPI? plugins = null,
+        IImageLoader? imageLoader = null,
+        IStringMatcher? stringMatcher = null) => new()
     {
-        API = api ?? new FakePublicAPI(),
+        CurrentPluginMetadata = metadata ?? CreateMetadata(),
         Logger = new Logger(NullLogger.Instance),
-        CurrentPluginMetadata = metadata ?? CreateMetadata()
+        Launcher = launcher ?? new FakeLauncherAPI(),
+        Notifications = notifications ?? new FakeNotificationAPI(),
+        Clipboard = clipboard ?? new FakeClipboardAPI(),
+        Storage = storage ?? new FakeStorageAPI(),
+        Hotkeys = hotkeys ?? new FakeHotkeyAPI(),
+        Plugins = plugins ?? new FakePluginAPI(),
+        ImageLoader = imageLoader ?? new FakeImageLoader(),
+        StringMatcher = stringMatcher ?? new StringMatcher(SearchPrecision.Regular)
     };
+
+    public static PluginContextServices CreateContextServices(
+        ILauncherAPI? launcher = null,
+        INotificationAPI? notifications = null,
+        IClipboardAPI? clipboard = null,
+        IStorageAPI? storage = null,
+        IHotkeyAPI? hotkeys = null,
+        IPluginAPI? plugins = null,
+        IImageLoader? imageLoader = null,
+        IStringMatcher? stringMatcher = null) => new(
+            launcher ?? new FakeLauncherAPI(),
+            notifications ?? new FakeNotificationAPI(),
+            clipboard ?? new FakeClipboardAPI(),
+            storage ?? new FakeStorageAPI(),
+            hotkeys ?? new FakeHotkeyAPI(),
+            plugins ?? new FakePluginAPI(),
+            imageLoader ?? new FakeImageLoader(),
+            stringMatcher ?? new StringMatcher(SearchPrecision.Regular));
 
     public sealed class StubPlugin : IPlugin
     {

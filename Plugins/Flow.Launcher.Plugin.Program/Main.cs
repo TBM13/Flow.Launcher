@@ -40,7 +40,7 @@ public sealed class Main : IPlugin, ISettingProvider, IContextMenu, IHotkeysProv
     public async ValueTask InitAsync(PluginInitContext context)
     {
         _context = context;
-        _settings = context.API.LoadSettingJsonStorage<Settings.Settings>();
+        _settings = context.Storage.LoadSettings<Settings.Settings>();
         _index = new ProgramIndex(context, _settings);
         _viewModel = new SettingsViewModel(_settings, _index, context);
 
@@ -91,7 +91,7 @@ public sealed class Main : IPlugin, ISettingProvider, IContextMenu, IHotkeysProv
                     case UwpProgram uwp:
                         if (!uwp.CanRunElevated)
                         {
-                            _context.API.ShowMsgError("Error", "This app is not intended to be run as administrator");
+                            _context.Notifications.ShowError("Error", "This app is not intended to be run as administrator");
                             return true;
                         }
                         uwp.Launch(_context, elevated: true);
@@ -135,7 +135,7 @@ public sealed class Main : IPlugin, ISettingProvider, IContextMenu, IHotkeysProv
             Action = _ =>
             {
                 _index.HideProgram(program);
-                _context.API.ShowMsg("Success", "This program will no longer appear in your search results.");
+                _context.Notifications.Show("Success", "This program will no longer appear in your search results.");
                 return false;
             }
         };

@@ -2,6 +2,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.DependencyInjection;
 using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.ViewModel;
@@ -173,7 +174,7 @@ public partial class ResultListBox
             return;
         }
 
-        IPublicAPI.Instance.HideMainWindow();
+        Ioc.Default.GetService<ILauncherAPI>()?.HideMainWindow();
         DataObject data = new(DataFormats.FileDrop, new[]
         {
             _path

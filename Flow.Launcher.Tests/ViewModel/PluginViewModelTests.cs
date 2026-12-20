@@ -1,4 +1,5 @@
 using Flow.Launcher.Core.Hotkeys;
+using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Plugins;
 using Flow.Launcher.PluginSDK.Plugins.Interfaces;
@@ -37,11 +38,14 @@ public class PluginViewModelTests
 
         PluginMetadata plugin = TestFactory.CreateMetadata("p1", "Plugin 1");
         PluginMetadata otherPlugin = TestFactory.CreateMetadata("p2", "Plugin 2");
+        PluginManager pluginManager = new(NullLoggerFactory.Instance, [plugin, otherPlugin], manager);
 
         using PluginViewModel vm = new(
             new(NullLoggerFactory.Instance),
             new FakeImageLoader(),
             manager,
+            new FakeNotificationAPI(),
+            pluginManager,
             plugin,
             new Flow.Launcher.Core.UserSettings.Plugin
             {
@@ -95,10 +99,14 @@ public class PluginViewModelTests
             Priority = 0
         };
 
+        PluginManager pluginManager = new(NullLoggerFactory.Instance, [plugin], manager);
+
         using PluginViewModel vm = new(
             new(NullLoggerFactory.Instance),
             new FakeImageLoader(),
             manager,
+            new FakeNotificationAPI(),
+            pluginManager,
             plugin,
             pluginSettings);
 

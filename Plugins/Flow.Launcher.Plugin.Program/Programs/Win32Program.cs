@@ -101,7 +101,7 @@ public sealed partial class Win32Program : IProgram, IEquatable<Win32Program>
         int score = 0;
         if (!query.IsEmpty)
         {
-            IStringMatcher matcher = context.API.StringMatcher;
+            IStringMatcher matcher = context.StringMatcher;
             ReadOnlySpan<char> desc = showDescription ? Description : default;
             ReadOnlySpan<char> exe = !string.IsNullOrEmpty(ExecutableName)
                 && !ExecutableName.Equals(displayName, StringComparison.OrdinalIgnoreCase)
@@ -229,7 +229,7 @@ public sealed partial class Win32Program : IProgram, IEquatable<Win32Program>
             catch (Exception ex)
             {
                 context.Logger.LogError(ex, $"Unable to run program '{FullPath}'");
-                context.API.ShowMsgError("Error", $"Unable to run {FullPath}: {ex.Message}");
+                context.Notifications.ShowError("Error", $"Unable to run {FullPath}: {ex.Message}");
             }
         });
     }

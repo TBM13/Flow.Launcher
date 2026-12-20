@@ -18,7 +18,8 @@ public partial class PreviewPanel : UserControl
     private readonly IReadOnlyDictionary<string, string> _displayNameMap;
     private readonly string _actionKeyword;
     private readonly Func<ServiceInfo, ServiceAction, Task<bool>> _executeAction;
-    private readonly IPublicAPI _api;
+    private readonly IClipboardAPI _clipboard;
+    private readonly ILauncherAPI _launcher;
     private readonly string _registryPath;
     private CancellationTokenSource? _cts;
 
@@ -32,13 +33,15 @@ public partial class PreviewPanel : UserControl
         IReadOnlyDictionary<string, string> displayNameMap,
         string actionKeyword,
         Func<ServiceInfo, ServiceAction, Task<bool>> executeAction,
-        IPublicAPI api)
+        IClipboardAPI clipboard,
+        ILauncherAPI launcher)
     {
         _service = service;
         _displayNameMap = displayNameMap;
         _actionKeyword = actionKeyword;
         _executeAction = executeAction;
-        _api = api;
+        _clipboard = clipboard;
+        _launcher = launcher;
         _registryPath = $@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\{service.ServiceName}";
 
         InitializeComponent();
@@ -320,28 +323,28 @@ public partial class PreviewPanel : UserControl
         => await RunActionAsync(ServiceAction.Pause);
 
     private void CopyServiceName_Click(object sender, RoutedEventArgs e)
-        => _api.CopyToClipboard(_service.ServiceName);
+        => _clipboard.Copy(_service.ServiceName);
 
     private void CopyPid_Click(object sender, RoutedEventArgs e)
     {
         if (_service.ProcessId > 0)
-            _api.CopyToClipboard(_service.ProcessId.ToString(CultureInfo.InvariantCulture));
+            _clipboard.Copy(_service.ProcessId.ToString(CultureInfo.InvariantCulture));
     }
 
     private void CopyBinaryPath_Click(object sender, RoutedEventArgs e)
     {
         if (!string.IsNullOrEmpty(_binaryPath))
-            _api.CopyToClipboard(_binaryPath);
+            _clipboard.Copy(_binaryPath);
     }
 
     private void CopyServiceDll_Click(object sender, RoutedEventArgs e)
     {
         if (!string.IsNullOrEmpty(_serviceDllPath))
-            _api.CopyToClipboard(_serviceDllPath);
+            _clipboard.Copy(_serviceDllPath);
     }
 
     private void CopyRegistryPath_Click(object sender, RoutedEventArgs e)
-        => _api.CopyToClipboard(_registryPath);
+        => _clipboard.Copy(_registryPath);
 
     private void DependencyChip_Click(object sender, RoutedEventArgs e)
     {
@@ -351,7 +354,7 @@ public partial class PreviewPanel : UserControl
         string targetQuery = string.IsNullOrEmpty(_actionKeyword)
             ? item.ServiceName
             : $"{_actionKeyword} {item.ServiceName}";
-        _api.ChangeQuery(targetQuery);
+        _launcher.ChangeQuery(targetQuery);
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)

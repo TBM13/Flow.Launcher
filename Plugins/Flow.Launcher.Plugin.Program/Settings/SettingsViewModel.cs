@@ -54,7 +54,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
             _settings.EnableUWP = value;
             OnPropertyChanged();
-            _context.API.SaveSettingJsonStorage<Settings>();
+            _context.Storage.SaveSettings<Settings>();
             _ = _index.ReindexAllAsync();
         }
     }
@@ -97,7 +97,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
             _settings.HideUninstallers = value;
             OnPropertyChanged();
-            _context.API.SaveSettingJsonStorage<Settings>();
+            _context.Storage.SaveSettings<Settings>();
         }
     }
 
@@ -111,7 +111,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
             _settings.HideAppsPath = value;
             OnPropertyChanged();
-            _context.API.SaveSettingJsonStorage<Settings>();
+            _context.Storage.SaveSettings<Settings>();
         }
     }
 
@@ -125,7 +125,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
             _settings.EnableDescription = value;
             OnPropertyChanged();
-            _context.API.SaveSettingJsonStorage<Settings>();
+            _context.Storage.SaveSettings<Settings>();
         }
     }
 
@@ -243,7 +243,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _context.API.ShowMsgError("Unable to open folder", ex.Message);
+            _context.Notifications.ShowError("Unable to open folder", ex.Message);
         }
     }
 
@@ -262,7 +262,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private void OnWin32SourcesChanged()
     {
-        _context.API.SaveSettingJsonStorage<Settings>();
+        _context.Storage.SaveSettings<Settings>();
         _index.RefreshFileWatchers();
         _ = _index.ReindexWin32Async();
     }

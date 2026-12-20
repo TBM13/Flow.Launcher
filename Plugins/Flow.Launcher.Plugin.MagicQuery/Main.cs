@@ -42,7 +42,7 @@ public sealed class Main : IPlugin, ISettingProvider, IMagicQueryProvider, IHotk
     public ValueTask InitAsync(PluginInitContext context)
     {
         _context = context;
-        _settings = context.API.LoadSettingJsonStorage<Settings.Settings>();
+        _settings = context.Storage.LoadSettings<Settings.Settings>();
         NormalizeQueryHotkeyIds();
         _viewModel = new SettingsViewModel(_settings, OnQueryHotkeyAdded, OnQueryHotkeyRemoved);
         return ValueTask.CompletedTask;
@@ -102,8 +102,8 @@ public sealed class Main : IPlugin, ISettingProvider, IMagicQueryProvider, IHotk
     private void OnQueryHotkeyAdded(QueryHotkey entry)
     {
         GlobalHotkeyInfo info = CreateAndTrackHotkey(entry);
-        _context.API.RegisterHotkey(_context.CurrentPluginMetadata.ID, info);
-        _context.API.SaveSettingJsonStorage<Settings.Settings>();
+        _context.Hotkeys.Register(_context.CurrentPluginMetadata.ID, info);
+        _context.Storage.SaveSettings<Settings.Settings>();
     }
 
     private void OnQueryHotkeyRemoved(QueryHotkey entry)
@@ -114,17 +114,17 @@ public sealed class Main : IPlugin, ISettingProvider, IMagicQueryProvider, IHotk
             ? info.Id
             : entry.GetHotkeyId(_context.CurrentPluginMetadata.ID);
 
-        _context.API.UnregisterHotkey(hotkeyId, removeSavedBinding: true);
-        _context.API.SaveSettingJsonStorage<Settings.Settings>();
+        _context.Hotkeys.Unregister(hotkeyId, removeSavedBinding: true);
+        _context.Storage.SaveSettings<Settings.Settings>();
     }
 
     private void TriggerQueryHotkey(QueryHotkey entry)
     {
-        IPublicAPI api = _context.API;
-        if (!api.IsMainWindowVisible())
-            api.ShowMainWindow();
+        ILauncherAPI launcher = _context.Launcher;
+        if (!launcher.IsMainWindowVisible)
+            launcher.ShowMainWindow();
 
-        api.ChangeQuery(entry.Query ?? string.Empty);
+        launcher.ChangeQuery(entry.Query ?? string.Empty);
     }
 
     public ValueTask DisposeAsync()

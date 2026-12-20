@@ -9,9 +9,9 @@ public class SysPluginTests
     [Fact]
     public async Task QueryAsync_ListsSortedCommands_FiltersByFuzzyMatch_AndOpensSettings()
     {
-        FakePublicAPI api = new();
+        FakeLauncherAPI launcher = new();
         Main plugin = new();
-        await plugin.InitAsync(TestFactory.CreateInitContext(api));
+        await plugin.InitAsync(TestFactory.CreateInitContext(launcher: launcher));
 
         CancellationToken ct = TestContext.Current.CancellationToken;
 
@@ -28,6 +28,6 @@ public class SysPluginTests
         Result settingsResult = Assert.Single(matches, r => r.Title == "Settings");
         Assert.True(settingsResult.AddSelectedCount);
         Assert.True(settingsResult.Action!(new ActionContext { ResultPosition = default }));
-        Assert.Equal(1, api.OpenSettingDialogCalls);
+        Assert.Equal(1, launcher.OpenSettingsCalls);
     }
 }

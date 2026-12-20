@@ -66,8 +66,8 @@ public sealed class Main : IPlugin, ISettingProvider
     public ValueTask InitAsync(PluginInitContext context)
     {
         _context = context;
-        _matcher = context.API.StringMatcher;
-        _settings = context.API.LoadSettingJsonStorage<Settings.Settings>();
+        _matcher = context.StringMatcher;
+        _settings = context.Storage.LoadSettings<Settings.Settings>();
         _viewModel = new SettingsViewModel(_settings);
 
         return ValueTask.CompletedTask;
@@ -418,7 +418,7 @@ public sealed class Main : IPlugin, ISettingProvider
         string regJumpPath = _settings.RegJumpPath.Trim().Trim('"');
         if (string.IsNullOrWhiteSpace(regJumpPath) || !File.Exists(regJumpPath))
         {
-            _context.API.ShowMsgError(
+            _context.Notifications.ShowError(
                 "RegJump not found",
                 "Please configure the path to regjump.exe in the plugin settings.");
             return false;
@@ -439,7 +439,7 @@ public sealed class Main : IPlugin, ISettingProvider
         catch (Exception ex)
         {
             _context.Logger.LogError(ex, $"Failed to open registry key '{keyPath}' using '{regJumpPath}'");
-            _context.API.ShowMsgError("Failed to open registry key", ex.Message);
+            _context.Notifications.ShowError("Failed to open registry key", ex.Message);
             return false;
         }
     }

@@ -80,7 +80,7 @@ public class Main : IPlugin, IContextMenu
     public ValueTask InitAsync(PluginInitContext context)
     {
         _context = context;
-        _matcher = context.API.StringMatcher;
+        _matcher = context.StringMatcher;
         return ValueTask.CompletedTask;
     }
 
@@ -661,19 +661,19 @@ public class Main : IPlugin, IContextMenu
             if (result.ExitCode != 0)
             {
                 _context.Logger.LogError($"schtasks exited with code {result.ExitCode} while trying to {actionName} task '{taskPath}'");
-                _context.API.ShowMsgError($"Failed to {actionName} task", $"schtasks returned exit code {result.ExitCode}.");
+                _context.Notifications.ShowError($"Failed to {actionName} task", $"schtasks returned exit code {result.ExitCode}.");
                 return false;
             }
         }
         catch (Exception ex)
         {
             _context.Logger.LogError(ex, $"Failed to {actionName} task '{taskPath}'");
-            _context.API.ShowMsgError($"Failed to {actionName} task", ex.Message);
+            _context.Notifications.ShowError($"Failed to {actionName} task", ex.Message);
             return false;
         }
 
         InvalidateCache();
-        _context.API.ReQuery();
+        _context.Launcher.ReQuery();
         return true;
     }
 

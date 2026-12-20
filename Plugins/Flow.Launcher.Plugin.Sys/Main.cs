@@ -60,7 +60,7 @@ public class Main : IPlugin
             if (result == MessageBoxResult.Yes)
             {
                 if (saveSettings)
-                    _context.API.SaveAppAllSettings();
+                    _context.Launcher.SaveAllSettings();
 
                 execute();
             }
@@ -159,7 +159,7 @@ public class Main : IPlugin
                 AddSelectedCount = false,
                 Action = _ =>
                 {
-                    _context.API.HideMainWindow();
+                    _context.Launcher.HideMainWindow();
                     Application.Current.Dispatcher.Invoke(() => Application.Current.MainWindow.Close());
                     return true;
                 }
@@ -172,7 +172,7 @@ public class Main : IPlugin
                 AddSelectedCount = false,
                 Action = _ =>
                 {
-                    _context.API.OpenSettingDialog();
+                    _context.Launcher.OpenSettings();
                     return true;
                 }
             },
@@ -218,7 +218,7 @@ public class Main : IPlugin
         {
             token.ThrowIfCancellationRequested();
 
-            MatchResult match = _context.API.StringMatcher.FuzzySearchBest(query.Search, c.Title, c.SubTitle);
+            MatchResult match = _context.StringMatcher.FuzzySearchBest(query.Search, c.Title, c.SubTitle);
             if (match.IsThresholdMet)
                 yield return c with { Score = match.Score, AddSelectedCount = true };
         }

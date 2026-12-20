@@ -76,7 +76,7 @@ public class SearchManager(ResultManager resultManager, PluginInitContext contex
         if (EnvironmentVariables.IsEnvironmentVariableSearch(querySearch))
         {
             foreach (Result suggestion in EnvironmentVariables.GetEnvironmentStringPathSuggestions(
-                querySearch, _resultManager, _context.API.StringMatcher))
+                querySearch, _resultManager, _context.StringMatcher))
             {
                 token.ThrowIfCancellationRequested();
                 yield return suggestion;
@@ -119,7 +119,7 @@ public class SearchManager(ResultManager resultManager, PluginInitContext contex
         token.ThrowIfCancellationRequested();
 
         IEnumerable<SearchResult> directoryResult = DirectoryInfoSearch.Search(
-            dirPath, searchPart, _context.API.StringMatcher, token, out bool isRecursive, _context.Logger);
+            dirPath, searchPart, _context.StringMatcher, token, out bool isRecursive, _context.Logger);
 
         foreach (SearchResult directory in directoryResult)
         {

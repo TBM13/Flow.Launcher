@@ -240,7 +240,7 @@ public class ResultManager(Settings settings, PluginInitContext context)
         catch (Exception e)
         {
             _context.Logger.LogError(e, $"Failed to open file {filePath}");
-            _context.API.ShowMsgError("Could not open file");
+            _context.Notifications.ShowError("Could not open file");
         }
     }
 
@@ -253,7 +253,7 @@ public class ResultManager(Settings settings, PluginInitContext context)
         catch (Exception e)
         {
             _context.Logger.LogError(e, $"Failed to open folder {folderPath}");
-            _context.API.ShowMsgError("Could not open folder");
+            _context.Notifications.ShowError("Could not open folder");
         }
     }
 }

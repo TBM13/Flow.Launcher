@@ -46,7 +46,7 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
     public ValueTask InitAsync(PluginInitContext context)
     {
         _context = context;
-        _settings = context.API.LoadSettingJsonStorage<Settings>();
+        _settings = context.Storage.LoadSettings<Settings>();
         _settingsViewModel = new SettingsViewModel(
             _settings,
             SaveSettings,
@@ -158,8 +158,8 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
             PreviewPanel = new Lazy<UserControl>(() => new ColorPreviewPanel(
                 color,
                 _settings,
-                text => _context?.API.CopyToClipboard(text, showDefaultNotification: true),
-                nextQuery => _context?.API.ChangeQuery(nextQuery)))
+                text => _context?.Clipboard.Copy(text, showDefaultNotification: true),
+                nextQuery => _context?.Launcher.ChangeQuery(nextQuery)))
         };
     }
 
@@ -191,7 +191,7 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
                 // Defer slightly so Flow Launcher finishes hiding before capturing the screen
                 RunOnUiThread(() =>
                 {
-                    _context?.API.HideMainWindow();
+                    _context?.Launcher.HideMainWindow();
                     Application.Current?.Dispatcher.BeginInvoke(
                         System.Windows.Threading.DispatcherPriority.Background,
                         () => StartPicker(fromEditor: false));
@@ -289,7 +289,7 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
                         result.Color,
                         _settings.DefaultCopyFormat,
                         _settings.GetFormatOptions());
-                    _context?.API.CopyToClipboard(formatted, showDefaultNotification: false);
+                    _context?.Clipboard.Copy(formatted, showDefaultNotification: false);
                     OpenEditorWithColor(result.Color, addToHistory: true);
                     break;
                 }
@@ -302,7 +302,7 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
                         result.Color,
                         _settings.DefaultCopyFormat,
                         _settings.GetFormatOptions());
-                    _context?.API.CopyToClipboard(formatted, showDefaultNotification: true);
+                    _context?.Clipboard.Copy(formatted, showDefaultNotification: true);
                     break;
                 }
 
@@ -328,7 +328,7 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
             {
                 ColorEditorViewModel viewModel = new(
                     _settings,
-                    text => _context?.API.CopyToClipboard(text, showDefaultNotification: false),
+                    text => _context?.Clipboard.Copy(text, showDefaultNotification: false),
                     SaveSettings);
 
                 _editorWindow = new ColorEditorWindow(viewModel, () => StartPicker(fromEditor: true));
@@ -353,7 +353,7 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
 
     private void SaveSettings()
     {
-        _context?.API.SaveSettingJsonStorage<Settings>();
+        _context?.Storage.SaveSettings<Settings>();
     }
 
     private static void RunOnUiThread(Action action)

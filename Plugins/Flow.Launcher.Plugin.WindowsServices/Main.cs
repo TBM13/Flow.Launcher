@@ -36,7 +36,7 @@ public sealed class Main : IPlugin, IContextMenu
     public ValueTask InitAsync(PluginInitContext context)
     {
         _context = context;
-        _matcher = context.API.StringMatcher;
+        _matcher = context.StringMatcher;
         return ValueTask.CompletedTask;
     }
 
@@ -59,7 +59,7 @@ public sealed class Main : IPlugin, IContextMenu
         catch (Exception ex)
         {
             _context.Logger.LogError(ex, $"Failed to enumerate Windows services");
-            _context.API.ShowMsgError("Failed to enumerate Windows services", ex.Message);
+            _context.Notifications.ShowError("Failed to enumerate Windows services", ex.Message);
             yield break;
         }
 
@@ -234,7 +234,7 @@ public sealed class Main : IPlugin, IContextMenu
             AddSelectedCount = addSelectedCount,
             Action = _ =>
             {
-                _context.API.CopyToClipboard(svc.ServiceName);
+                _context.Clipboard.Copy(svc.ServiceName);
                 return true;
             },
             PreviewPanel = new Lazy<UserControl>(() => new PreviewPanel(
@@ -242,7 +242,8 @@ public sealed class Main : IPlugin, IContextMenu
                 displayNameMap,
                 actionKeyword,
                 ExecuteServiceActionAsync,
-                _context.API))
+                _context.Clipboard,
+                _context.Launcher))
         };
     }
 
@@ -271,14 +272,14 @@ public sealed class Main : IPlugin, IContextMenu
         ServiceActionResult result = await _serviceManager.ExecuteActionAsync(service, action);
         if (result.Succeeded)
         {
-            _context.API.ReQuery(reselect: false);
+            _context.Launcher.ReQuery(reselect: false);
             return true;
         }
 
         if (!result.Cancelled)
         {
             _context.Logger.LogError($"Service action {action} failed for '{service.ServiceName}': {result.ErrorMessage}");
-            _context.API.ShowMsgError(
+            _context.Notifications.ShowError(
                 $"Failed to {FormatActionVerb(action)} '{service.DisplayName}'",
                 result.ErrorMessage ?? "Unknown error");
         }

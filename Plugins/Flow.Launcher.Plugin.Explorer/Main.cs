@@ -42,7 +42,7 @@ public class Main : ISettingProvider, IPlugin, IContextMenu, IMagicQueryProvider
 
     public ValueTask InitAsync(PluginInitContext context)
     {
-        Settings settings = context.API.LoadSettingJsonStorage<Settings>();
+        Settings settings = context.Storage.LoadSettings<Settings>();
 
         _viewModel = new SettingsViewModel(settings);
         _resultManager = new ResultManager(settings, context);

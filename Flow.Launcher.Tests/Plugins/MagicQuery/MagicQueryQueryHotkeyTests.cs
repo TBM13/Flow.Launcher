@@ -10,11 +10,12 @@ namespace Flow.Launcher.Tests.Plugins.MagicQuery;
 
 public class MagicQueryQueryHotkeyTests
 {
-    private static async Task<(MagicQueryMain Plugin, FakePublicAPI Api, PluginMetadata Metadata)> CreateInitializedPluginAsync(
+    private static async Task<(MagicQueryMain Plugin, FakeLauncherAPI Launcher, FakeStorageAPI Storage, FakeHotkeyAPI Hotkeys, PluginMetadata Metadata)> CreateInitializedPluginAsync(
         MagicQuerySettings settings)
     {
-        FakePublicAPI api = new();
-        api.RegisterSettings(settings);
+        FakeLauncherAPI launcher = new();
+        FakeStorageAPI storage = new FakeStorageAPI().WithSettings(settings);
+        FakeHotkeyAPI hotkeys = new();
 
         MagicQueryMain plugin = new();
         PluginMetadata metadata = TestFactory.CreateMetadata(
@@ -23,8 +24,12 @@ public class MagicQueryQueryHotkeyTests
             plugin: plugin,
             actionKeywords: []);
 
-        await plugin.InitAsync(TestFactory.CreateInitContext(api, metadata));
-        return (plugin, api, metadata);
+        await plugin.InitAsync(TestFactory.CreateInitContext(
+            metadata: metadata,
+            launcher: launcher,
+            storage: storage,
+            hotkeys: hotkeys));
+        return (plugin, launcher, storage, hotkeys, metadata);
     }
 
     [Fact]
@@ -54,7 +59,7 @@ public class MagicQueryQueryHotkeyTests
         settings.QueryHotkeys.Add(entry2);
         settings.QueryHotkeys.Add(entry3);
 
-        var (plugin, api, _) = await CreateInitializedPluginAsync(settings);
+        var (plugin, launcher, _, _, _) = await CreateInitializedPluginAsync(settings);
 
         // IDs were normalized to be non-empty and unique
         Assert.False(string.IsNullOrWhiteSpace(entry1.Id));
@@ -75,16 +80,16 @@ public class MagicQueryQueryHotkeyTests
         Assert.Equal("Opens Flow Launcher with query: google ", hotkeys[1].Description);
 
         // Triggering when window is hidden shows window and sets query
-        api.MainWindowVisible = false;
+        launcher.IsMainWindowVisible = false;
         await hotkeys[1].ExecuteAsync();
-        Assert.Equal(1, api.ShowMainWindowCalls);
-        Assert.Equal("google ", api.LastChangedQuery);
+        Assert.Equal(1, launcher.ShowMainWindowCalls);
+        Assert.Equal("google ", launcher.LastChangedQuery);
 
         // Triggering when window is already visible sets query without re-showing
-        api.MainWindowVisible = true;
+        launcher.IsMainWindowVisible = true;
         await hotkeys[0].ExecuteAsync();
-        Assert.Equal(1, api.ShowMainWindowCalls);
-        Assert.Equal("calc ", api.LastChangedQuery);
+        Assert.Equal(1, launcher.ShowMainWindowCalls);
+        Assert.Equal("calc ", launcher.LastChangedQuery);
 
         await plugin.DisposeAsync();
     }
@@ -93,17 +98,17 @@ public class MagicQueryQueryHotkeyTests
     public async Task SettingsViewModel_AddAndRemoveQueryHotkey_DynamicallyRegistersAndUnregisters()
     {
         MagicQuerySettings settings = new();
-        var (plugin, api, metadata) = await CreateInitializedPluginAsync(settings);
+        var (plugin, launcher, storage, hotkeys, metadata) = await CreateInitializedPluginAsync(settings);
 
         plugin.ViewModel.AddQueryHotkeyCommand.Execute(null);
 
         Assert.Single(settings.QueryHotkeys);
         QueryHotkey added = settings.QueryHotkeys[0];
-        Assert.Single(api.RegisteredHotkeys);
-        var (registeredPluginId, registeredInfo) = api.RegisteredHotkeys[0];
+        Assert.Single(hotkeys.RegisteredHotkeys);
+        var (registeredPluginId, registeredInfo) = hotkeys.RegisteredHotkeys[0];
         Assert.Equal(metadata.ID, registeredPluginId);
         Assert.Equal(added.GetHotkeyId(metadata.ID), registeredInfo.Id);
-        Assert.Equal(1, api.SaveSettingsCalls);
+        Assert.Equal(1, storage.SaveSettingsCalls);
 
         // Editing the newly added entry updates its registered HotkeyInfo live
         added.Name = "Web";
@@ -113,15 +118,15 @@ public class MagicQueryQueryHotkeyTests
 
         // Triggering the dynamically registered hotkey works immediately
         await ((GlobalHotkeyInfo)registeredInfo).ExecuteAsync();
-        Assert.Equal(1, api.ShowMainWindowCalls);
-        Assert.Equal("g ", api.LastChangedQuery);
+        Assert.Equal(1, launcher.ShowMainWindowCalls);
+        Assert.Equal("g ", launcher.LastChangedQuery);
 
         // Removing unregisters with removeSavedBinding: true and saves settings
         plugin.ViewModel.RemoveQueryHotkeyCommand.Execute(added);
         Assert.Empty(settings.QueryHotkeys);
-        Assert.Single(api.UnregisteredHotkeys);
-        Assert.Equal((registeredInfo.Id, true), api.UnregisteredHotkeys[0]);
-        Assert.Equal(2, api.SaveSettingsCalls);
+        Assert.Single(hotkeys.UnregisteredHotkeys);
+        Assert.Equal((registeredInfo.Id, true), hotkeys.UnregisteredHotkeys[0]);
+        Assert.Equal(2, storage.SaveSettingsCalls);
 
         await plugin.DisposeAsync();
     }

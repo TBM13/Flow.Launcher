@@ -43,7 +43,7 @@ public sealed class Main : IPlugin
     public ValueTask InitAsync(PluginInitContext ctx)
     {
         _context = ctx;
-        _matcher = ctx.API.StringMatcher;
+        _matcher = ctx.StringMatcher;
 
         AddPage(string.Empty, AllSettings.Settings);
         _rootSettings = [.. _allSettings[AllSettings.Settings.LocalPath].Select(e => e.Result)];

@@ -6,6 +6,7 @@ using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Flow.Launcher.Core.Hotkeys;
+using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Logging;
@@ -21,6 +22,8 @@ public partial class PluginViewModel : ObservableObject, IDisposable
     private readonly Logger<PluginViewModel> _logger;
     private readonly IImageLoader _imageLoader;
     private readonly HotkeyManager _hotkeyManager;
+    private readonly INotificationAPI _notifications;
+    private readonly PluginManager _pluginManager;
     private readonly PluginSettingsObj _pluginSettingsObj;
     private bool _disposed;
 
@@ -49,7 +52,7 @@ public partial class PluginViewModel : ObservableObject, IDisposable
                 string summary = string.Join(
                     "\n",
                     conflicts.Select(static c => $"{c.HotkeyName} ({c.ConflictingHotkey.ToDisplayString()}) - {c.Reason}"));
-                IPublicAPI.Instance.ShowMsg(
+                _notifications.Show(
                     "Hotkey Conflict",
                     $"Some hotkeys for {PluginMetadata.Name} were disabled due to conflicts:\n{summary}");
             }
@@ -88,12 +91,16 @@ public partial class PluginViewModel : ObservableObject, IDisposable
         Logger<PluginViewModel> logger,
         IImageLoader imageLoader,
         HotkeyManager hotkeyManager,
+        INotificationAPI notifications,
+        PluginManager pluginManager,
         PluginMetadata plugin,
         PluginSettingsObj settingsObj)
     {
         _logger = logger;
         _imageLoader = imageLoader;
         _hotkeyManager = hotkeyManager;
+        _notifications = notifications;
+        _pluginManager = pluginManager;
         PluginMetadata = plugin;
         _pluginSettingsObj = settingsObj;
         Hotkeys = [.. _hotkeyManager.GetPluginHotkeys(plugin.ID)];
@@ -202,7 +209,7 @@ public partial class PluginViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void SetActionKeywords()
     {
-        ActionKeywords changeKeywordsWindow = new(this);
+        ActionKeywords changeKeywordsWindow = new(this, _pluginManager);
         changeKeywordsWindow.ShowDialog();
     }
 }

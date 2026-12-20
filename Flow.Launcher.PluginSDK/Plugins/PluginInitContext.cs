@@ -4,11 +4,18 @@ using Flow.Launcher.PluginSDK.Logging;
 namespace Flow.Launcher.PluginSDK.Plugins;
 
 /// <summary>
-/// Carries data passed to a plugin when it gets initialized.
+/// Carries metadata and host APIs passed to a plugin when it gets initialized.
 /// </summary>
 public record PluginInitContext
 {
     public required PluginMetadata CurrentPluginMetadata { get; init; }
-    public required IPublicAPI API { get; init; }
     public required Logger Logger { get; init; }
+    public required ILauncherAPI Launcher { get; init; }
+    public required INotificationAPI Notifications { get; init; }
+    public required IClipboardAPI Clipboard { get; init; }
+    public required IStorageAPI Storage { get; init; }
+    public required IHotkeyAPI Hotkeys { get; init; }
+    public required IPluginAPI Plugins { get; init; }
+    public required IImageLoader ImageLoader { get; init; }
+    public required IStringMatcher StringMatcher { get; init; }
 }

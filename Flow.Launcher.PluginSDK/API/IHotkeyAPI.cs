@@ -1,0 +1,25 @@
+using Flow.Launcher.PluginSDK.Hotkeys;
+
+namespace Flow.Launcher.PluginSDK.API;
+
+/// <summary>
+/// Dynamically registers and unregisters plugin hotkeys at runtime.
+/// </summary>
+public interface IHotkeyAPI
+{
+    /// <summary>
+    /// Registers a hotkey for the specified plugin.
+    /// </summary>
+    /// <param name="pluginId">ID of the plugin registering the hotkey.</param>
+    /// <param name="hotkeyInfo">The hotkey definition to register.</param>
+    void Register(string pluginId, HotkeyInfo hotkeyInfo);
+
+    /// <summary>
+    /// Unregisters a previously registered hotkey.
+    /// </summary>
+    /// <param name="hotkeyId">ID of the hotkey to unregister.</param>
+    /// <param name="removeSavedBinding">
+    /// When <see langword="true"/>, also removes any saved user keybinding for this hotkey ID from settings.
+    /// </param>
+    void Unregister(string hotkeyId, bool removeSavedBinding = false);
+}

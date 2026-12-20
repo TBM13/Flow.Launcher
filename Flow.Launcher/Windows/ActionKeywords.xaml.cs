@@ -1,6 +1,6 @@
 ﻿using System.Windows;
+using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.PluginSDK;
-using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Plugins;
 using Flow.Launcher.ViewModel;
 
@@ -10,12 +10,14 @@ public partial class ActionKeywords
 {
     private readonly PluginMetadata _plugin;
     private readonly PluginViewModel _pluginViewModel;
+    private readonly PluginManager _pluginManager;
 
-    public ActionKeywords(PluginViewModel pluginViewModel)
+    public ActionKeywords(PluginViewModel pluginViewModel, PluginManager pluginManager)
     {
         InitializeComponent();
         _plugin = pluginViewModel.PluginMetadata;
         _pluginViewModel = pluginViewModel;
+        _pluginManager = pluginManager;
     }
 
     private void ActionKeyword_OnLoaded(object sender, RoutedEventArgs e)
@@ -46,7 +48,7 @@ public partial class ActionKeywords
         var addedActionKeywords = newActionKeywords.Except(oldActionKeywords).ToList();
         var removedActionKeywords = oldActionKeywords.Except(newActionKeywords).ToList();
 
-        if (addedActionKeywords.Any(IPublicAPI.Instance.ActionKeywordAssigned))
+        if (addedActionKeywords.Any(_pluginManager.ActionKeywordRegistered))
         {
             MessageBox.Show("This new Action Keyword is already assigned to another plugin, please choose a different one");
             return;
@@ -65,11 +67,11 @@ public partial class ActionKeywords
     {
         foreach (var actionKeyword in removedActionKeywords)
         {
-            IPublicAPI.Instance.RemoveActionKeyword(id, actionKeyword);
+            _pluginManager.RemoveActionKeyword(id, actionKeyword);
         }
         foreach (var actionKeyword in addedActionKeywords)
         {
-            IPublicAPI.Instance.AddActionKeyword(id, actionKeyword);
+            _pluginManager.AddActionKeyword(id, actionKeyword);
         }
 
         // Update action keywords text and close window

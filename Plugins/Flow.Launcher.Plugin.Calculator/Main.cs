@@ -79,8 +79,8 @@ public class Main : IPlugin
             CopyText = valueString,
             PreviewPanel = new Lazy<UserControl>(() => new CalculatorPreviewPanel(
                     v,
-                    newValue => _context?.API.ChangeQuery(ToQueryText(newValue)),
-                    text => _context?.API.CopyToClipboard(text)))
+                    newValue => _context?.Launcher.ChangeQuery(ToQueryText(newValue)),
+                    text => _context?.Clipboard.Copy(text)))
         };
     }
 

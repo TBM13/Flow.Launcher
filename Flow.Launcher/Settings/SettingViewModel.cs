@@ -1,11 +1,12 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using Flow.Launcher.Core.Settings;
-using Flow.Launcher.PluginSDK.API;
+using Flow.Launcher.Core.Storage;
 using Flow.Launcher.Settings.Pages;
 
 namespace Flow.Launcher.Settings;
 
 public partial class SettingViewModel(ISettingsAPI settings,
+    PluginStorageService pluginStorage,
     SettingsGeneralViewModel generalVm, SettingsPluginsViewModel pluginVm,
     SettingsThemeViewModel themeVm, SettingsHotkeyViewModel hotkeyVm,
     SettingsAboutViewModel aboutVm) : ObservableObject
@@ -27,6 +28,6 @@ public partial class SettingViewModel(ISettingsAPI settings,
     public void SaveAllSettings()
     {
         Settings.Save();
-        IPublicAPI.Instance.SavePluginSettings();
+        pluginStorage.SaveAllSettings();
     }
 }

@@ -5,6 +5,7 @@ using Flow.Launcher.Core.UserSettings;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.Plugins;
 using Flow.Launcher.PluginSDK.Plugins.Interfaces;
+using Flow.Launcher.Tests.TestUtilities;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Flow.Launcher.Tests.Core.Plugin;
@@ -62,6 +63,48 @@ public class PluginManagerTests
         Assert.True(badMeta.HomeDisabled);
         Assert.True(settings.GetPluginSettings("bad")!.Disabled);
         Assert.True(settings.GetPluginSettings("bad")!.HomeDisabled);
+    }
+
+    [Fact]
+    public async Task InitializePluginsAsync_WithServices_WiresGroupedAPIsAndNotifiesOnFailure()
+    {
+        PluginInitContext? capturedContext = null;
+        TestFactory.StubPlugin goodPlugin = new()
+        {
+            OnInit = ctx =>
+            {
+                capturedContext = ctx;
+                return ValueTask.CompletedTask;
+            }
+        };
+        TestPlugin badPlugin = new() { ThrowOnInit = true };
+
+        PluginMetadata goodMeta = CreateMetadata("good", "Good Plugin", goodPlugin, ["g"]);
+        PluginMetadata badMeta = CreateMetadata("bad", "Bad Plugin", badPlugin, ["b"]);
+
+        FakeNotificationAPI notifications = new();
+        FakeLauncherAPI launcher = new();
+        PluginContextServices services = TestFactory.CreateContextServices(
+            launcher: launcher,
+            notifications: notifications);
+
+        await using PluginManager manager = new(NullLoggerFactory.Instance, [goodMeta, badMeta]);
+        manager.LoadPlugins(new PluginsSettings());
+        await manager.InitializePluginsAsync(services);
+
+        Assert.NotNull(capturedContext);
+        Assert.Same(launcher, capturedContext.Launcher);
+        Assert.Same(notifications, capturedContext.Notifications);
+        Assert.Same(services.Clipboard, capturedContext.Clipboard);
+        Assert.Same(services.Storage, capturedContext.Storage);
+        Assert.Same(services.Hotkeys, capturedContext.Hotkeys);
+        Assert.Same(services.Plugins, capturedContext.Plugins);
+        Assert.Same(services.ImageLoader, capturedContext.ImageLoader);
+        Assert.Same(services.StringMatcher, capturedContext.StringMatcher);
+
+        Assert.Single(notifications.Messages);
+        Assert.Equal("Fail to Init Plugins", notifications.Messages[0].Title);
+        Assert.Contains("Bad Plugin", notifications.Messages[0].SubTitle);
     }
 
     [Fact]
