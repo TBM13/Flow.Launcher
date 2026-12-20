@@ -1,5 +1,62 @@
 ## .NET Build & Test
-- Always execute `dotnet` commands (`dotnet build`, `dotnet test`, `dotnet restore`) outside the sandbox (unsandboxed) so MSBuild Server and multi-node compilation work properly.
+- Solution file: `Flow.Launcher.slnx` (x64 only, `net11.0-windows` / `net11.0-windows10.0.19041.0`, nullable + implicit usings enabled, NuGet lock files enabled via `RestorePackagesWithLockFile=true`).
+- Build & run tests:
+  - Debug: `dotnet test Flow.Launcher.slnx`
+  - Release: `dotnet test Flow.Launcher.slnx -c Release`
+- All build outputs go to `Output/Debug/` or `Output/Release/` (`Output/*/Helper/` for `Flow.Launcher.AdminHelper`).
 
-## Code Search (`rg`)
-- Always pass an explicit path (e.g., `.` for the current directory) when running `rg`, because omitting a path causes `rg` to wait on standard input in non-interactive shells.
+## Project Architecture
+This is a modernized, Windows-only WPF fork of Flow Launcher targeting `.NET 11` / `C# 14`. All plugins are statically compiled into the solution (no runtime third-party plugin assembly loading).
+
+### Projects & Layering
+- **`Flow.Launcher`** (`WinExe`, `UseWPF=true`) — WPF application shell, DI composition (`App/App.xaml.cs`), views/controls/dialogs (`Windows/`, `Controls/`, `Dialogs/`, `Settings/`), ViewModels (`ViewModel/`), WPF helpers (`Helper/`), and WPF-bound host services (`Services/LauncherService.cs`, `Services/ClipboardService.cs`).
+- **`Flow.Launcher.Core`** — Non-UI core engine (no `<UseWPF>true</UseWPF>`):
+  - `Plugin/` — `PluginManager` (lifecycle, keyword routing, streaming queries, magic queries), `PluginContextServices`.
+  - `Text/` — `StringMatcher` (fuzzy matching with thread-local query cache and folded subsequence pre-filter), `GlyphUtils`.
+  - `Hotkeys/` — `HotkeyManager`, `DefaultHotkeys`, `HotkeyAPIService`, `IGlobalHotkeyService` (backed by `AdminHelperClient`).
+  - `Image/` — `ImageLoader` (two-tier small/full `ImageCache`, shell icons/thumbnails, in-flight deduplication).
+  - `Storage/` — `IStorage<T>`, `Storage<T>`, `JsonStorage<T>`, `BinaryStorage<T>` (MemoryPack), `PluginStorageService`.
+  - `Settings/` & `UserSettings/` — `ISettingsAPI`, `Settings`, `SettingsFactory`, `UserSelectedRecord`, `PluginsSettings`, `DataLocation`.
+  - `QueryBuilder.cs`, `Notification.cs`, `Constant.cs`.
+  - Links `Flow.Launcher.AdminHelper/IPC/**/*.cs` for named-pipe IPC with the elevated helper.
+- **`Flow.Launcher.PluginSDK`** — Public plugin contracts, models (`Query`, `Result`, `ActionContext`), `Hotkeys/` (`Hotkey`, `HotkeyInfo`), `Logging/` (`Logger`, `Logger<T>` with zero-alloc interpolated string handlers), `UI/` (shared WPF controls/converters), and grouped host APIs in `API/`.
+- **`Flow.Launcher.Interop`** (`AllowUnsafeBlocks=true`, `CsWin32`) — Stateless Windows P/Invoke and COM wrappers (`WindowHelper`, `ProcessHelper`, `FileHelper`, `ShortcutHelper`, `ServiceHelper`, `ShellContextMenu`, `ShellImageHelper`, `MonitorHelper`, `Input/`, etc.). Native imports are declared in `NativeMethods.txt`, and `NativeMethods.json` enables AOT-compatible COM source generators (`useComSourceGenerators: true`) with `preserveSigMethods: ["*"]` (COM methods return `HRESULT` instead of auto-throwing).
+- **`Flow.Launcher.AdminHelper`** (`PublishAot=true`) — Elevated NativeAOT helper process for global low-level keyboard hook / hotkey registration and scheduled-task autostart management. Must stay AOT-compatible.
+- **`Plugins/*`** — 13 built-in plugins registered statically in `PluginManager.DefaultPlugins`:
+  `Calculator`, `ColorPicker`, `Explorer`, `MagicQuery`, `PluginIndicator`, `ProcessKiller`, `Program`, `Sys`, `WindowsDevices`, `WindowsRegistry`, `WindowsServices`, `WindowsSettings`, `WindowsTasks`.
+- **`Flow.Launcher.Tests`** — xUnit v3 (`xunit.v3.mtp-v2`) test suite.
+
+### Architectural Boundaries
+- Keep WPF `Application.Current`, `Window`, `Clipboard`, XAML views, and ViewModels in `Flow.Launcher` (not `Flow.Launcher.Core`).
+- Keep `Flow.Launcher.Interop` focused on stateless OS/Win32/COM helpers — no DI, settings, or toast notification policy.
+- Do not introduce static global service locators. Use constructor injection via `Microsoft.Extensions.DependencyInjection` / `IHost` in `App.xaml.cs`.
+
+## PluginSDK & Plugin Conventions
+- Plugins implement `IPlugin` (and optionally `IContextMenu`, `ISettingProvider`, `IHotkeysProvider`, `IMagicQueryProvider`) and expose a static `PluginMetadataDefinition.Metadata`.
+- Queries stream via `IAsyncEnumerable<Result> QueryAsync(Query query, CancellationToken token)`.
+- `PluginInitContext` provides grouped host APIs directly on the context:
+  - `Launcher` (`ILauncherAPI`) — main window visibility, `ChangeQuery`, `ReQuery`, `OpenSettings`, `SaveAllSettings`, `RestartApp`.
+  - `Notifications` (`INotificationAPI`) — `Show`, `ShowWithButton`, `ShowError`, `ShowErrorWithButton`.
+  - `Clipboard` (`IClipboardAPI`) — `Copy`.
+  - `Storage` (`IStorageAPI`) — `LoadSettings<T>`, `SaveSettings<T>`, `LoadCacheAsync<T>`, `SaveCache<T>`.
+  - `Hotkeys` (`IHotkeyAPI`) — dynamic `Register`, `Unregister`.
+  - `Plugins` (`IPluginAPI`) — `GetAllInitializedPlugins`.
+  - `ImageLoader` (`IImageLoader`), `StringMatcher` (`IStringMatcher`), `Logger` (`Logger`), `CurrentPluginMetadata`.
+- Avoid static mutable `Context`/`Settings` fields on plugin classes; pass dependencies explicitly so plugins remain unit-testable.
+
+## Coding & Performance Conventions
+- Target modern C# 14 / .NET 11 idioms: primary constructors, collection expressions (`[...]`), `field` keyword, `Lock`, `FrozenDictionary`, `ReadOnlySpan<char>`, `ArrayPool<T>`.
+- Use `CommunityToolkit.Mvvm` source generators (`[ObservableProperty]` on `partial` properties, `[RelayCommand]`).
+  - Note: `ResultViewModel.Equals` uses value equality on `Result` so `Results.IndexOf` can preserve selection across requeries; properties holding the active selection (`ResultsViewModel.SelectedItem`, `MainViewModel.PreviewSelectedItem`) must compare with `ReferenceEquals` to avoid sticking on stale instances.
+- Use `Logger<T>` with interpolated strings (`_logger.LogError(ex, $"...")`) — handlers avoid formatting when the log level is disabled.
+- Freeze brushes in theme resource dictionaries (`Resources/Dark.xaml`, `Resources/Light.xaml`) with `po:Freeze="True"`.
+- Preserve on-disk compatibility for settings/cache paths (`DataLocation.PluginSettingsDirectory/<AssemblyName>/<TypeName>.json`, `DataLocation.PluginCacheDirectory/<PluginID>/<CacheName>.cache`) and JSON enum string serialization (`JsonStringEnumConverter<T>`).
+
+## Testing Conventions
+- Tests use **xUnit v3** with analyzer `xUnit1051` enabled: pass `TestContext.Current.CancellationToken` to methods accepting a `CancellationToken` (including `.ToListAsync(ct)` from .NET 11's built-in `System.Linq.AsyncEnumerable`).
+- Reuse shared test utilities in `Flow.Launcher.Tests/TestUtilities/`:
+  - `FakePluginAPIs.cs` (`FakeLauncherAPI`, `FakeNotificationAPI`, `FakeClipboardAPI`, `FakeStorageAPI`, `FakeHotkeyAPI`, `FakePluginAPI`), `FakeImageLoader`, `FakeSettingsAPI`.
+  - `TestFactory` (`CreateQuery`, `CreateHomeQuery`, `CreateMetadata`, `CreateInitContext`, `CreateContextServices`, `StubPlugin`, `InMemoryStorage<T>`).
+  - `TempDirectory` for isolated filesystem tests and `StaThreadHelper` for WPF STA tests.
+- `ActionContext.ResultPosition` is `required`; construct as `new ActionContext { ResultPosition = default }`.
+- Prefer verifying both Debug and Release builds (`dotnet test Flow.Launcher.slnx` and `-c Release`) with zero warnings before finishing substantial changes.
