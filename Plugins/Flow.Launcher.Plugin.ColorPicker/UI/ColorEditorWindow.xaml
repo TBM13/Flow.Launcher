@@ -546,7 +546,7 @@
                                                 </pluginsdk:FontIcon>
                                                 <pluginsdk:FontIcon
                                                     FontSize="14"
-                                                    Foreground="#22C55E"
+                                                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                                     Glyph="&#xE73E;"
                                                     Visibility="{Binding IsCopied, Converter={StaticResource BoolToVis}}" />
                                             </Grid>
