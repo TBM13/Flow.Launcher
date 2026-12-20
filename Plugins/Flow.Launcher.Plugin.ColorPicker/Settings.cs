@@ -1,11 +1,11 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using Flow.Launcher.Plugin.ColorPicker.Core;
 
 namespace Flow.Launcher.Plugin.ColorPicker;
 
 public partial class Settings : ObservableObject
 {
-    public const int MaxHistoryCount = 20;
+    public const int MaxHistoryCount = 18;
 
     [ObservableProperty]
     public partial ColorFormatType DefaultCopyFormat { get; set; } = ColorFormatType.Hex;
