@@ -11,6 +11,7 @@ using Flow.Launcher.Helper;
 using Flow.Launcher.Interop;
 using Flow.Launcher.Interop.Hardware;
 using Flow.Launcher.Interop.Shell;
+using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Logging;
@@ -28,6 +29,8 @@ public partial class MainWindow : Window
     private readonly HotkeyManager _hotkeyManager;
     private readonly ILauncherAPI _launcher;
     private readonly IClipboardAPI _clipboard;
+    private readonly Func<ActionContext> _createSelectedActionContext;
+    private readonly Action _hideWindowAction;
 
     private HwndSource? _hwndSource;
     private int _initialWidth;
@@ -55,6 +58,8 @@ public partial class MainWindow : Window
         _hotkeyManager = hotkeyManager;
         _launcher = launcher;
         _clipboard = clipboard;
+        _createSelectedActionContext = () => _vm.CreateActionContext(_vm.SelectedResults.SelectedItem!);
+        _hideWindowAction = _vm.Hide;
         DataContext = _vm;
 
         InitializeComponent();
@@ -292,19 +297,8 @@ public partial class MainWindow : Window
 
     private void OnClosed(object sender, EventArgs e)
     {
-        try
-        {
-            _hwndSource?.RemoveHook(WndProc);
-            _hwndSource?.Dispose();
-        }
-        catch (Exception)
-        {
-            // Ignored
-        }
-        finally
-        {
-            _hwndSource = null;
-        }
+        _hwndSource?.RemoveHook(WndProc);
+        _hwndSource = null;
 
         Application.Current.Shutdown();
     }
@@ -353,8 +347,8 @@ public partial class MainWindow : Window
             selectedItem?.Result,
             selectedItem?.PluginID,
             _vm.ContextMenuSelected,
-            () => _vm.CreateActionContext(selectedItem!),
-            _vm.Hide))
+            _createSelectedActionContext,
+            _hideWindowAction))
         {
             e.Handled = true;
         }
@@ -404,7 +398,10 @@ public partial class MainWindow : Window
                 {
                     // Calculate max results to show
                     double itemCount = (Height - (QueryTextBox.Height + 14)) / Const.ItemHeightSize;
-                    _settings.MaxResultsToShow = Math.Max(Const.MinResultsToShow, (int)Math.Truncate(itemCount));
+                    _settings.MaxResultsToShow = Math.Clamp(
+                        (int)Math.Truncate(itemCount),
+                        Const.MinResultsToShow,
+                        Const.MaxResultsToShow);
 
                     SizeToContent = SizeToContent.Height;
                 }
@@ -569,19 +566,18 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (e.SourceDataObject.GetDataPresent(DataFormats.UnicodeText, true))
+            if (e.SourceDataObject.GetDataPresent(DataFormats.UnicodeText, true)
+                && e.SourceDataObject.GetData(DataFormats.UnicodeText) is string text
+                && text.AsSpan().ContainsAny('\r', '\n'))
             {
-                if (e.SourceDataObject.GetData(DataFormats.UnicodeText) is string text)
-                {
-                    // Normalize all Unix (\n), Mac (\r), and Windows (\r\n) line breaks to a single space
-                    string cleanText = text.Replace("\r\n", " ")
-                                        .Replace("\n", " ")
-                                        .Replace("\r", " ");
+                // Normalize all Unix (\n), Mac (\r), and Windows (\r\n) line breaks to a single space
+                string cleanText = text.Replace("\r\n", " ")
+                    .Replace('\n', ' ')
+                    .Replace('\r', ' ');
 
-                    DataObject data = new();
-                    data.SetData(DataFormats.UnicodeText, cleanText);
-                    e.DataObject = data;
-                }
+                DataObject data = new();
+                data.SetData(DataFormats.UnicodeText, cleanText);
+                e.DataObject = data;
             }
         }
         catch (Exception ex)

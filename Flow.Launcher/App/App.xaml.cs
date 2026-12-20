@@ -43,6 +43,7 @@ public partial class App : Application
     private static Process? _adminHelperProcess;
     private IHost? _host;
     private ResourceDictionary? _customThemeDictionary;
+    private bool? _isCustomThemeDark;
     private readonly ISettingsAPI _settings;
     private readonly PluginSDK.Logging.Logger<App>? _logger;
     private readonly bool _initialized;
@@ -209,8 +210,11 @@ public partial class App : Application
             UseShellExecute = true
         };
 
-        Process.Start(startInfo);
-        Current.Shutdown();
+        using Process? process = Process.Start(startInfo);
+        if (Current.Dispatcher.CheckAccess())
+            Current.Shutdown();
+        else
+            Current.Dispatcher.BeginInvoke(() => Current.Shutdown());
     }
 
     /// <summary>
@@ -320,6 +324,10 @@ public partial class App : Application
             _ => true
         };
 
+        if (_isCustomThemeDark == isDark)
+            return;
+
+        _isCustomThemeDark = isDark;
         Uri source = new(isDark ? "pack://application:,,,/Resources/Dark.xaml" : "pack://application:,,,/Resources/Light.xaml");
         ResourceDictionary newDictionary = new() { Source = source };
 
@@ -379,8 +387,11 @@ public partial class App : Application
             switch (args.PropertyName)
             {
                 case nameof(ISettingsAPI.StartOnSystemStartup):
-                    SyncStartupRegistration(isInitialStartup: false);
-                    _settings.Save();
+                    _ = Task.Run(() =>
+                    {
+                        SyncStartupRegistration(isInitialStartup: false);
+                        _settings.Save();
+                    });
                     break;
                 case nameof(ISettingsAPI.ColorScheme):
                     ApplyTheme(_settings.ColorScheme);
@@ -388,9 +399,8 @@ public partial class App : Application
             }
         };
 
-        // Initialize MainWindow and HotkeyManager
+        // Initialize MainWindow (which also resolves HotkeyManager and MainViewModel)
         Ioc.Default.GetRequiredService<MainWindow>();
-        Ioc.Default.GetRequiredService<HotkeyManager>();
 
         // Ensure we support reading files with old encodings such as Windows-1252
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);

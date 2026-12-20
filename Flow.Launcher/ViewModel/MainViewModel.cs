@@ -1,4 +1,5 @@
-﻿using System.ComponentModel;
+﻿using System.Buffers;
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -80,7 +81,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _stringMatcher = stringMatcher;
         _copyToClipboard = copyToClipboard ?? (static _ => { });
 
-        _queryText = "";
         _lastQuery = null;
 
         _settings = settings;
@@ -102,25 +102,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
         SelectedResults = _results;
         LateSelectedResults = SelectedResults;
 
-        _results.PropertyChanged += (o, args) =>
+        _results.PropertyChanged += (_, args) =>
         {
-            switch (args.PropertyName)
+            if (args.PropertyName == nameof(_results.SelectedItem)
+                && !_results.IsUpdating
+                && IsPreviewVisible)
             {
-                case nameof(_results.SelectedItem) when !_results.IsUpdating:
-                    PreviewSelectedItem = _results.SelectedItem;
-                    if (IsPreviewVisible && PreviewSelectedItem is { Result.PreviewPanel: null })
-                        _ = PreviewSelectedItem.LoadPreviewImageAsync();
-                    break;
+                PreviewSelectedItem = _results.SelectedItem;
+                if (PreviewSelectedItem is { Result.PreviewPanel: null })
+                    _ = PreviewSelectedItem.LoadPreviewImageAsync();
             }
-        };
-
-        _results.Results.CollectionChanged += (s, e) =>
-        {
-            OnPropertyChanged(nameof(MiddleSeparatorVisibility));
-        };
-        _contextMenu.Results.CollectionChanged += (s, e) =>
-        {
-            OnPropertyChanged(nameof(MiddleSeparatorVisibility));
         };
     }
 
@@ -208,7 +199,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (search.Length > 0 && search[^1] is '\\' or '/')
             search = search[..^1];
 
-        int lastSeparatorIndex = Math.Max(search.LastIndexOf('\\'), search.LastIndexOf('/'));
+        int lastSeparatorIndex = search.LastIndexOfAny('\\', '/');
         search = lastSeparatorIndex >= 0 ? search[..(lastSeparatorIndex + 1)] : string.Empty;
 
         ChangeQueryText($"{actionKeyword}{search}");
@@ -288,19 +279,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     #region ViewModel Properties
 
-    private string _queryText;
-    public string QueryText
-    {
-        get => _queryText;
-        set
-        {
-            if (_queryText == value)
-                return;
-
-            _queryText = value;
-            OnPropertyChanged();
-        }
-    }
+    [ObservableProperty]
+    public partial string QueryText { get; set; } = string.Empty;
 
     internal void IncreaseWidth()
     {
@@ -310,13 +290,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     internal void DecreaseWidth()
     {
-        if (MainWindowWidth - Const.WindowWidthStep < Const.MinWindowWidth)
-            MainWindowWidth = Const.MinWindowWidth;
-        else
-        {
-            MainWindowWidth -= Const.WindowWidthStep;
-            MainWindowLeft += Const.WindowWidthStep / 2;
-        }
+        double newWidth = Math.Max(Const.MinWindowWidth, MainWindowWidth - Const.WindowWidthStep);
+        double delta = MainWindowWidth - newWidth;
+        if (delta <= 0)
+            return;
+
+        MainWindowWidth = newWidth;
+        MainWindowLeft += delta / 2;
     }
 
     internal void IncreaseMaxResult()
@@ -342,7 +322,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // Must check access so that we will not block the UI thread which causes window visibility issue
         if (Application.Current?.Dispatcher is { } dispatcher && !dispatcher.CheckAccess())
         {
-            dispatcher.Invoke(() => ChangeQueryText(queryText, isReQuery));
+            dispatcher.InvokeAsync(() => ChangeQueryText(queryText, isReQuery));
             return;
         }
 
@@ -394,16 +374,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
             // Update LateSelectedResults later so UI doesn't flicker when entering context menu
             LateSelectedResults = field;
-
-            OnPropertyChanged(nameof(MiddleSeparatorVisibility));
         }
     }
 
     [ObservableProperty]
     public partial ResultsViewModel LateSelectedResults { get; private set; }
-
-    public Visibility MiddleSeparatorVisibility
-        => SelectedResults.Results.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
 
     [ObservableProperty]
     public partial Visibility MainWindowVisibility { get; set; }
@@ -434,11 +409,21 @@ public partial class MainViewModel : ObservableObject, IDisposable
     #region Preview
 
     private DefaultPreview? _defaultPreview;
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PreviewContent))]
-    [NotifyPropertyChangedFor(nameof(PreviewVisibility))]
-    [NotifyPropertyChangedFor(nameof(PreviewMinHeight))]
-    public partial ResultViewModel? PreviewSelectedItem { get; set; }
+    public ResultViewModel? PreviewSelectedItem
+    {
+        get => field;
+        set
+        {
+            if (ReferenceEquals(field, value))
+                return;
+
+            field = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(PreviewContent));
+            OnPropertyChanged(nameof(PreviewVisibility));
+            OnPropertyChanged(nameof(PreviewMinHeight));
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ResultAreaColumnSpan))]
@@ -490,7 +475,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     internal static double CalculatePreviewMinHeight(Visibility previewVisibility, double previewMaxHeight) =>
         previewVisibility == Visibility.Visible ? Math.Min(DefaultPreviewMinHeight, previewMaxHeight) : 0;
 
-    private void HidePreview() => IsPreviewVisible = false;
+    private void HidePreview()
+    {
+        IsPreviewVisible = false;
+        PreviewSelectedItem = null;
+    }
 
     internal void TogglePreview()
     {
@@ -502,6 +491,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void ShowInternalPreview()
     {
+        PreviewSelectedItem = _results.SelectedItem;
         IsPreviewVisible = true;
         if (PreviewSelectedItem is { Result.PreviewPanel: null })
             _ = PreviewSelectedItem.LoadPreviewImageAsync();
@@ -599,7 +589,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 plugins = _pluginManager.ValidPluginsForQuery(query);
             }
 
-            List<PluginMetadata> activePlugins = [.. plugins.Where(p => query.IsHomeQuery ? !p.HomeDisabled : !p.Disabled)];
+            List<PluginMetadata> activePlugins = new(plugins.Count);
+            foreach (PluginMetadata plugin in plugins)
+            {
+                if (query.IsHomeQuery ? !plugin.HomeDisabled : !plugin.Disabled)
+                    activePlugins.Add(plugin);
+            }
+
             _ = UpdatePluginIconAsync(query, activePlugins, token);
             _logger.LogDebug($"Valid <{activePlugins.Count}> plugins: {string.Join(" ", activePlugins.Select(x => $"<{x.Name}>"))}");
 
@@ -618,7 +614,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             int hasPendingResults = 0;
             bool hasFlushedOnce = false;
 
-            allPluginsTask = Task.WhenAll(activePlugins.Select(plugin => Task.Run(async () =>
+            Task RunPluginAsync(PluginMetadata plugin) => Task.Run(async () =>
             {
                 int priorityScore = plugin.Priority * Const.PluginPriorityMultiplier;
                 await foreach (Result result in _pluginManager.QueryForPluginAsync(plugin, query, token).ConfigureAwait(false))
@@ -636,9 +632,21 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
                     Volatile.Write(ref hasPendingResults, 1);
                 }
-            }, token)));
+            }, token);
 
-            await Task.Run(async () =>
+            if (activePlugins.Count == 1)
+            {
+                allPluginsTask = RunPluginAsync(activePlugins[0]);
+            }
+            else
+            {
+                Task[] pluginTasks = new Task[activePlugins.Count];
+                for (int i = 0; i < activePlugins.Count; i++)
+                    pluginTasks[i] = RunPluginAsync(activePlugins[i]);
+                allPluginsTask = Task.WhenAll(pluginTasks);
+            }
+
+            if (!allPluginsTask.IsCompleted)
             {
                 using CancellationTokenSource delayCts = CancellationTokenSource.CreateLinkedTokenSource(token);
                 try
@@ -672,16 +680,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
                                 await FlushSnapshotAsync().ConfigureAwait(false);
                         }
                     }
-
-                    await allPluginsTask.ConfigureAwait(false);
-                    if (!token.IsCancellationRequested)
-                        await FlushSnapshotAsync().ConfigureAwait(false);
                 }
                 finally
                 {
                     await delayCts.CancelAsync().ConfigureAwait(false);
                 }
-            });
+            }
+
+            await allPluginsTask.ConfigureAwait(false);
+            if (!token.IsCancellationRequested)
+                await FlushSnapshotAsync().ConfigureAwait(false);
 
             async Task FlushSnapshotAsync()
             {
@@ -697,9 +705,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     snapshot = [.. collectedResults];
                 }
 
-                ResultViewModel[] sorted = snapshot.Length > 1
-                    ? [.. snapshot.OrderByDescending(static r => r.Score)]
-                    : snapshot;
+                if (snapshot.Length > 1)
+                    SortResultsDescendingStable(snapshot);
 
                 if (token.IsCancellationRequested)
                     return;
@@ -713,7 +720,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                         return;
 
                     bool effectiveReselect = reSelect && (isFirstFlush || _results.SelectedIndex <= 0);
-                    _results.UpdateResults(sorted, effectiveReselect);
+                    _results.UpdateResults(snapshot, effectiveReselect);
                 }).ConfigureAwait(false);
             }
 
@@ -781,6 +788,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
 
         _lastPluginIconPath = iconPath;
+        PluginIconSource = null;
 
         try
         {
@@ -790,7 +798,33 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
+            if (string.Equals(_lastPluginIconPath, iconPath, StringComparison.OrdinalIgnoreCase))
+            {
+                _lastPluginIconPath = null;
+                PluginIconSource = null;
+            }
             _logger.LogError(ex, $"Failed to load plugin icon '{iconPath}'");
+        }
+    }
+
+    private static void SortResultsDescendingStable(ResultViewModel[] items)
+    {
+        int count = items.Length;
+        ulong[] keys = ArrayPool<ulong>.Shared.Rent(count);
+        try
+        {
+            for (int i = 0; i < count; i++)
+            {
+                // Invert signed int score to ascending unsigned order while preserving original index as tie-breaker
+                uint invertedScore = unchecked((uint)int.MaxValue - (uint)items[i].Score);
+                keys[i] = ((ulong)invertedScore << 32) | (uint)i;
+            }
+
+            Array.Sort(keys, items, 0, count);
+        }
+        finally
+        {
+            ArrayPool<ulong>.Shared.Return(keys);
         }
     }
 

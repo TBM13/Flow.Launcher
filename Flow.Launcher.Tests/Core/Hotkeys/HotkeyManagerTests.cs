@@ -456,6 +456,27 @@ public class HotkeyManagerTests
         }
     }
 
+    [Fact]
+    public void NullSavedHotkeyValue_DoesNotThrowAndDisablesHotkey()
+    {
+        FakeSettingsAPI settings = new();
+        settings.Hotkeys["p.null"] = null!;
+        var (manager, _, _) = CreateManager(settings);
+        using var scope = manager;
+
+        Hotkey defaultBinding = new(Key.N, ModifierKeys.Control | ModifierKeys.Alt);
+        GlobalHotkeyInfo info = new()
+        {
+            Id = "p.null",
+            Name = "Null Value Hotkey",
+            DefaultHotkey = defaultBinding
+        };
+
+        HotkeyConflict? conflict = manager.RegisterHotkey(info);
+        Assert.Null(conflict);
+        Assert.Equal(default, info.Hotkey);
+    }
+
     private sealed class FakeGlobalHotkeyService : IGlobalHotkeyService
     {
         public event Action<Hotkey>? OnHotkeyTriggered;

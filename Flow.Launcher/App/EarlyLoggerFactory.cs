@@ -11,7 +11,7 @@ public record EarlyLogEntry(string Category, LogLevel LogLevel, EventId EventId,
 public class EarlyLoggerFactory : ILoggerFactory
 {
     private readonly ConcurrentQueue<EarlyLogEntry> _logBuffer = new();
-    private readonly ConcurrentDictionary<string, EarlyLogger> _loggers = new();
+    private readonly Dictionary<string, EarlyLogger> _loggers = new(StringComparer.Ordinal);
 
     private volatile ILoggerFactory? _realFactory;
     private readonly Lock _syncLock = new();
@@ -27,7 +27,13 @@ public class EarlyLoggerFactory : ILoggerFactory
             if (_realFactory is not null)
                 return _realFactory.CreateLogger(categoryName);
 
-            return _loggers.GetOrAdd(categoryName, name => new EarlyLogger(categoryName, _logBuffer));
+            if (!_loggers.TryGetValue(categoryName, out EarlyLogger? logger))
+            {
+                logger = new EarlyLogger(categoryName, _logBuffer);
+                _loggers[categoryName] = logger;
+            }
+
+            return logger;
         }
     }
 
@@ -55,17 +61,20 @@ public class EarlyLoggerFactory : ILoggerFactory
                 logger.SetRealLogger(realLogger);
             }
 
-            while (_logBuffer.TryDequeue(out var entry))
+            while (_logBuffer.TryDequeue(out EarlyLogEntry? entry))
             {
                 ILogger realLogger = realLoggerFactory.CreateLogger(entry.Category);
-                realLogger.Log(entry.LogLevel, entry.EventId, entry.Exception, entry.Message);
+                realLogger.Log(entry.LogLevel, entry.EventId, entry.Message, entry.Exception, static (msg, _) => msg);
             }
         }
     }
 
     public void Dispose()
     {
-        _loggers.Clear();
-        _realFactory = null;
+        lock (_syncLock)
+        {
+            _loggers.Clear();
+            _realFactory = null;
+        }
     }
 }

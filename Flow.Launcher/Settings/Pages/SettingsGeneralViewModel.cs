@@ -8,14 +8,11 @@ using Flow.Launcher.PluginSDK.UI;
 
 namespace Flow.Launcher.Settings.Pages;
 
-public partial class SettingsGeneralViewModel(
+public class SettingsGeneralViewModel(
     Logger<SettingsGeneralViewModel> logger,
     ISettingsAPI settings,
     HotkeyManager hotkeyManager) : BaseSettingsPageViewModel
 {
-    private readonly Logger<SettingsGeneralViewModel> _logger = logger;
-    private readonly HotkeyManager _hotkeyManager = hotkeyManager;
-
     public override string Title => "General";
     public override string IconPath => "pack://application:,,,/Images/settings.png";
 
@@ -27,11 +24,11 @@ public partial class SettingsGeneralViewModel(
         {
             try
             {
-                return [.. MonitorHelper.GetDisplayMonitors().Select((_, index) => index + 1)];
+                return [.. MonitorHelper.GetDisplayMonitors().Select(static (_, index) => index + 1)];
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, $"Failed to get screen numbers");
+                logger.LogError(ex, $"Failed to get screen numbers");
                 return [];
             }
         }
@@ -49,7 +46,7 @@ public partial class SettingsGeneralViewModel(
     {
         get
         {
-            Hotkey togglePreview = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.TogglePreviewId).Hotkey;
+            Hotkey togglePreview = hotkeyManager.GetHotkeyInformation(DefaultHotkeys.TogglePreviewId).Hotkey;
             return togglePreview.IsValid
                 ? $"Always open preview panel when Flow activates. Press {togglePreview.ToDisplayString()} to toggle preview."
                 : "Always open preview panel when Flow activates.";

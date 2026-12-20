@@ -1,5 +1,4 @@
-﻿using System.Collections.ObjectModel;
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Flow.Launcher.Core.Hotkeys;
@@ -9,6 +8,8 @@ namespace Flow.Launcher.Dialogs;
 
 public partial class HotkeyControlDialog : Window
 {
+    private static readonly string[] NoneKeys = ["None"];
+
     private readonly HotkeyManager _hotkeyManager = Ioc.Default.GetRequiredService<HotkeyManager>();
     private readonly bool _isGlobalHotkey;
     private Hotkey _newHotkey;
@@ -17,7 +18,6 @@ public partial class HotkeyControlDialog : Window
     public string WindowTitle { get; }
     public string InstructionsText { get; }
     public HotkeyInfo Hotkey { get; init; }
-    public ObservableCollection<string> KeysToDisplay { get; } = [];
 
     public HotkeyControlDialog(HotkeyInfo hotkey)
     {
@@ -137,17 +137,15 @@ public partial class HotkeyControlDialog : Window
         ResetBtn.IsEnabled = _newHotkey != Hotkey.DefaultHotkey;
         DeleteBtn.IsEnabled = Hotkey.CanBeDisabled && _newHotkey.IsValid;
 
-        KeysToDisplay.Clear();
         if (!_newHotkey.IsValid)
         {
-            KeysToDisplay.Add("None");
+            KeysList.ItemsSource = NoneKeys;
             SaveBtn.IsEnabled = Hotkey.CanBeDisabled;
             Alert.Visibility = Visibility.Collapsed;
             return;
         }
 
-        foreach (string key in _newHotkey.ToDisplayParts())
-            KeysToDisplay.Add(key);
+        KeysList.ItemsSource = _newHotkey.ToDisplayParts();
 
         bool hotkeyAvailable = _hotkeyManager.IsHotkeyAvailable(Hotkey.Id, _newHotkey, out string? unavailabilityReason);
         if (!hotkeyAvailable)

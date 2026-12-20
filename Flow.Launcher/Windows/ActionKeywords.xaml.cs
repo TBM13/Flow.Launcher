@@ -38,25 +38,25 @@ public partial class ActionKeywords
     {
         var oldActionKeywords = _plugin.ActionKeywords;
 
-        var newActionKeywords = tbAction.Text.Split(' ')
-                                             .Where(s => !string.IsNullOrEmpty(s))
-                                             .Distinct()
-                                             .ToList();
+        List<string> newActionKeywords = [.. tbAction.Text
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Distinct(StringComparer.Ordinal)];
 
-        newActionKeywords = newActionKeywords.Count > 0 ? newActionKeywords : new() { Query.GlobalPluginWildcard };
+        if (newActionKeywords.Count == 0)
+            newActionKeywords.Add(Query.GlobalPluginWildcard);
 
-        var addedActionKeywords = newActionKeywords.Except(oldActionKeywords).ToList();
-        var removedActionKeywords = oldActionKeywords.Except(newActionKeywords).ToList();
+        List<string> addedActionKeywords = [.. newActionKeywords.Except(oldActionKeywords)];
+        List<string> removedActionKeywords = [.. oldActionKeywords.Except(newActionKeywords)];
 
         if (addedActionKeywords.Any(_pluginManager.ActionKeywordRegistered))
         {
-            MessageBox.Show("This new Action Keyword is already assigned to another plugin, please choose a different one");
+            MessageBox.Show(this, "This new Action Keyword is already assigned to another plugin, please choose a different one");
             return;
         }
 
         if (addedActionKeywords.Count == 0 && removedActionKeywords.Count == 0)
         {
-            MessageBox.Show("This new Action Keyword is the same as old, please choose a different one");
+            MessageBox.Show(this, "This new Action Keyword is the same as old, please choose a different one");
             return;
         }
 

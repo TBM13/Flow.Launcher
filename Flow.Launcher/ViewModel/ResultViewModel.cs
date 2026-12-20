@@ -34,9 +34,11 @@ public partial class ResultViewModel : ObservableObject
     public IReadOnlyList<string> HotkeyDisplayParts =>
         Result.Hotkey is { Hotkey.IsValid: true } info ? info.Hotkey.ToDisplayParts() : [];
 
-    public string ToolTip => string.IsNullOrEmpty(Result.ToolTip)
-        ? $"{Result.Title}\n\n{Result.SubTitle}"
-        : Result.ToolTip;
+    public string ToolTip => !string.IsNullOrEmpty(Result.ToolTip)
+        ? Result.ToolTip
+        : string.IsNullOrEmpty(Result.SubTitle)
+            ? Result.Title
+            : $"{Result.Title}\n\n{Result.SubTitle}";
 
     [ObservableProperty]
     public partial ImageSource Image { get; private set; }
@@ -97,9 +99,20 @@ public partial class ResultViewModel : ObservableObject
                 {
                     Task<ImageSource> mainAsTask = mainTask.AsTask();
                     Task<ImageSource> overlayAsTask = overlayTask.AsTask();
-                    await Task.WhenAll(mainAsTask, overlayAsTask);
-                    Image = mainAsTask.Result;
-                    OverlayImage = overlayAsTask.Result;
+                    try
+                    {
+                        await Task.WhenAll(mainAsTask, overlayAsTask);
+                        Image = mainAsTask.Result;
+                        OverlayImage = overlayAsTask.Result;
+                    }
+                    catch
+                    {
+                        Image = mainAsTask.IsCompletedSuccessfully
+                            ? mainAsTask.Result
+                            : _imageLoader.GenericProgramIcon;
+                        if (overlayAsTask.IsCompletedSuccessfully)
+                            OverlayImage = overlayAsTask.Result;
+                    }
                 }
             }
             else if (loadMain)

@@ -221,12 +221,15 @@ public class MainViewModelTests
         using var scope = vm;
 
         vm.Show();
+        vm.MainWindowLeft = 200;
         settings.WindowWidth = 450;
         vm.DecreaseWidth();
         Assert.Equal(400, vm.MainWindowWidth);
+        Assert.Equal(225, vm.MainWindowLeft); // Clamped delta of 50 shifted left by 25
 
         vm.IncreaseWidth();
         Assert.Equal(500, vm.MainWindowWidth);
+        Assert.Equal(175, vm.MainWindowLeft);
 
         settings.MaxResultsToShow = 2;
         vm.DecreaseMaxResult();
@@ -236,16 +239,49 @@ public class MainViewModelTests
         vm.IncreaseMaxResult();
         Assert.Equal(17, settings.MaxResultsToShow);
 
-        // Preview state drives ResultAreaColumnSpan cleanly
+        // Preview does not track selection while hidden, and syncs immediately when toggled open
+        vm.QueryText = "item";
+        await vm.QueryResultsAsync();
         Assert.False(vm.IsPreviewVisible);
         Assert.Equal(3, vm.ResultAreaColumnSpan);
+        Assert.Null(vm.PreviewSelectedItem);
+
         vm.TogglePreview();
         Assert.True(vm.IsPreviewVisible);
         Assert.Equal(1, vm.ResultAreaColumnSpan);
+        Assert.Same(vm.SelectedResults.SelectedItem, vm.PreviewSelectedItem);
 
-        vm.QueryText = "item";
-        await vm.QueryResultsAsync();
         vm.CopyAlternative();
         Assert.Equal(["copied-value"], copied);
+    }
+
+    [Fact]
+    public async Task QueryResultsAsync_SortsNegativeAndPositiveScoresStably()
+    {
+        PluginMetadata negPriority = TestFactory.CreateMetadata(
+            id: "p-neg",
+            name: "Negative",
+            priority: -2,
+            plugin: new ContextMenuTestPlugin(_ =>
+            [
+                new Result { Title = "NegFirst", Score = 10 },
+                new Result { Title = "NegSecond", Score = 10 }
+            ]));
+
+        PluginMetadata posPriority = TestFactory.CreateMetadata(
+            id: "p-pos",
+            name: "Positive",
+            priority: 1,
+            plugin: new ContextMenuTestPlugin(_ => [new Result { Title = "Pos", Score = 5 }]));
+
+        var (vm, _, _, _) = await CreateViewModelAsync(negPriority, posPriority);
+        using var scope = vm;
+
+        vm.QueryText = "q";
+        await vm.QueryResultsAsync();
+
+        Assert.Equal(
+            ["Pos", "NegFirst", "NegSecond"],
+            vm.SelectedResults.Results.Select(static r => r.Result.Title));
     }
 }

@@ -22,6 +22,9 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
     private const int StackTokenLimit = 128;
     private const int MaxDpOperations = 16384;
     private const int NegInf = int.MinValue / 4;
+    private const int MaxPossibleScore = 165;
+    private const byte BoundaryKindMask = 0x7F;
+    private const byte IsAcronymFlag = 0x80;
 
     private const char LatinTableStart = '\u0080';
     private const char LatinTableEnd = '\u024F';
@@ -41,10 +44,12 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
     private readonly ref struct NormalizedQuery(
         ReadOnlySpan<char> chars,
         ReadOnlySpan<Range> tokenRanges,
+        ReadOnlySpan<int> tokenOrder,
         int nonSpaceCount)
     {
         public readonly ReadOnlySpan<char> Chars = chars;
         public readonly ReadOnlySpan<Range> TokenRanges = tokenRanges;
+        public readonly ReadOnlySpan<int> TokenOrder = tokenOrder;
         public readonly int NonSpaceCount = nonSpaceCount;
     }
 
@@ -55,6 +60,7 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
         public char[] NormChars = new char[64];
         public int NormLength;
         public Range[] Tokens = new Range[32];
+        public int[] TokenOrder = new int[32];
         public int TokenCount;
         public int NonSpaceCount;
 
@@ -65,18 +71,22 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
         public NormalizedQuery Update(ReadOnlySpan<char> trimmedQuery)
         {
             if (RawChars.Length < trimmedQuery.Length)
-                RawChars = new char[trimmedQuery.Length];
+                RawChars = new char[Math.Max(RawChars.Length * 2, trimmedQuery.Length)];
             trimmedQuery.CopyTo(RawChars);
             RawLength = trimmedQuery.Length;
 
             if (NormChars.Length < trimmedQuery.Length)
-                NormChars = new char[trimmedQuery.Length];
+                NormChars = new char[Math.Max(NormChars.Length * 2, trimmedQuery.Length)];
 
             int maxTokens = (trimmedQuery.Length + 1) / 2;
             if (Tokens.Length < maxTokens)
-                Tokens = new Range[maxTokens];
+            {
+                int newTokenCapacity = Math.Max(Tokens.Length * 2, maxTokens);
+                Tokens = new Range[newTokenCapacity];
+                TokenOrder = new int[newTokenCapacity];
+            }
 
-            NormalizedQuery normalized = NormalizeQuery(trimmedQuery, NormChars, Tokens);
+            NormalizedQuery normalized = NormalizeQuery(trimmedQuery, NormChars, Tokens, TokenOrder);
             NormLength = normalized.Chars.Length;
             TokenCount = normalized.TokenRanges.Length;
             NonSpaceCount = normalized.NonSpaceCount;
@@ -84,7 +94,7 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
         }
 
         public NormalizedQuery AsNormalizedQuery()
-            => new(NormChars.AsSpan(0, NormLength), Tokens.AsSpan(0, TokenCount), NonSpaceCount);
+            => new(NormChars.AsSpan(0, NormLength), Tokens.AsSpan(0, TokenCount), TokenOrder.AsSpan(0, TokenCount), NonSpaceCount);
     }
 
     [ThreadStatic]
@@ -106,7 +116,7 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
             return default;
 
         NormalizedQuery normalizedQuery = GetOrNormalizeQuery(query);
-        return FuzzySearchNormalized(in normalizedQuery, candidate);
+        return FuzzySearchNormalized(in normalizedQuery, candidate, (int)_getPrecision());
     }
 
     public MatchResult FuzzySearchBest(ReadOnlySpan<char> query, ReadOnlySpan<char> c1, ReadOnlySpan<char> c2)
@@ -119,8 +129,12 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
         if (normalizedQuery.Chars.IsEmpty)
             return default;
 
-        MatchResult res1 = FuzzySearchNormalized(in normalizedQuery, c1.Trim());
-        MatchResult res2 = FuzzySearchNormalized(in normalizedQuery, c2.Trim());
+        int threshold = (int)_getPrecision();
+        MatchResult res1 = FuzzySearchNormalized(in normalizedQuery, c1.Trim(), threshold);
+        if (res1.Score >= MaxPossibleScore)
+            return res1;
+
+        MatchResult res2 = FuzzySearchNormalized(in normalizedQuery, c2.Trim(), threshold);
         return res1.Score >= res2.Score ? res1 : res2;
     }
 
@@ -135,11 +149,20 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
         if (normalizedQuery.Chars.IsEmpty)
             return default;
 
-        MatchResult res1 = FuzzySearchNormalized(in normalizedQuery, c1.Trim());
-        MatchResult res2 = FuzzySearchNormalized(in normalizedQuery, c2.Trim());
-        MatchResult res3 = FuzzySearchNormalized(in normalizedQuery, c3.Trim());
+        int threshold = (int)_getPrecision();
+        MatchResult best = FuzzySearchNormalized(in normalizedQuery, c1.Trim(), threshold);
+        if (best.Score >= MaxPossibleScore)
+            return best;
 
-        MatchResult best = res1.Score >= res2.Score ? res1 : res2;
+        MatchResult res2 = FuzzySearchNormalized(in normalizedQuery, c2.Trim(), threshold);
+        if (res2.Score > best.Score)
+        {
+            best = res2;
+            if (best.Score >= MaxPossibleScore)
+                return best;
+        }
+
+        MatchResult res3 = FuzzySearchNormalized(in normalizedQuery, c3.Trim(), threshold);
         return best.Score >= res3.Score ? best : res3;
     }
 
@@ -153,27 +176,66 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
         if (normalizedQuery.Chars.IsEmpty)
             return default;
 
+        int threshold = (int)_getPrecision();
         MatchResult best = default;
         foreach (string candidate in candidates)
         {
-            if (string.IsNullOrWhiteSpace(candidate))
+            ReadOnlySpan<char> trimmed = candidate.AsSpan().Trim();
+            if (trimmed.IsEmpty)
                 continue;
 
-            MatchResult res = FuzzySearchNormalized(in normalizedQuery, candidate.AsSpan().Trim());
+            MatchResult res = FuzzySearchNormalized(in normalizedQuery, trimmed, threshold);
             if (res.Score > best.Score)
+            {
                 best = res;
+                if (best.Score >= MaxPossibleScore)
+                    return best;
+            }
         }
         return best;
     }
 
-    private MatchResult FuzzySearchNormalized(in NormalizedQuery query, ReadOnlySpan<char> candidate)
+    private static bool ContainsSubsequenceFolded(ReadOnlySpan<char> rawCandidate, ReadOnlySpan<char> token)
+    {
+        int ti = 0;
+        char target = token[0];
+        for (int i = 0; i < rawCandidate.Length; i++)
+        {
+            if (FoldChar(rawCandidate[i]) == target)
+            {
+                ti++;
+                if (ti == token.Length)
+                    return true;
+                target = token[ti];
+            }
+        }
+        return false;
+    }
+
+    private static MatchResult FuzzySearchNormalized(in NormalizedQuery query, ReadOnlySpan<char> candidate, int threshold)
     {
         if (query.Chars.IsEmpty || query.TokenRanges.IsEmpty || candidate.Length < query.NonSpaceCount)
             return default;
 
+        // Fast zero-allocation subsequence pre-filter: every scoring path requires each query token
+        // to appear as a folded subsequence of the candidate (checked longest-token-first).
+        if (query.TokenRanges.Length == 1)
+        {
+            if (!ContainsSubsequenceFolded(candidate, query.Chars))
+                return default;
+        }
+        else
+        {
+            for (int i = 0; i < query.TokenOrder.Length; i++)
+            {
+                ReadOnlySpan<char> token = query.Chars[query.TokenRanges[query.TokenOrder[i]]];
+                if (!ContainsSubsequenceFolded(candidate, token))
+                    return default;
+            }
+        }
+
         char[]? rentedCandChars = null;
         byte[]? rentedBoundaries = null;
-        bool[]? rentedIsAcronym = null;
         try
         {
             int len = candidate.Length;
@@ -183,15 +245,11 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
             Span<byte> boundariesBuf = len <= StackCharLimit
                 ? stackalloc byte[len]
                 : (rentedBoundaries = ArrayPool<byte>.Shared.Rent(len));
-            Span<bool> isAcronymBuf = len <= StackCharLimit
-                ? stackalloc bool[len]
-                : (rentedIsAcronym = ArrayPool<bool>.Shared.Rent(len));
 
             int candLen = NormalizeCandidate(
                 candidate,
                 candCharsBuf,
                 boundariesBuf,
-                isAcronymBuf,
                 out int candNonSpaceCount);
 
             if (candLen == 0 || query.NonSpaceCount > candNonSpaceCount)
@@ -199,12 +257,10 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
 
             ReadOnlySpan<char> candChars = candCharsBuf[..candLen];
             ReadOnlySpan<byte> candBoundaries = boundariesBuf[..candLen];
-            ReadOnlySpan<bool> candAcronyms = isAcronymBuf[..candLen];
 
-            int threshold = (int)_getPrecision();
             int bestScore = query.TokenRanges.Length == 1
-                ? ScoreSingleToken(query.Chars, query.NonSpaceCount, candChars, candBoundaries, candAcronyms)
-                : ScoreMultiToken(in query, candChars, candBoundaries, candAcronyms, threshold);
+                ? ScoreSingleToken(query.Chars, query.NonSpaceCount, candChars, candBoundaries)
+                : ScoreMultiToken(in query, candChars, candBoundaries, threshold);
 
             bool thresholdMet = bestScore > 0 && bestScore >= threshold;
             return new MatchResult(thresholdMet ? bestScore : 0, thresholdMet);
@@ -215,8 +271,6 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
                 ArrayPool<char>.Shared.Return(rentedCandChars);
             if (rentedBoundaries is not null)
                 ArrayPool<byte>.Shared.Return(rentedBoundaries);
-            if (rentedIsAcronym is not null)
-                ArrayPool<bool>.Shared.Return(rentedIsAcronym);
         }
     }
 
@@ -224,13 +278,12 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
         ReadOnlySpan<char> query,
         int queryNonSpaceCount,
         ReadOnlySpan<char> cand,
-        ReadOnlySpan<byte> boundaries,
-        ReadOnlySpan<bool> isAcronym)
+        ReadOnlySpan<byte> boundaries)
     {
         int contiguous = ScoreContiguousMatch(query, cand, boundaries, default, out _, out _);
         int acronym = contiguous >= 100
             ? 0
-            : AcronymMatch(query, queryNonSpaceCount, cand, isAcronym, default, default, out _);
+            : AcronymMatch(query, queryNonSpaceCount, cand, boundaries, default, default, out _);
 
         int best = Math.Max(contiguous, acronym);
         if (query.Length >= 2 && best < 95)
@@ -247,7 +300,6 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
         in NormalizedQuery query,
         ReadOnlySpan<char> cand,
         ReadOnlySpan<byte> boundaries,
-        ReadOnlySpan<bool> isAcronym,
         int threshold)
     {
         int phraseScore = ScoreContiguousMatch(query.Chars, cand, boundaries, default, out _, out _);
@@ -256,9 +308,9 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
 
         int acronymScore = phraseScore >= 100
             ? 0
-            : AcronymMatch(query.Chars, query.NonSpaceCount, cand, isAcronym, default, default, out _);
+            : AcronymMatch(query.Chars, query.NonSpaceCount, cand, boundaries, default, default, out _);
 
-        int multiScore = ScorePerToken(in query, cand, boundaries, isAcronym, threshold);
+        int multiScore = ScorePerToken(in query, cand, boundaries, threshold);
         return Math.Max(phraseScore, Math.Max(acronymScore, multiScore));
     }
 
@@ -266,12 +318,11 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
         in NormalizedQuery query,
         ReadOnlySpan<char> cand,
         ReadOnlySpan<byte> boundaries,
-        ReadOnlySpan<bool> isAcronym,
         int threshold)
     {
         int tokenCount = query.TokenRanges.Length;
+        ReadOnlySpan<int> order = query.TokenOrder;
         bool[]? rentedUsed = null;
-        int[]? rentedOrder = null;
         int[]? rentedScores = null;
         int[]? rentedStarts = null;
         bool[]? rentedMatched = null;
@@ -286,11 +337,6 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
             used = used[..cand.Length];
             if (rentedUsed is not null)
                 used.Clear();
-
-            Span<int> order = tokenCount <= StackTokenLimit
-                ? stackalloc int[tokenCount]
-                : (rentedOrder = ArrayPool<int>.Shared.Rent(tokenCount));
-            order = order[..tokenCount];
 
             Span<int> tokenScores = tokenCount <= StackTokenLimit
                 ? stackalloc int[tokenCount]
@@ -322,23 +368,6 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
                 ? stackalloc int[tokenCount]
                 : (rentedFallbackContigEnds = ArrayPool<int>.Shared.Rent(tokenCount));
             fallbackEnds = fallbackEnds[..tokenCount];
-
-            for (int i = 0; i < tokenCount; i++)
-                order[i] = i;
-
-            // Sort token indices by token length descending so longer specific tokens claim words first
-            for (int i = 1; i < tokenCount; i++)
-            {
-                int key = order[i];
-                int keyLen = GetRangeLength(query.TokenRanges[key]);
-                int j = i - 1;
-                while (j >= 0 && GetRangeLength(query.TokenRanges[order[j]]) < keyLen)
-                {
-                    order[j + 1] = order[j];
-                    j--;
-                }
-                order[j + 1] = key;
-            }
 
             // Pass 1: Claim high-confidence contiguous matches first
             int matchedCount = 0;
@@ -397,7 +426,7 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
 
                         acroMask.Clear();
                         int acroScore = AcronymMatch(
-                            token, token.Length, cand, isAcronym, used, acroMask, out int acroStart);
+                            token, token.Length, cand, boundaries, used, acroMask, out int acroStart);
                         if (acroScore > bestTokenScore)
                         {
                             bestTokenScore = acroScore;
@@ -477,8 +506,6 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
         {
             if (rentedUsed is not null)
                 ArrayPool<bool>.Shared.Return(rentedUsed);
-            if (rentedOrder is not null)
-                ArrayPool<int>.Shared.Return(rentedOrder);
             if (rentedScores is not null)
                 ArrayPool<int>.Shared.Return(rentedScores);
             if (rentedStarts is not null)
@@ -521,33 +548,21 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
             int pos = searchOffset + relIndex;
             int end = pos + m;
 
-            while (countedUpTo < pos)
+            if (countedUpTo < pos)
             {
-                if (cand[countedUpTo] == ' ')
-                    wordsBefore++;
-                countedUpTo++;
+                wordsBefore += cand[countedUpTo..pos].Count(' ');
+                countedUpTo = pos;
             }
 
-            bool overlapsUsed = false;
-            if (!usedMask.IsEmpty)
-            {
-                for (int k = pos; k < end; k++)
-                {
-                    if (usedMask[k])
-                    {
-                        overlapsUsed = true;
-                        break;
-                    }
-                }
-            }
+            bool overlapsUsed = !usedMask.IsEmpty && usedMask[pos..end].Contains(true);
 
             if (!overlapsUsed)
             {
-                BoundaryKind startBoundary = (BoundaryKind)boundaries[pos];
+                BoundaryKind startBoundary = (BoundaryKind)(boundaries[pos] & BoundaryKindMask);
                 bool endsAtBoundary = end == n
                     || cand[end] == ' '
                     || IsDelimiter(cand[end])
-                    || (BoundaryKind)boundaries[end] >= BoundaryKind.CamelOrDigit;
+                    || (BoundaryKind)(boundaries[end] & BoundaryKindMask) >= BoundaryKind.CamelOrDigit;
 
                 int baseScore;
                 if (pos == 0 && end == n)
@@ -599,7 +614,7 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
         ReadOnlySpan<char> query,
         int queryNonSpaceCount,
         ReadOnlySpan<char> cand,
-        ReadOnlySpan<bool> isAcronym,
+        ReadOnlySpan<byte> boundaries,
         ReadOnlySpan<bool> usedMask,
         Span<bool> markMatchedMask,
         out int firstMatchPos)
@@ -617,7 +632,7 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
         {
             if (!usedMask.IsEmpty && usedMask[j])
                 continue;
-            if (cand[j] == ' ' || !isAcronym[j])
+            if (cand[j] == ' ' || (boundaries[j] & IsAcronymFlag) == 0)
                 continue;
 
             candidateAcronymsCount++;
@@ -707,31 +722,16 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
         const int GapStart = 2;
         const int GapExt = 3;
 
-        int[]? rentedPrevDiag = null;
-        int[]? rentedCurrDiag = null;
-        int[]? rentedPrevStart = null;
-        int[]? rentedCurrStart = null;
+        int[]? rentedDp = null;
         try
         {
-            Span<int> prevDiag = w <= StackCharLimit
-                ? stackalloc int[w]
-                : (rentedPrevDiag = ArrayPool<int>.Shared.Rent(w));
-            prevDiag = prevDiag[..w];
-
-            Span<int> currDiag = w <= StackCharLimit
-                ? stackalloc int[w]
-                : (rentedCurrDiag = ArrayPool<int>.Shared.Rent(w));
-            currDiag = currDiag[..w];
-
-            Span<int> prevStart = w <= StackCharLimit
-                ? stackalloc int[w]
-                : (rentedPrevStart = ArrayPool<int>.Shared.Rent(w));
-            prevStart = prevStart[..w];
-
-            Span<int> currStart = w <= StackCharLimit
-                ? stackalloc int[w]
-                : (rentedCurrStart = ArrayPool<int>.Shared.Rent(w));
-            currStart = currStart[..w];
+            Span<int> dpBuf = w <= StackCharLimit
+                ? stackalloc int[w * 4]
+                : (rentedDp = ArrayPool<int>.Shared.Rent(w * 4));
+            Span<int> prevDiag = dpBuf.Slice(0, w);
+            Span<int> currDiag = dpBuf.Slice(w, w);
+            Span<int> prevStart = dpBuf.Slice(w * 2, w);
+            Span<int> currStart = dpBuf.Slice(w * 3, w);
 
             char q0 = query[0];
             for (int col = 0; col < w; col++)
@@ -739,7 +739,7 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
                 int j = firstPos + col;
                 if ((usedMask.IsEmpty || !usedMask[j]) && cand[j] == q0)
                 {
-                    prevDiag[col] = BaseMatch + GetBoundaryBonus((BoundaryKind)boundaries[j]);
+                    prevDiag[col] = BaseMatch + GetBoundaryBonus((BoundaryKind)(boundaries[j] & BoundaryKindMask));
                     prevStart[col] = j;
                 }
                 else
@@ -785,7 +785,7 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
                         : NegInf;
 
                     int nonConsec = bestGap > NegInf
-                        ? bestGap + BaseMatch + GetBoundaryBonus((BoundaryKind)boundaries[j])
+                        ? bestGap + BaseMatch + GetBoundaryBonus((BoundaryKind)(boundaries[j] & BoundaryKindMask))
                         : NegInf;
 
                     if (consec >= nonConsec && consec > NegInf)
@@ -849,21 +849,16 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
         }
         finally
         {
-            if (rentedPrevDiag is not null)
-                ArrayPool<int>.Shared.Return(rentedPrevDiag);
-            if (rentedCurrDiag is not null)
-                ArrayPool<int>.Shared.Return(rentedCurrDiag);
-            if (rentedPrevStart is not null)
-                ArrayPool<int>.Shared.Return(rentedPrevStart);
-            if (rentedCurrStart is not null)
-                ArrayPool<int>.Shared.Return(rentedCurrStart);
+            if (rentedDp is not null)
+                ArrayPool<int>.Shared.Return(rentedDp);
         }
     }
 
     private static NormalizedQuery NormalizeQuery(
         ReadOnlySpan<char> raw,
         Span<char> outChars,
-        Span<Range> tokenRanges)
+        Span<Range> tokenRanges,
+        Span<int> tokenOrder)
     {
         int outLen = 0;
         int nonSpaceCount = 0;
@@ -905,25 +900,44 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
         if (tokenStart != -1 && tokenCount < tokenRanges.Length)
             tokenRanges[tokenCount++] = new Range(tokenStart, outLen);
 
-        return new NormalizedQuery(outChars[..outLen], tokenRanges[..tokenCount], nonSpaceCount);
+        // Precompute token indices sorted by token length descending so longer specific tokens claim words first
+        for (int i = 0; i < tokenCount; i++)
+            tokenOrder[i] = i;
+
+        for (int i = 1; i < tokenCount; i++)
+        {
+            int key = tokenOrder[i];
+            int keyLen = GetRangeLength(tokenRanges[key]);
+            int j = i - 1;
+            while (j >= 0 && GetRangeLength(tokenRanges[tokenOrder[j]]) < keyLen)
+            {
+                tokenOrder[j + 1] = tokenOrder[j];
+                j--;
+            }
+            tokenOrder[j + 1] = key;
+        }
+
+        return new NormalizedQuery(outChars[..outLen], tokenRanges[..tokenCount], tokenOrder[..tokenCount], nonSpaceCount);
     }
 
     private static int NormalizeCandidate(
         ReadOnlySpan<char> raw,
         Span<char> outChars,
         Span<byte> boundaries,
-        Span<bool> isAcronym,
         out int nonSpaceCount)
     {
         int outLen = 0;
         nonSpaceCount = 0;
         bool pendingSpace = false;
-        char prevNonMarkOrig = '\0';
+        bool prevWasDelimiter = false;
+        bool prevWasLower = false;
+        bool prevWasLetter = false;
+        bool prevWasDigit = false;
 
         for (int i = 0; i < raw.Length; i++)
         {
             char orig = raw[i];
-            if (char.IsWhiteSpace(orig))
+            if (orig == ' ' || (orig <= ' ' ? char.IsWhiteSpace(orig) : orig >= 128 && char.IsWhiteSpace(orig)))
             {
                 if (outLen > 0)
                     pendingSpace = true;
@@ -938,13 +952,25 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
             {
                 outChars[outLen] = ' ';
                 boundaries[outLen] = (byte)BoundaryKind.None;
-                isAcronym[outLen] = false;
                 outLen++;
                 pendingSpace = false;
             }
 
-            bool isUpper = char.IsUpper(orig);
-            bool isDigit = !isUpper && char.IsDigit(orig);
+            bool isUpper, isLower, isDigit, isLetter;
+            if (orig < 128)
+            {
+                isUpper = (uint)(orig - 'A') <= ('Z' - 'A');
+                isLower = (uint)(orig - 'a') <= ('z' - 'a');
+                isDigit = (uint)(orig - '0') <= ('9' - '0');
+                isLetter = isUpper || isLower;
+            }
+            else
+            {
+                isUpper = char.IsUpper(orig);
+                isLower = !isUpper && char.IsLower(orig);
+                isDigit = !isUpper && !isLower && char.IsDigit(orig);
+                isLetter = isUpper || isLower || (!isDigit && char.IsLetter(orig));
+            }
 
             BoundaryKind boundary;
             if (outLen == 0)
@@ -955,13 +981,13 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
             {
                 boundary = BoundaryKind.WordStart;
             }
-            else if (IsDelimiter(prevNonMarkOrig))
+            else if (prevWasDelimiter)
             {
                 boundary = BoundaryKind.Delimiter;
             }
-            else if ((isUpper && (char.IsLower(prevNonMarkOrig) || NextNonMarkIsLower(raw, i)))
-                || (isDigit && char.IsLetter(prevNonMarkOrig))
-                || ((isUpper || char.IsLetter(orig)) && char.IsDigit(prevNonMarkOrig)))
+            else if ((isUpper && (prevWasLower || NextNonMarkIsLower(raw, i)))
+                || (isDigit && prevWasLetter)
+                || (prevWasDigit && isLetter))
             {
                 boundary = BoundaryKind.CamelOrDigit;
             }
@@ -971,11 +997,13 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
             }
 
             outChars[outLen] = FoldChar(orig);
-            boundaries[outLen] = (byte)boundary;
-            isAcronym[outLen] = boundary >= BoundaryKind.Delimiter || isUpper || isDigit;
+            boundaries[outLen] = (byte)((byte)boundary | ((boundary >= BoundaryKind.Delimiter || isUpper || isDigit) ? IsAcronymFlag : 0));
             outLen++;
             nonSpaceCount++;
-            prevNonMarkOrig = orig;
+            prevWasDelimiter = IsDelimiter(orig);
+            prevWasLower = isLower;
+            prevWasLetter = isLetter;
+            prevWasDigit = isDigit;
         }
 
         return outLen;

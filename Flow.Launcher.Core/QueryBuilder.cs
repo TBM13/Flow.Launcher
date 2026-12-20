@@ -33,7 +33,9 @@ public static class QueryBuilder
         if (lookup.TryGetValue(possibleActionKeyword, out PluginMetadata? metadata) && !metadata.Disabled)
         {
             // Query has the action keyword of a non-global plugin
-            actionKeyword = possibleActionKeyword.ToString();
+            actionKeyword = firstWhitespace < 0 && trimmedQuery.Length == originalQuery.Length
+                ? originalQuery
+                : possibleActionKeyword.ToString();
             search = firstWhitespace >= 0
                 ? trimmedQuery[(firstWhitespace + 1)..].TrimStart().ToString()
                 : string.Empty;

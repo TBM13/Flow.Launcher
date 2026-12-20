@@ -1,6 +1,5 @@
 ﻿using System.Collections.Concurrent;
 using System.Text.Json.Serialization;
-using Flow.Launcher.Core.Storage;
 using Flow.Launcher.PluginSDK;
 
 namespace Flow.Launcher.Core.Settings;
@@ -14,25 +13,26 @@ public class UserSelectedRecord
 
     public void Add(Result result, Query? query)
     {
-        long resultHash = GetResultHashCode(result);
+        Increment(GetResultHashCode(result));
         if (query is not null)
             Increment(GetQueryAndResultHashCode(query, result));
-
-        Increment(resultHash);
     }
 
     public int GetSelectedCount(Result result, Query? query)
     {
+        if (_recordsWithQuery.IsEmpty)
+            return 0;
+
+        int resultCount = _recordsWithQuery.GetValueOrDefault(GetResultHashCode(result));
+        if (resultCount == 0)
+            return 0;
+
         int queryCount = query is not null
             ? _recordsWithQuery.GetValueOrDefault(GetQueryAndResultHashCode(query, result))
             : 0;
 
-        int resultCount = _recordsWithQuery.GetValueOrDefault(GetResultHashCode(result));
         return (queryCount * 5) + resultCount;
     }
-
-    public bool SaveTo(JsonStorage<UserSelectedRecord> storage)
-        => storage.TrySave();
 
     private readonly record struct HashSegment(string? Value, bool Lowercase);
 

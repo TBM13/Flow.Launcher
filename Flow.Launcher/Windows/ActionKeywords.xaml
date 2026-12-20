@@ -8,7 +8,7 @@
     Loaded="ActionKeyword_OnLoaded"
     ResizeMode="NoResize"
     SizeToContent="Height"
-    WindowStartupLocation="CenterScreen"
+    WindowStartupLocation="CenterOwner"
     WindowStyle="ToolWindow">
 
     <Grid>
@@ -91,13 +91,15 @@
                     Height="38"
                     Margin="10 0 10 0"
                     Click="BtnCancel_OnClick"
-                    Content="Cancel" />
+                    Content="Cancel"
+                    IsCancel="True" />
                 <Button
                     x:Name="btnDone"
                     Width="145"
                     Height="38"
                     Margin="10 0 10 0"
                     Click="btnDone_OnClick"
+                    IsDefault="True"
                     Style="{DynamicResource AccentButtonStyle}">
                     <TextBlock x:Name="lblAdd" Text="Done" />
                 </Button>

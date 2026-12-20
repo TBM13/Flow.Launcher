@@ -49,6 +49,7 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
     private readonly HotkeyManager? _hotkeyManager;
     private readonly PluginMetadata[] _plugins;
     private readonly PluginEntry[] _entries;
+    private readonly PluginEntry[] _magicQueryEntries;
     private readonly FrozenDictionary<string, PluginEntry> _pluginsById;
     private readonly Lock _keywordsLock = new();
 
@@ -84,6 +85,7 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
         }
 
         _pluginsById = entries.ToFrozenDictionary(StringComparer.Ordinal);
+        _magicQueryEntries = [.. _entries.Where(static e => e.Metadata.Plugin is IMagicQueryProvider)];
         RebuildActionKeywordCaches();
     }
 
@@ -112,8 +114,6 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
     /// </summary>
     public async Task InitializePluginsAsync(PluginContextServices? services = null)
     {
-        RebuildActionKeywordCaches();
-
         _launcher = services?.Launcher;
         INotificationAPI? notifications = services?.Notifications;
 
@@ -186,7 +186,6 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
 
         if (failed.Count > 0)
         {
-            RebuildActionKeywordCaches();
             notifications?.Show(
                 "Fail to Init Plugins",
                 $"Plugins: {string.Join(",", failed)} - fail to load and would be disabled, please contact plugin creator for help");
@@ -398,10 +397,18 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
 
     public string? GenerateMagicQuery()
     {
-        foreach (PluginEntry entry in _entries
-            .Where(e => e.State == PluginInitState.Initialized && !e.Metadata.Disabled)
-            .OrderByDescending(e => e.Metadata.Priority))
+        if (_magicQueryEntries.Length == 0)
+            return null;
+
+        IEnumerable<PluginEntry> candidates = _magicQueryEntries.Length == 1
+            ? _magicQueryEntries
+            : _magicQueryEntries.OrderByDescending(static e => e.Metadata.Priority);
+
+        foreach (PluginEntry entry in candidates)
         {
+            if (entry.State != PluginInitState.Initialized || entry.Metadata.Disabled)
+                continue;
+
             PluginMetadata metadata = entry.Metadata;
             if (metadata.Plugin is IMagicQueryProvider provider)
             {
@@ -542,23 +549,24 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
             return;
 
         _logger.LogInfo($"Disposing {disposeTasks.Length} plugins");
-        using CancellationTokenSource timeoutCts = new();
-        Task timeoutTask = Task.Delay(TimeSpan.FromSeconds(5), timeoutCts.Token);
         Task allDisposedTask = Task.WhenAll(disposeTasks);
-        Task completedTask = await Task.WhenAny(allDisposedTask, timeoutTask).ConfigureAwait(false);
-
-        if (completedTask == timeoutTask)
+        try
+        {
+            await allDisposedTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
         {
             _logger.LogWarn($"One or more plugins timed out during disposal");
+            _ = allDisposedTask.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
             foreach (Task disposeTask in disposeTasks)
             {
                 if (!disposeTask.IsCompleted)
                     _ = disposeTask.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
             }
         }
-        else
+        catch
         {
-            await timeoutCts.CancelAsync().ConfigureAwait(false);
+            // Faulted plugin exceptions are aggregated and logged below.
         }
 
         List<Exception> exceptions = [.. disposeTasks

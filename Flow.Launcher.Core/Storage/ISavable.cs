@@ -3,4 +3,5 @@
 public interface ISavable
 {
     bool TrySave();
+    bool TrySaveIfLoaded() => TrySave();
 }

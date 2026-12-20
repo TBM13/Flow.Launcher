@@ -66,6 +66,9 @@ public partial class PluginViewModel : ObservableObject, IDisposable
         get => !PluginMetadata.HomeDisabled;
         set
         {
+            if (PluginMetadata.HomeDisabled == !value)
+                return;
+
             PluginMetadata.HomeDisabled = !value;
             _pluginSettingsObj.HomeDisabled = !value;
             OnPropertyChanged();
@@ -77,6 +80,9 @@ public partial class PluginViewModel : ObservableObject, IDisposable
         get => PluginMetadata.Priority;
         set
         {
+            if (PluginMetadata.Priority == value)
+                return;
+
             PluginMetadata.Priority = value;
             _pluginSettingsObj.Priority = value;
             OnPropertyChanged();
@@ -209,7 +215,11 @@ public partial class PluginViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void SetActionKeywords()
     {
-        ActionKeywords changeKeywordsWindow = new(this, _pluginManager);
+        Window? owner = Application.Current?.Windows.OfType<Window>().FirstOrDefault(static w => w.IsActive);
+        ActionKeywords changeKeywordsWindow = new(this, _pluginManager)
+        {
+            Owner = owner
+        };
         changeKeywordsWindow.ShowDialog();
     }
 }

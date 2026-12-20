@@ -139,7 +139,7 @@
                 Grid.ColumnSpan="3"
                 VerticalAlignment="Top"
                 Style="{StaticResource SeparatorStyle}"
-                Visibility="{Binding MiddleSeparatorVisibility}" />
+                Visibility="{Binding LateSelectedResults.Visibility}" />
 
             <controls:ResultListBox
                 x:Name="ResultListBox"

@@ -24,7 +24,7 @@ internal partial class Settings : ObservableObject, ISettingsAPI
     public partial bool ShowTaskbarWhenOpened { get; set; } = false;
 
     #region Display
-    [JsonConverter(typeof(JsonStringEnumConverter))]
+    [JsonConverter(typeof(JsonStringEnumConverter<DisplayType>))]
     [ObservableProperty]
     public partial DisplayType Display { get; set; } = DisplayType.Cursor;
     [ObservableProperty]
@@ -34,7 +34,7 @@ internal partial class Settings : ObservableObject, ISettingsAPI
     [ObservableProperty]
     public partial double LastDisplayHeight { get; set; }
 
-    [JsonConverter(typeof(JsonStringEnumConverter))]
+    [JsonConverter(typeof(JsonStringEnumConverter<DisplayPosition>))]
     [ObservableProperty]
     public partial DisplayPosition DisplayPosition { get; set; } = DisplayPosition.Center;
     [ObservableProperty]
@@ -53,11 +53,11 @@ internal partial class Settings : ObservableObject, ISettingsAPI
     [ObservableProperty]
     public partial bool AlwaysPreview { get; set; } = false;
 
-    [JsonConverter(typeof(JsonStringEnumConverter))]
+    [JsonConverter(typeof(JsonStringEnumConverter<SearchPrecision>))]
     [ObservableProperty]
     public partial SearchPrecision QuerySearchPrecision { get; set; } = SearchPrecision.Regular;
 
-    [JsonConverter(typeof(JsonStringEnumConverter))]
+    [JsonConverter(typeof(JsonStringEnumConverter<LastQueryMode>))]
     [ObservableProperty]
     public partial LastQueryMode LastQueryMode { get; set; } = LastQueryMode.Selected;
     #endregion
@@ -65,7 +65,7 @@ internal partial class Settings : ObservableObject, ISettingsAPI
 
     #region Appearance
     [ObservableProperty]
-    [JsonConverter(typeof(JsonStringEnumConverter))]
+    [JsonConverter(typeof(JsonStringEnumConverter<ColorScheme>))]
     public partial ColorScheme ColorScheme { get; set; } = ColorScheme.System;
 
 

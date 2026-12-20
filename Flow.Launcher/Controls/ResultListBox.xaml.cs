@@ -13,8 +13,9 @@ public partial class ResultListBox
 {
     private Point _lastpos, _dragStart;
     private string? _path;
+    private bool _mouseDownOnResult;
 
-    public ScrollViewer ScrollViewer { get; private set; } = null!;
+    public ScrollViewer? ScrollViewer { get; private set; }
 
     public ResultListBox()
     {
@@ -142,13 +143,15 @@ public partial class ResultListBox
 
     private void ResultList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (Mouse.DirectlyOver is not FrameworkElement
-            {
-                DataContext: ResultViewModel { Result.CopyText: { } copyText }
-            })
+        if (Mouse.DirectlyOver is not FrameworkElement { DataContext: ResultViewModel vm })
+        {
+            _mouseDownOnResult = false;
+            _path = null;
             return;
+        }
 
-        _path = copyText;
+        _mouseDownOnResult = true;
+        _path = vm.Result.CopyText;
         _dragStart = e.GetPosition(null);
     }
 
@@ -167,13 +170,13 @@ public partial class ResultListBox
             && Math.Abs(diff.Y) < SystemParameters.MinimumVerticalDragDistance)
             return;
 
-        bool pathExists = File.Exists(_path) || Directory.Exists(_path);
-        if (!pathExists)
+        if (!Path.Exists(_path))
         {
             _path = null;
             return;
         }
 
+        _mouseDownOnResult = false;
         Ioc.Default.GetService<ILauncherAPI>()?.HideMainWindow();
         DataObject data = new(DataFormats.FileDrop, new[]
         {
@@ -186,13 +189,24 @@ public partial class ResultListBox
 
     private void ResultListBox_OnPreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (Mouse.DirectlyOver is FrameworkElement { DataContext: ResultViewModel })
+        if (Mouse.DirectlyOver is FrameworkElement { DataContext: ResultViewModel vm })
+        {
+            SelectedItem = vm;
             RightClickResultCommand?.Execute(null);
+            e.Handled = true;
+        }
     }
 
     private void ResultListBox_OnPreviewMouseUp(object sender, MouseButtonEventArgs e)
     {
-        if (Mouse.DirectlyOver is FrameworkElement { DataContext: ResultViewModel })
+        bool wasDownOnResult = _mouseDownOnResult;
+        _mouseDownOnResult = false;
+
+        if (wasDownOnResult && Mouse.DirectlyOver is FrameworkElement { DataContext: ResultViewModel vm })
+        {
+            SelectedItem = vm;
             LeftClickResultCommand?.Execute(null);
+            e.Handled = true;
+        }
     }
 }

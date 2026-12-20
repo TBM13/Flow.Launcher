@@ -1,5 +1,4 @@
-﻿using System.Collections.ObjectModel;
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Windows;
 using Flow.Launcher.Dialogs;
 using Flow.Launcher.PluginSDK.Hotkeys;
@@ -8,6 +7,8 @@ namespace Flow.Launcher.Controls;
 
 public partial class HotkeyControl
 {
+    private static readonly string[] NoneKeys = ["None"];
+
     public static readonly DependencyProperty HotkeyInfoProperty = DependencyProperty.Register(
         nameof(HotkeyInfo),
         typeof(HotkeyInfo),
@@ -21,13 +22,11 @@ public partial class HotkeyControl
         set => SetValue(HotkeyInfoProperty, value);
     }
 
-    private readonly ObservableCollection<string> _keysToDisplay = [];
     private HotkeyInfo? _subscribedHotkeyInfo;
 
     public HotkeyControl()
     {
         InitializeComponent();
-        KeysList.ItemsSource = _keysToDisplay;
         Loaded += (_, _) => SubscribeToCurrentHotkeyInfo();
         Unloaded += (_, _) => UnsubscribeFromHotkeyInfo();
         UpdateUI();
@@ -91,22 +90,13 @@ public partial class HotkeyControl
         };
 
         dialog.ShowDialog();
-        UpdateUI();
     }
 
     private void UpdateUI()
     {
-        _keysToDisplay.Clear();
-
         HotkeyButton.IsEnabled = HotkeyInfo is not null;
-
-        if (HotkeyInfo is null || !HotkeyInfo.Hotkey.IsValid)
-        {
-            _keysToDisplay.Add("None");
-            return;
-        }
-
-        foreach (string key in HotkeyInfo.Hotkey.ToDisplayParts())
-            _keysToDisplay.Add(key);
+        KeysList.ItemsSource = HotkeyInfo is { Hotkey.IsValid: true }
+            ? HotkeyInfo.Hotkey.ToDisplayParts()
+            : NoneKeys;
     }
 }

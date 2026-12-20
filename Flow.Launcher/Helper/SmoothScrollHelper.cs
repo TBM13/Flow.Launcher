@@ -127,45 +127,25 @@ public static class SmoothScrollHelper
 
         e.Handled = true;
 
-        if (isShiftHorizontal)
-        {
-            if (CanScrollHorizontally(scrollViewer))
-            {
-                HandleAxisScroll(
-                    scrollViewer,
-                    isHorizontal: true,
-                    wheelDelta: e.Delta,
-                    invertSign: true,
-                    isPrecisionInput,
-                    nowTicks,
-                    out bool shouldBubble);
+        bool canScroll = isShiftHorizontal
+            ? CanScrollHorizontally(scrollViewer)
+            : CanScrollVertically(scrollViewer);
 
-                if (shouldBubble && HasScrollableAncestor(scrollViewer, isHorizontal: true))
-                    BubbleMouseWheelToParent(scrollViewer, e);
-            }
-            else if (HasScrollableAncestor(scrollViewer, isHorizontal: true))
-            {
-                BubbleMouseWheelToParent(scrollViewer, e);
-            }
-
-            return;
-        }
-
-        if (CanScrollVertically(scrollViewer))
+        if (canScroll)
         {
             HandleAxisScroll(
                 scrollViewer,
-                isHorizontal: false,
+                isHorizontal: isShiftHorizontal,
                 wheelDelta: e.Delta,
                 invertSign: true,
                 isPrecisionInput,
                 nowTicks,
                 out bool shouldBubble);
 
-            if (shouldBubble && HasScrollableAncestor(scrollViewer, isHorizontal: false))
+            if (shouldBubble && HasScrollableAncestor(scrollViewer, isHorizontal: isShiftHorizontal))
                 BubbleMouseWheelToParent(scrollViewer, e);
         }
-        else if (HasScrollableAncestor(scrollViewer, isHorizontal: false))
+        else if (HasScrollableAncestor(scrollViewer, isHorizontal: isShiftHorizontal))
         {
             BubbleMouseWheelToParent(scrollViewer, e);
         }
@@ -550,15 +530,15 @@ public static class SmoothScrollHelper
         return LogicalTreeHelper.GetParent(child);
     }
 
-    private static void BubbleMouseWheelToParent(ScrollViewer scrollViewer, MouseWheelEventArgs e)
+    internal static void BubbleMouseWheelToParent(DependencyObject source, MouseWheelEventArgs e)
     {
-        if (FindVisualParentInputElement(scrollViewer) is not { } parent)
+        if (FindVisualParentInputElement(source) is not { } parent)
             return;
 
         MouseWheelEventArgs routedEventArgs = new(e.MouseDevice, e.Timestamp, e.Delta)
         {
             RoutedEvent = UIElement.MouseWheelEvent,
-            Source = scrollViewer
+            Source = source
         };
         parent.RaiseEvent(routedEventArgs);
     }

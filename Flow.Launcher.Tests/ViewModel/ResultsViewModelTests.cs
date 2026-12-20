@@ -102,4 +102,29 @@ public class ResultsViewModelTests
         settings.MaxResultsToShow = 10;
         Assert.Equal(1, maxHeightNotifications);
     }
+
+    [Fact]
+    public void UpdateResults_ValueEqualNewInstance_UpdatesSelectedItemReferenceAndNotifies()
+    {
+        FakeSettingsAPI settings = new();
+        using ResultsViewModel vm = new(settings);
+
+        Result sharedResult = new() { Title = "Settings" };
+        ResultViewModel first = new(_imageLoader, sharedResult);
+        ResultViewModel second = new(_imageLoader, sharedResult);
+
+        vm.UpdateResults([first]);
+        Assert.Same(first, vm.SelectedItem);
+
+        int selectedItemNotifications = 0;
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ResultsViewModel.SelectedItem))
+                selectedItemNotifications++;
+        };
+
+        vm.UpdateResults([second], reselect: false);
+        Assert.Same(second, vm.SelectedItem);
+        Assert.Equal(1, selectedItemNotifications);
+    }
 }

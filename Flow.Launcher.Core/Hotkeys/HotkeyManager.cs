@@ -269,11 +269,11 @@ public sealed class HotkeyManager : IDisposable
     {
         if (_settings.Hotkeys.TryGetValue(hotkeyInfo.Id, out string? userHotkey))
         {
-            userHotkey = userHotkey.Trim();
+            userHotkey = userHotkey?.Trim();
             if (string.IsNullOrEmpty(userHotkey) && hotkeyInfo.CanBeDisabled)
                 return default;
 
-            if (Hotkey.TryParse(userHotkey, out Hotkey parsed))
+            if (!string.IsNullOrEmpty(userHotkey) && Hotkey.TryParse(userHotkey, out Hotkey parsed))
                 return parsed;
 
             _logger.LogError($"Invalid saved hotkey '{userHotkey}' for {hotkeyInfo}. Falling back to default");
@@ -612,6 +612,8 @@ public sealed class HotkeyManager : IDisposable
                     && _enabledResultHotkeys.TryGetValue(entry.PluginId, out var pluginMap))
                 {
                     pluginMap.Remove(previous);
+                    if (pluginMap.Count == 0)
+                        _enabledResultHotkeys.Remove(entry.PluginId);
                 }
                 break;
 
@@ -681,17 +683,14 @@ public sealed class HotkeyManager : IDisposable
                 && perResultHandler.HasHandler)
             {
                 ActionContext context = createActionContext();
-                _ = ExecuteResultHotkeyAsync(matchedResultHotkey, () => perResultHandler.ExecuteAsync(context), hideWindow);
+                InvokeResultHotkey(matchedResultHotkey, perResultHandler, context, hideWindow);
                 return true;
             }
 
             if (matchedResultHotkey.HasHandler && SafeCanExecuteResult(matchedResultHotkey, selectedResult))
             {
                 ActionContext context = createActionContext();
-                _ = ExecuteResultHotkeyAsync(
-                    matchedResultHotkey,
-                    () => matchedResultHotkey.ExecuteAsync(selectedResult, context),
-                    hideWindow);
+                InvokeResultHotkey(matchedResultHotkey, selectedResult, context, hideWindow);
                 return true;
             }
 
@@ -703,11 +702,100 @@ public sealed class HotkeyManager : IDisposable
             if (!matchedAppHotkey.HasHandler || !SafeCanExecuteApp(matchedAppHotkey))
                 return false;
 
-            _ = ExecuteAppHotkeyAsync(matchedAppHotkey);
+            InvokeAppHotkey(matchedAppHotkey);
             return true;
         }
 
         return false;
+    }
+
+    private void InvokeResultHotkey(
+        ResultHotkeyInfo hotkeyInfo,
+        ResultHotkeyHandler perResultHandler,
+        ActionContext context,
+        Action hideWindow)
+    {
+        try
+        {
+            ValueTask<bool> task = perResultHandler.ExecuteAsync(context);
+            if (task.IsCompletedSuccessfully)
+            {
+                if (task.Result)
+                    hideWindow();
+            }
+            else
+            {
+                _ = AwaitResultHotkeyAsync(hotkeyInfo, task, hideWindow);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, $"Error while executing result hotkey '{hotkeyInfo}'");
+        }
+    }
+
+    private void InvokeResultHotkey(
+        ResultHotkeyInfo hotkeyInfo,
+        Result selectedResult,
+        ActionContext context,
+        Action hideWindow)
+    {
+        try
+        {
+            ValueTask<bool> task = hotkeyInfo.ExecuteAsync(selectedResult, context);
+            if (task.IsCompletedSuccessfully)
+            {
+                if (task.Result)
+                    hideWindow();
+            }
+            else
+            {
+                _ = AwaitResultHotkeyAsync(hotkeyInfo, task, hideWindow);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, $"Error while executing result hotkey '{hotkeyInfo}'");
+        }
+    }
+
+    private async Task AwaitResultHotkeyAsync(ResultHotkeyInfo hotkeyInfo, ValueTask<bool> task, Action hideWindow)
+    {
+        try
+        {
+            if (await task)
+                hideWindow();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, $"Error while executing result hotkey '{hotkeyInfo}'");
+        }
+    }
+
+    private void InvokeAppHotkey(AppHotkeyInfo hotkeyInfo)
+    {
+        try
+        {
+            ValueTask task = hotkeyInfo.ExecuteAsync();
+            if (!task.IsCompletedSuccessfully)
+                _ = AwaitAppHotkeyAsync(hotkeyInfo, task);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, $"Error while executing app hotkey '{hotkeyInfo}'");
+        }
+    }
+
+    private async Task AwaitAppHotkeyAsync(AppHotkeyInfo hotkeyInfo, ValueTask task)
+    {
+        try
+        {
+            await task;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, $"Error while executing app hotkey '{hotkeyInfo}'");
+        }
     }
 
     private bool SafeCanExecuteResult(ResultHotkeyInfo hotkeyInfo, Result result)
@@ -742,35 +830,6 @@ public sealed class HotkeyManager : IDisposable
         }
     }
 
-    private async Task ExecuteResultHotkeyAsync(
-        ResultHotkeyInfo hotkeyInfo,
-        Func<ValueTask<bool>> invoke,
-        Action hideWindow)
-    {
-        try
-        {
-            bool shouldHide = await invoke();
-            if (shouldHide)
-                hideWindow();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, $"Error while executing result hotkey '{hotkeyInfo}'");
-        }
-    }
-
-    private async Task ExecuteAppHotkeyAsync(AppHotkeyInfo hotkeyInfo)
-    {
-        try
-        {
-            await hotkeyInfo.ExecuteAsync();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, $"Error while executing app hotkey '{hotkeyInfo}'");
-        }
-    }
-
     /// <summary>
     /// Gets the hotkey information for the given hotkey ID.
     /// </summary>
@@ -802,9 +861,13 @@ public sealed class HotkeyManager : IDisposable
     {
         lock (_lock)
         {
-            return [.. _orderedHotkeys
-                .Where(static e => e.PluginId is null && e.Info is GlobalHotkeyInfo)
-                .Select(static e => (GlobalHotkeyInfo)e.Info)];
+            List<GlobalHotkeyInfo> list = [];
+            foreach (RegisteredHotkey entry in _orderedHotkeys)
+            {
+                if (entry.PluginId is null && entry.Info is GlobalHotkeyInfo globalInfo)
+                    list.Add(globalInfo);
+            }
+            return list;
         }
     }
 
@@ -812,9 +875,13 @@ public sealed class HotkeyManager : IDisposable
     {
         lock (_lock)
         {
-            return [.. _orderedHotkeys
-                .Where(static e => e.PluginId is null && e.Info is AppHotkeyInfo)
-                .Select(static e => (AppHotkeyInfo)e.Info)];
+            List<AppHotkeyInfo> list = [];
+            foreach (RegisteredHotkey entry in _orderedHotkeys)
+            {
+                if (entry.PluginId is null && entry.Info is AppHotkeyInfo appInfo)
+                    list.Add(appInfo);
+            }
+            return list;
         }
     }
 
@@ -822,9 +889,13 @@ public sealed class HotkeyManager : IDisposable
     {
         lock (_lock)
         {
-            return [.. _orderedHotkeys
-                .Where(e => string.Equals(e.PluginId, pluginId, StringComparison.Ordinal))
-                .Select(static e => e.Info)];
+            List<HotkeyInfo> list = [];
+            foreach (RegisteredHotkey entry in _orderedHotkeys)
+            {
+                if (string.Equals(entry.PluginId, pluginId, StringComparison.Ordinal))
+                    list.Add(entry.Info);
+            }
+            return list;
         }
     }
 
@@ -835,9 +906,22 @@ public sealed class HotkeyManager : IDisposable
 
         Dispatcher? dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is not null && !dispatcher.CheckAccess())
-            dispatcher.Invoke(() => info.Hotkey = value);
+        {
+            if (dispatcher.HasShutdownStarted)
+                return;
+
+            try
+            {
+                dispatcher.Invoke(() => info.Hotkey = value);
+            }
+            catch (TaskCanceledException)
+            {
+            }
+        }
         else
+        {
             info.Hotkey = value;
+        }
     }
 
     public void Dispose()

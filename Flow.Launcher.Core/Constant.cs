@@ -1,5 +1,4 @@
-﻿using System.Diagnostics;
-using System.Reflection;
+﻿using System.Reflection;
 
 namespace Flow.Launcher.Core;
 
@@ -8,10 +7,11 @@ public static class Constant
     public const string FlowLauncher = "Flow.Launcher";
     public const string Plugins = "Plugins";
 
-    private static readonly Assembly Assembly = Assembly.GetExecutingAssembly();
     public static readonly string ProgramDirectory = AppContext.BaseDirectory;
 
-    public static readonly string Version = FileVersionInfo.GetVersionInfo(Assembly.Location).ProductVersion ?? "<Unknown>";
+    public static readonly string Version =
+        typeof(Constant).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+        ?? "<Unknown>";
 
     private static readonly string ImagesDirectory = Path.Combine(ProgramDirectory, "Images");
     public static readonly string DefaultIcon = Path.Combine(ImagesDirectory, "app.png");

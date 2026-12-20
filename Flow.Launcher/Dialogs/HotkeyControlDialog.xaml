@@ -46,7 +46,7 @@
                 Margin="0 64 0 0"
                 Padding="26 12 26 0">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <ItemsControl ItemsSource="{Binding KeysToDisplay}">
+                    <ItemsControl x:Name="KeysList">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <StackPanel Orientation="Horizontal" />

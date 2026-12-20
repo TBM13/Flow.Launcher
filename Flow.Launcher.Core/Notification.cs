@@ -15,7 +15,7 @@ public class Notification : INotificationAPI, IDisposable
 
     private readonly Logger<Notification> _logger;
     private readonly ConcurrentDictionary<string, (Action Action, long CreatedTimestamp)> _notificationActions = new();
-    private volatile bool _disposed;
+    private bool _disposed;
 
     public Notification(Logger<Notification> logger)
     {
@@ -26,6 +26,9 @@ public class Notification : INotificationAPI, IDisposable
     private void OnNotificationActivated(ToastNotificationActivatedEventArgsCompat args)
     {
         string actionId = args.Argument;
+        if (string.IsNullOrEmpty(actionId))
+            return;
+
         if (_notificationActions.TryRemove(actionId, out (Action Action, long) entry))
         {
             try

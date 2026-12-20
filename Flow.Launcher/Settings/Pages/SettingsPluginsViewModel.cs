@@ -23,16 +23,17 @@ public enum PluginDisplayMode
     HomeOnOff
 }
 
-
 public partial class SettingsPluginsViewModel(
     ILoggerFactory loggerFactory, ISettingsAPI settings, IImageLoader imageLoader,
     PluginManager pluginManager, HotkeyManager hotkeyManager, INotificationAPI notifications) : BaseSettingsPageViewModel, IDisposable
 {
+    private IReadOnlyList<PluginViewModel>? _plugins;
+
     public override string Title => "Plugins";
     public override string IconPath => "pack://application:,,,/Images/plugins.png";
 
-    public IReadOnlyList<PluginViewModel> Plugins { get; } = [.. pluginManager.GetAllLoadedPlugins()
-        .OrderBy(p => p.Name)
+    public IReadOnlyList<PluginViewModel> Plugins => _plugins ??= [.. pluginManager.GetAllLoadedPlugins()
+        .OrderBy(static p => p.Name)
         .Select(plugin => new PluginViewModel(
             new(loggerFactory),
             imageLoader,
@@ -68,7 +69,10 @@ public partial class SettingsPluginsViewModel(
 
     public void Dispose()
     {
-        foreach (PluginViewModel plugin in Plugins)
+        if (_plugins is null)
+            return;
+
+        foreach (PluginViewModel plugin in _plugins)
             plugin.Dispose();
     }
 }

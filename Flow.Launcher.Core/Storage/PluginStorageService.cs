@@ -35,16 +35,18 @@ public sealed class PluginStorageService : IStorageAPI
 
     public T LoadSettings<T>() where T : class, new()
     {
-        Type type = typeof(T);
-        ISavable storage = _pluginJsonStorages.GetOrAdd(type, t =>
-        {
-            string assemblyName = t.Assembly.GetName().Name
-                ?? throw new InvalidOperationException("Plugin's assembly name was null");
+        ISavable storage = _pluginJsonStorages.GetOrAdd(
+            typeof(T),
+            static (t, self) =>
+            {
+                string assemblyName = t.Assembly.GetName().Name
+                    ?? throw new InvalidOperationException("Plugin's assembly name was null");
 
-            return new JsonStorage<T>(
-                _loggerFactory,
-                Path.Combine(_settingsRootDirectory, assemblyName, $"{t.Name}.json"));
-        });
+                return new JsonStorage<T>(
+                    self._loggerFactory,
+                    Path.Combine(self._settingsRootDirectory, assemblyName, $"{t.Name}.json"));
+            },
+            this);
 
         return ((JsonStorage<T>)storage).TryLoad();
     }
@@ -54,7 +56,7 @@ public sealed class PluginStorageService : IStorageAPI
         Type type = typeof(T);
         if (_pluginJsonStorages.TryGetValue(type, out ISavable? value))
         {
-            value.TrySave();
+            value.TrySaveIfLoaded();
         }
         else
         {
@@ -62,22 +64,23 @@ public sealed class PluginStorageService : IStorageAPI
         }
     }
 
-    public async Task<T> LoadCacheAsync<T>(string cacheName, string cacheDirectory) where T : class, new()
+    public Task<T> LoadCacheAsync<T>(string cacheName, string cacheDirectory) where T : class, new()
     {
         ISavable storage = _pluginBinaryStorages.GetOrAdd(
             (cacheName, cacheDirectory, typeof(T)),
-            key => new BinaryStorage<T>(
-                _loggerFactory,
-                Path.Combine(_cacheRootDirectory, key.CacheDirectory, $"{key.CacheName}.cache")));
+            static (key, self) => new BinaryStorage<T>(
+                self._loggerFactory,
+                Path.Combine(self._cacheRootDirectory, key.CacheDirectory, $"{key.CacheName}.cache")),
+            this);
 
-        return await ((BinaryStorage<T>)storage).TryLoadAsync().ConfigureAwait(false);
+        return ((BinaryStorage<T>)storage).TryLoadAsync().AsTask();
     }
 
     public void SaveCache<T>(string cacheName, string cacheDirectory) where T : class, new()
     {
         if (_pluginBinaryStorages.TryGetValue((cacheName, cacheDirectory, typeof(T)), out ISavable? value))
         {
-            value.TrySave();
+            value.TrySaveIfLoaded();
         }
         else
         {
@@ -88,12 +91,12 @@ public sealed class PluginStorageService : IStorageAPI
     public void SaveAllSettings()
     {
         foreach (ISavable savable in _pluginJsonStorages.Values)
-            savable.TrySave();
+            savable.TrySaveIfLoaded();
     }
 
     public void SaveAllCaches()
     {
         foreach (ISavable savable in _pluginBinaryStorages.Values)
-            savable.TrySave();
+            savable.TrySaveIfLoaded();
     }
 }

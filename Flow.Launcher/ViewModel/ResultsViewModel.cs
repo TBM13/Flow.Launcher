@@ -39,8 +39,18 @@ public partial class ResultsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial int SelectedIndex { get; set; }
 
-    [ObservableProperty]
-    public partial ResultViewModel? SelectedItem { get; set; }
+    public ResultViewModel? SelectedItem
+    {
+        get => field;
+        set
+        {
+            if (ReferenceEquals(field, value))
+                return;
+
+            field = value;
+            OnPropertyChanged();
+        }
+    }
 
     [ObservableProperty]
     public partial Visibility Visibility { get; set; } = Visibility.Collapsed;

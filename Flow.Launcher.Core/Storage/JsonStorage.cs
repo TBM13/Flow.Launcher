@@ -3,24 +3,23 @@ using Microsoft.Extensions.Logging;
 
 namespace Flow.Launcher.Core.Storage;
 
+internal static class JsonStorageDefaults
+{
+    internal static readonly JsonSerializerOptions SerializerOptions = new() { WriteIndented = true };
+}
+
 /// <summary>
 /// Serialize and deserialize an object to and from a JSON file.
 /// </summary>
 public class JsonStorage<T>(ILoggerFactory loggerFactory, string filePath)
     : Storage<T>(loggerFactory, filePath, true) where T : class, new()
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new() { WriteIndented = true };
-
     protected override T? Deserialize(Stream stream)
-    {
-        return JsonSerializer.Deserialize<T>(stream, SerializerOptions);
-    }
+        => JsonSerializer.Deserialize<T>(stream, JsonStorageDefaults.SerializerOptions);
 
-    protected override Task<T?> DeserializeAsync(Stream stream)
-        => JsonSerializer.DeserializeAsync<T>(stream, SerializerOptions).AsTask();
+    protected override ValueTask<T?> DeserializeAsync(Stream stream)
+        => JsonSerializer.DeserializeAsync<T>(stream, JsonStorageDefaults.SerializerOptions);
 
     protected override void Serialize(Stream stream, T data)
-    {
-        JsonSerializer.Serialize(stream, data, SerializerOptions);
-    }
+        => JsonSerializer.Serialize(stream, data, JsonStorageDefaults.SerializerOptions);
 }

@@ -141,7 +141,7 @@ public abstract class Storage<T>(ILoggerFactory loggerFactory, string filePath, 
 
         return null;
     }
-    protected abstract Task<T?> DeserializeAsync(Stream stream);
+    protected abstract ValueTask<T?> DeserializeAsync(Stream stream);
 
     /// <summary>
     /// Creates a backup of the file if it exists.
@@ -174,14 +174,27 @@ public abstract class Storage<T>(ILoggerFactory loggerFactory, string filePath, 
     /// </summary>
     /// <returns>True if the operation succeeded.</returns>
     /// <exception cref="InvalidOperationException"/>
-    public bool TrySave()
+    public bool TrySave() => TrySaveCore(throwIfUnloaded: true);
+
+    /// <summary>
+    /// Tries to save if data has already been loaded; returns <see langword="false"/> without throwing if unloaded.
+    /// </summary>
+    public bool TrySaveIfLoaded() => TrySaveCore(throwIfUnloaded: false);
+
+    private bool TrySaveCore(bool throwIfUnloaded)
     {
         _logger.LogDebug($"Attempting to serialize to '{_filePath}'");
-        T data = _data ?? throw new InvalidOperationException("Load must be called before Save()");
 
         _ioLock.Wait();
         try
         {
+            if (_data is not { } data)
+            {
+                if (throwIfUnloaded)
+                    throw new InvalidOperationException("Load must be called before Save()");
+                return false;
+            }
+
             try
             {
                 Directory.CreateDirectory(_dirPath);
@@ -200,10 +213,10 @@ public abstract class Storage<T>(ILoggerFactory loggerFactory, string filePath, 
                     Serialize(stream, data);
 
                 // Atomically replace the old file
-                if (File.Exists(_filePath))
-                    File.Replace(tempPath, _filePath, destinationBackupFileName: _enableBackup ? _backupPath : null);
+                if (_enableBackup && File.Exists(_filePath))
+                    File.Replace(tempPath, _filePath, destinationBackupFileName: _backupPath);
                 else
-                    File.Move(tempPath, _filePath);
+                    File.Move(tempPath, _filePath, overwrite: true);
 
                 replaced = true;
             }

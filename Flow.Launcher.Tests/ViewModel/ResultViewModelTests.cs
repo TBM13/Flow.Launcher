@@ -44,6 +44,10 @@ public class ResultViewModelTests
         Assert.Equal(Visibility.Collapsed, pathVm.ShowSubTitle);
         Assert.Equal("Custom tip", pathVm.ToolTip);
         Assert.Equal("Custom desc", pathVm.PreviewDescription);
+
+        // Empty subtitle omits trailing blank lines in default ToolTip
+        ResultViewModel titleOnlyVm = new(loader, new Result { Title = "Calculator" });
+        Assert.Equal("Calculator", titleOnlyVm.ToolTip);
     }
 
     [Fact]
@@ -84,6 +88,24 @@ public class ResultViewModelTests
 
         await failingVm.LoadImageAsync();
         Assert.Same(failingLoader.GenericProgramIcon, failingVm.Image);
+
+        // If main icon succeeds asynchronously while overlay throws, main icon is preserved
+        FakeImageLoader partialFailLoader = new()
+        {
+            LoadHandler = (path, _) => path == "main.png"
+                ? new ValueTask<ImageSource>(Task.Run(() => mainImg))
+                : new ValueTask<ImageSource>(Task.FromException<ImageSource>(new IOException("overlay failed")))
+        };
+        ResultViewModel partialVm = new(partialFailLoader, new Result
+        {
+            Title = "Partial",
+            IconOrGlyph = "main.png",
+            OverlayImagePath = "bad-overlay.png"
+        });
+
+        await partialVm.LoadImageAsync();
+        Assert.Same(mainImg, partialVm.Image);
+        Assert.Null(partialVm.OverlayImage);
     }
 
     [Fact]

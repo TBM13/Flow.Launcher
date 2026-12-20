@@ -5,7 +5,7 @@ namespace Flow.Launcher.Settings.Pages;
 
 public sealed record HotkeySettingItem(HotkeyInfo HotkeyInfo, string IconGlyph);
 
-public partial class SettingsHotkeyViewModel : BaseSettingsPageViewModel
+public class SettingsHotkeyViewModel : BaseSettingsPageViewModel
 {
     public override string Title => "Hotkeys";
     public override string IconPath => "pack://application:,,,/Images/keyboard.png";

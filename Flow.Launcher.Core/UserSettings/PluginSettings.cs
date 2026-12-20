@@ -1,5 +1,4 @@
-﻿using System.Collections.Generic;
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 using Flow.Launcher.PluginSDK.Plugins;
 
 namespace Flow.Launcher.Core.UserSettings;
@@ -66,14 +65,7 @@ public class PluginsSettings
         }
     }
 
-    public Plugin? GetPluginSettings(string id)
-    {
-        if (Plugins.TryGetValue(id, out var plugin))
-        {
-            return plugin;
-        }
-        return null;
-    }
+    public Plugin? GetPluginSettings(string id) => Plugins.GetValueOrDefault(id);
 }
 
 public class Plugin
@@ -87,7 +79,6 @@ public class Plugin
     [JsonIgnore]
     public List<string> DefaultActionKeywords { get; set; } = [];
 
-    // a reference of the action keywords from plugin manager
     public required List<string> ActionKeywords { get; set; }
 
     public required int Priority { get; set; }

@@ -11,6 +11,21 @@
     d:DesignHeight="450"
     d:DesignWidth="800"
     mc:Ignorable="d">
+    <UserControl.Resources>
+        <DataTemplate x:Key="HotkeySettingCardTemplate" DataType="{x:Type local:HotkeySettingItem}">
+            <pluginsdk:SettingsCard
+                Margin="0 0 0 4"
+                Description="{Binding HotkeyInfo.Description}"
+                Header="{Binding HotkeyInfo.Name}">
+                <pluginsdk:SettingsCard.HeaderIcon>
+                    <pluginsdk:FontIcon Glyph="{Binding IconGlyph}" />
+                </pluginsdk:SettingsCard.HeaderIcon>
+
+                <controls:HotkeyControl HotkeyInfo="{Binding HotkeyInfo}" />
+            </pluginsdk:SettingsCard>
+        </DataTemplate>
+    </UserControl.Resources>
+
     <StackPanel>
         <TextBlock
             Margin="5 23 0 15"
@@ -24,22 +39,10 @@
             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
             Text="Global Hotkeys" />
 
-        <ItemsControl Focusable="False" ItemsSource="{Binding GlobalHotkeys}">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <pluginsdk:SettingsCard
-                        Margin="0 0 0 4"
-                        Description="{Binding HotkeyInfo.Description}"
-                        Header="{Binding HotkeyInfo.Name}">
-                        <pluginsdk:SettingsCard.HeaderIcon>
-                            <pluginsdk:FontIcon Glyph="{Binding IconGlyph}" />
-                        </pluginsdk:SettingsCard.HeaderIcon>
-
-                        <controls:HotkeyControl HotkeyInfo="{Binding HotkeyInfo}" />
-                    </pluginsdk:SettingsCard>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <ItemsControl
+            Focusable="False"
+            ItemTemplate="{StaticResource HotkeySettingCardTemplate}"
+            ItemsSource="{Binding GlobalHotkeys}" />
 
         <TextBlock
             Margin="5 16 0 8"
@@ -48,21 +51,9 @@
             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
             Text="App Hotkeys" />
 
-        <ItemsControl Focusable="False" ItemsSource="{Binding AppHotkeys}">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <pluginsdk:SettingsCard
-                        Margin="0 0 0 4"
-                        Description="{Binding HotkeyInfo.Description}"
-                        Header="{Binding HotkeyInfo.Name}">
-                        <pluginsdk:SettingsCard.HeaderIcon>
-                            <pluginsdk:FontIcon Glyph="{Binding IconGlyph}" />
-                        </pluginsdk:SettingsCard.HeaderIcon>
-
-                        <controls:HotkeyControl HotkeyInfo="{Binding HotkeyInfo}" />
-                    </pluginsdk:SettingsCard>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <ItemsControl
+            Focusable="False"
+            ItemTemplate="{StaticResource HotkeySettingCardTemplate}"
+            ItemsSource="{Binding AppHotkeys}" />
     </StackPanel>
 </UserControl>

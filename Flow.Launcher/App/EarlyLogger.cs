@@ -9,7 +9,7 @@ namespace Flow.Launcher.App;
 public class EarlyLogger(string category, ConcurrentQueue<EarlyLogEntry> buffer) : ILogger
 {
     private readonly ConcurrentQueue<EarlyLogEntry> _buffer = buffer;
-    private ILogger? _realLogger;
+    private volatile ILogger? _realLogger;
 
     public string Category { get; } = category;
 
