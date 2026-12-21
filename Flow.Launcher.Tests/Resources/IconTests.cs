@@ -18,6 +18,10 @@ public class IconTests
         { "/Flow.Launcher.PluginSDK;component/Resources/Icons.xaml", "AppErrorIcon", 96, 96 },
         { "/Flow.Launcher.Plugin.WindowsTasks;component/Resources/Icons.xaml", "WindowsTasksIcon", 96, 96 },
         { "/Flow.Launcher.Plugin.WindowsTasks;component/Resources/Icons.xaml", "WindowsTasksDisabledIcon", 96, 96 },
+        { "/Flow.Launcher.Plugin.WindowsRegistry;component/Resources/Icons.xaml", "BinaryIcon", 20, 20 },
+        { "/Flow.Launcher.Plugin.WindowsRegistry;component/Resources/Icons.xaml", "DWordIcon", 20, 20 },
+        { "/Flow.Launcher.Plugin.WindowsRegistry;component/Resources/Icons.xaml", "QWordIcon", 20, 20 },
+        { "/Flow.Launcher.Plugin.WindowsRegistry;component/Resources/Icons.xaml", "StringIcon", 20, 20 },
     };
 
     [Theory]

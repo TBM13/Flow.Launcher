@@ -2,7 +2,9 @@
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Security;
+using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Flow.Launcher.Interop.Programs;
 using Flow.Launcher.Plugin.WindowsRegistry.Settings;
 using Flow.Launcher.PluginSDK;
@@ -37,10 +39,16 @@ public sealed class Main : IPlugin, ISettingProvider
     private const string KeyGlyph = "\uF12B";
     private const int MaxBinaryPreviewBytes = 32;
 
-    private const string StringValueIcon = "Images\\String.png";
-    private const string DWordValueIcon = "Images\\DWord.png";
-    private const string QWordValueIcon = "Images\\QWord.png";
-    private const string BinaryValueIcon = "Images\\Binary.png";
+    private static class ValueIcons
+    {
+        private static readonly ResourceDictionary Dictionary = (ResourceDictionary)Application.LoadComponent(
+            new Uri("/Flow.Launcher.Plugin.WindowsRegistry;component/Resources/Icons.xaml", UriKind.Relative));
+
+        public static ImageSource String { get; } = (ImageSource)Dictionary["StringIcon"];
+        public static ImageSource DWord { get; } = (ImageSource)Dictionary["DWordIcon"];
+        public static ImageSource QWord { get; } = (ImageSource)Dictionary["QWordIcon"];
+        public static ImageSource Binary { get; } = (ImageSource)Dictionary["BinaryIcon"];
+    }
 
     private sealed record RegistryHiveInfo(string FullName, string ShortName, RegistryKey Key);
 
@@ -406,7 +414,7 @@ public sealed class Main : IPlugin, ISettingProvider
             AutocompleteText = (true, fullPath),
             CopyText = fullPath,
             ToolTip = string.IsNullOrEmpty(valueData) ? fullPath : $"{fullPath}\n\n{valueData}",
-            IconOrGlyph = GetValueIcon(kind),
+            Icon = GetValueIcon(kind),
             Score = score,
             AddSelectedCount = addSelectedCount,
             Action = _ => OpenInRegJump(parentPath)
@@ -509,12 +517,12 @@ public sealed class Main : IPlugin, ISettingProvider
         }
     }
 
-    private static string GetValueIcon(RegistryValueKind kind) => kind switch
+    private static ImageSource GetValueIcon(RegistryValueKind kind) => kind switch
     {
-        RegistryValueKind.String or RegistryValueKind.ExpandString or RegistryValueKind.MultiString => StringValueIcon,
-        RegistryValueKind.DWord => DWordValueIcon,
-        RegistryValueKind.QWord => QWordValueIcon,
-        _ => BinaryValueIcon
+        RegistryValueKind.String or RegistryValueKind.ExpandString or RegistryValueKind.MultiString => ValueIcons.String,
+        RegistryValueKind.DWord => ValueIcons.DWord,
+        RegistryValueKind.QWord => ValueIcons.QWord,
+        _ => ValueIcons.Binary
     };
 
     internal static string FormatValueData(object? value, RegistryValueKind kind)
