@@ -1,5 +1,7 @@
 ﻿using System.Runtime.CompilerServices;
+using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Flow.Launcher.Plugin.ProcessKiller.Settings;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
@@ -18,7 +20,12 @@ public static class PluginMetadataDefinition
         Description = "Kill running processes from Flow",
         Author = "Flow-Launcher",
         Version = "1.0.0",
-        IcoPath = "Images/Plugin.ProcessKiller.png",
+        Icon = new(() =>
+        {
+            ResourceDictionary dict = (ResourceDictionary)Application.LoadComponent(
+                new Uri("/Flow.Launcher.Plugin.ProcessKiller;component/Resources/Icons.xaml", UriKind.Relative));
+            return (ImageSource)dict["ProcessKillerIcon"];
+        }),
 
         Plugin = new Main()
     };

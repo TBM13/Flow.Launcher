@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <defs>
+    <linearGradient id="header" x1="6" y1="12" x2="82" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#646C76" />
+      <stop offset="100%" stop-color="#454C55" />
+    </linearGradient>
+
+    <linearGradient id="border" x1="6" y1="22" x2="82" y2="72" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C8D0D8" />
+      <stop offset="100%" stop-color="#BDC6D0" />
+    </linearGradient>
+
+    <linearGradient id="bg" x1="17.5" y1="22" x2="81" y2="71" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8FAFC" />
+      <stop offset="100%" stop-color="#E9EEF4" />
+    </linearGradient>
+
+    <linearGradient id="sidebar" x1="7" y1="22" x2="7" y2="71" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E1E6EC" />
+      <stop offset="100%" stop-color="#DBE1E8" />
+    </linearGradient>
+
+    <linearGradient id="card" x1="23" y1="28" x2="51" y2="65" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F05D52" />
+      <stop offset="52%" stop-color="#D13438" />
+      <stop offset="100%" stop-color="#A11F24" />
+    </linearGradient>
+
+    <linearGradient id="badge-rim" x1="71" y1="46.5" x2="71" y2="83.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F26A5E" />
+      <stop offset="55%" stop-color="#D63B34" />
+      <stop offset="100%" stop-color="#A8231E" />
+    </linearGradient>
+
+    <radialGradient id="badge-bg" cx="63" cy="56" r="29" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F05D52" />
+      <stop offset="52%" stop-color="#D13438" />
+      <stop offset="100%" stop-color="#A11F24" />
+    </radialGradient>
+
+    <linearGradient id="glyph" x1="71" y1="53.6" x2="71" y2="76.4" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#FCE6E5" />
+    </linearGradient>
+
+    <clipPath id="body-clip">
+      <path d="M 7.15 22 L 80.85 22 L 80.85 67.8 A 3.05 3.05 0 0 1 77.8 70.85 L 10.2 70.85 A 3.05 3.05 0 0 1 7.15 67.8 Z" />
+    </clipPath>
+  </defs>
+
+  
+  <rect x="6" y="12" width="76" height="60" rx="4.2" fill="url(#border)" />
+
+  
+  <g clip-path="url(#body-clip)">
+    <rect x="7" y="22" width="74" height="49" fill="url(#bg)" />
+    <rect x="7" y="22" width="10.5" height="49" fill="url(#sidebar)" />
+  </g>
+
+  
+  <path d="M 6 16.2 A 4.2 4.2 0 0 1 10.2 12 L 77.8 12 A 4.2 4.2 0 0 1 82 16.2 L 82 22 L 6 22 Z" fill="url(#header)" />
+
+  
+  <rect x="23" y="28" width="28" height="37" rx="2.2" fill="url(#card)" />
+
+  
+  <g fill="#B8BFC8">
+    <rect x="56" y="30" width="19" height="3.8" rx="1" />
+    <rect x="56" y="37.5" width="19" height="3.8" rx="1" />
+    <rect x="56" y="45" width="19" height="3.8" rx="1" />
+    <rect x="56" y="52.5" width="11" height="3.8" rx="1" />
+  </g>
+
+  
+  <circle cx="71" cy="65" r="18.5" fill="url(#badge-rim)" />
+  <circle cx="71" cy="65" r="17.2" fill="url(#badge-bg)" />
+
+  
+  <g fill="none" stroke="url(#glyph)" stroke-width="3.6">
+    <circle cx="71" cy="65" r="9.6" />
+    <line x1="64.2" y1="58.2" x2="77.8" y2="71.8" />
+  </g>
+</svg>
