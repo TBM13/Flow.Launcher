@@ -10,13 +10,13 @@ public static class PluginMetadataDefinition
 {
     public static readonly PluginMetadata Metadata = new()
     {
-        ID = "6A122269676E40EB86EB543B945932B9",
+        ID = "e45d95b4-5d96-41eb-a606-05a31500c808",
         ActionKeywords = ["?"],
         Name = "Plugin Indicator",
-        Description = "Provides plugin action keyword suggestions",
-        Author = "qianlifeng",
+        Description = "List plugin action keywords.",
+        Author = "TBM13",
         Version = "1.0.0",
-        IcoPath = "Images/Plugin.PluginIndicator.png",
+        Icon = new(() => Icons.Plugins),
 
         Plugin = new Main()
     };
