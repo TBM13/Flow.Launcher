@@ -5,12 +5,6 @@
     <UseWpf>true</UseWpf>
     <GenerateDependencyFile>false</GenerateDependencyFile>
   </PropertyGroup>
-  
-  <ItemGroup>
-    <Content Include="Images\*.png">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Flow.Launcher.Tests" />

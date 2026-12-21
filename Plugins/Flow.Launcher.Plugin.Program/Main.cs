@@ -1,6 +1,8 @@
 ﻿using System.Runtime.CompilerServices;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.Plugin.Program.Programs;
 using Flow.Launcher.Plugin.Program.Settings;
@@ -21,7 +23,12 @@ public static class PluginMetadataDefinition
         Description = "Search and launch installed programs.",
         Author = "TBM13",
         Version = "1.0.0",
-        IcoPath = "Images/Plugin.Program.png",
+        Icon = new(() =>
+        {
+            ResourceDictionary dict = (ResourceDictionary)Application.LoadComponent(
+                new Uri("/Flow.Launcher.Plugin.Program;component/Resources/Icons.xaml", UriKind.Relative));
+            return (ImageSource)dict["ProgramsSearchIcon"];
+        }),
 
         Plugin = new Main()
     };
