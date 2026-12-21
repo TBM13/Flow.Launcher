@@ -345,8 +345,8 @@
                                 <ContentPresenter
                                     x:Name="HeaderIconPresenter"
                                     Grid.Column="0"
-                                    Width="20"
-                                    Height="20"
+                                    Width="22"
+                                    Height="22"
                                     Margin="2 0 16 0"
                                     VerticalAlignment="Center"
                                     Content="{TemplateBinding HeaderIcon}"
