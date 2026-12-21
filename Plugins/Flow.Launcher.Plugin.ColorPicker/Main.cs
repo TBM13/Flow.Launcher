@@ -2,6 +2,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Flow.Launcher.Plugin.ColorPicker.Core;
 using Flow.Launcher.Plugin.ColorPicker.Preview;
 using Flow.Launcher.Plugin.ColorPicker.UI;
@@ -24,7 +25,12 @@ public static class PluginMetadataDefinition
         Description = "Pick colors from anywhere on screen, preview colors, and convert between color formats.",
         Author = "TBM13",
         Version = "1.0.0",
-        IcoPath = "Images/Plugin.ColorPicker.png",
+        Icon = new(() =>
+        {
+            ResourceDictionary dict = (ResourceDictionary)Application.LoadComponent(
+                new Uri("/Flow.Launcher.Plugin.ColorPicker;component/Resources/Icons.xaml", UriKind.Relative));
+            return (ImageSource)dict["ColorPickerIcon"];
+        }),
 
         Plugin = new Main()
     };
@@ -184,7 +190,7 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
         {
             Title = "Pick Color from Screen",
             SubTitle = "Left-click: copy & open editor  •  Middle-click: copy  •  Scroll: zoom  •  Right-click: cancel",
-            IconOrGlyph = PluginMetadataDefinition.Metadata.IcoPath,
+            Icon = PluginMetadataDefinition.Metadata.Icon!.Value,
             Score = score,
             Action = _ =>
             {
@@ -208,7 +214,7 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
         {
             Title = "Open Color Picker Editor",
             SubTitle = "Customize colors, view shades, and copy across formats",
-            IconOrGlyph = PluginMetadataDefinition.Metadata.IcoPath,
+            Icon = PluginMetadataDefinition.Metadata.Icon!.Value,
             Score = score,
             Action = _ =>
             {

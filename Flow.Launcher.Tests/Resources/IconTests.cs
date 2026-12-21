@@ -23,6 +23,7 @@ public class IconTests
         { "/Flow.Launcher.Plugin.WindowsRegistry;component/Resources/Icons.xaml", "QWordIcon", 20, 20 },
         { "/Flow.Launcher.Plugin.WindowsRegistry;component/Resources/Icons.xaml", "StringIcon", 20, 20 },
         { "/Flow.Launcher.Plugin.ProcessKiller;component/Resources/Icons.xaml", "ProcessKillerIcon", 96, 96 },
+        { "/Flow.Launcher.Plugin.ColorPicker;component/Resources/Icons.xaml", "ColorPickerIcon", 128, 128 },
     };
 
     [Theory]

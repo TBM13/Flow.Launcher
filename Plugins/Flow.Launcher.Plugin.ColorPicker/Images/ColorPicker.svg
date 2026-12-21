@@ -1,15 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
   <defs>
-    
-    <filter id="collarShadow" x="-30%" y="-30%" width="160%" height="160%">
-      <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#1A2632" flood-opacity="0.28" />
-    </filter>
-
-    <filter id="innerShadow" x="-25%" y="-25%" width="150%" height="150%">
-      <feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-color="#1A2632" flood-opacity="0.18" />
-    </filter>
-
-    
     <linearGradient id="slateGrey" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#879098" />
       <stop offset="100%" stop-color="#68737C" />
@@ -56,7 +46,7 @@
   </g>
 
   
-  <g filter="url(#innerShadow)">
+  <g>
     <g transform="translate(64, 64) rotate(45)">
       <path d="M -11.5 -9 L -11.5 27 C -11.5 36, -5.5 40, -3.5 47 A 3.5 3.5 0 0 0 3.5 47 C 5.5 40, 11.5 36, 11.5 27 L 11.5 -9 Z" fill="url(#offWhite)" />
       <g clip-path="url(#innerChannelClip)">
@@ -66,7 +56,7 @@
   </g>
 
   
-  <g filter="url(#collarShadow)">
+  <g>
     <g transform="translate(64, 64) rotate(45)">
       <rect x="-26" y="-22" width="52" height="14" rx="7" fill="url(#deepNavy)" />
     </g>
