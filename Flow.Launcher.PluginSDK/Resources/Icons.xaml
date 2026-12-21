@@ -357,8 +357,8 @@
         </DrawingImage.Drawing>
     </DrawingImage>
 
-    <!--  Converted from Images/app_missing_img.svg (viewBox="0 0 96 96")  -->
-    <DrawingImage x:Key="MissingImgIcon" po:Freeze="True">
+    <!--  Converted from Images/app.svg (viewBox="0 0 96 96")  -->
+    <DrawingImage x:Key="AppIcon" po:Freeze="True">
         <DrawingImage.Drawing>
             <DrawingGroup>
                 <GeometryDrawing Brush="Transparent">
@@ -460,7 +460,7 @@
     </DrawingImage>
 
     <!--  Converted from Images/app_error.svg (viewBox="0 0 96 96")  -->
-    <DrawingImage x:Key="ErrorIcon" po:Freeze="True">
+    <DrawingImage x:Key="AppErrorIcon" po:Freeze="True">
         <DrawingImage.Drawing>
             <DrawingGroup>
                 <GeometryDrawing Brush="Transparent">

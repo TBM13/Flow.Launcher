@@ -69,8 +69,8 @@ public partial class ResultViewModel : ObservableObject
         Score = score ?? result.Score;
         _isGlyph = result.Icon is null && GlyphUtils.IsGlyph(result.IconOrGlyph);
 
-        Image = Result.Icon ?? Icons.Loading;
-        PreviewImage = Result.Icon ?? Icons.Loading;
+        Image = Result.Icon ?? Icons.LoadingPlaceholder;
+        PreviewImage = Result.Icon ?? Icons.LoadingPlaceholder;
     }
 
     public async Task LoadImageAsync()
@@ -109,7 +109,7 @@ public partial class ResultViewModel : ObservableObject
                     {
                         Image = mainAsTask.IsCompletedSuccessfully
                             ? mainAsTask.Result
-                            : Icons.MissingImg;
+                            : Icons.App;
                         if (overlayAsTask.IsCompletedSuccessfully)
                             OverlayImage = overlayAsTask.Result;
                     }
@@ -126,8 +126,8 @@ public partial class ResultViewModel : ObservableObject
         }
         catch
         {
-            if (loadMain && ReferenceEquals(Image, Icons.Loading))
-                Image = Icons.MissingImg;
+            if (loadMain && ReferenceEquals(Image, Icons.LoadingPlaceholder))
+                Image = Icons.App;
         }
     }
 
@@ -148,7 +148,7 @@ public partial class ResultViewModel : ObservableObject
         }
         catch
         {
-            PreviewImage = Icons.MissingImg;
+            PreviewImage = Icons.App;
         }
     }
 

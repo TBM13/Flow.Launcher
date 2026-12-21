@@ -122,12 +122,12 @@ public partial class PluginViewModel : ObservableObject, IDisposable
             catch (Exception e)
             {
                 _logger.LogError(e, $"Failed to load icon for plugin {PluginMetadata.Name}");
-                Image = Icons.MissingImg;
+                Image = Icons.App;
             }
         }
         else
         {
-            Image = Icons.MissingImg;
+            Image = Icons.App;
             if (!string.IsNullOrEmpty(PluginMetadata.IcoPath))
                 _ = LoadIconAsync(PluginMetadata.IcoPath);
         }

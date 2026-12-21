@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Media;
 using Flow.Launcher.Tests.TestUtilities;
 
@@ -14,8 +14,8 @@ public class IconTests
         { "/Flow.Launcher.PluginSDK;component/Resources/Icons.xaml", "InfoIcon", 64, 64 },
         { "/Flow.Launcher.PluginSDK;component/Resources/Icons.xaml", "LoadingIcon", 64, 64 },
         { "/Flow.Launcher.PluginSDK;component/Resources/Icons.xaml", "ImageIcon", 96, 96 },
-        { "/Flow.Launcher.PluginSDK;component/Resources/Icons.xaml", "MissingImgIcon", 96, 96 },
-        { "/Flow.Launcher.PluginSDK;component/Resources/Icons.xaml", "ErrorIcon", 96, 96 },
+        { "/Flow.Launcher.PluginSDK;component/Resources/Icons.xaml", "AppIcon", 96, 96 },
+        { "/Flow.Launcher.PluginSDK;component/Resources/Icons.xaml", "AppErrorIcon", 96, 96 },
         { "/Flow.Launcher.Plugin.WindowsTasks;component/Resources/Icons.xaml", "WindowsTasksIcon", 96, 96 },
         { "/Flow.Launcher.Plugin.WindowsTasks;component/Resources/Icons.xaml", "WindowsTasksDisabledIcon", 96, 96 },
     };

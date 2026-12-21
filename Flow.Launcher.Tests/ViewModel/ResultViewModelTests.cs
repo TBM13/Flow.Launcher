@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Media;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.Tests.TestUtilities;
@@ -75,7 +75,7 @@ public class ResultViewModelTests
         Assert.Same(overlayImg, vm.OverlayImage);
         Assert.Equal(2, loader.LoadRequests.Count);
 
-        // Error falls back to Icons.MissingImg instead of throwing
+        // Error fallback to generic program icon instead of throwing
         FakeImageLoader failingLoader = new()
         {
             LoadHandler = (_, _) => ValueTask.FromException<ImageSource>(new IOException("boom"))
@@ -87,7 +87,7 @@ public class ResultViewModelTests
         });
 
         await failingVm.LoadImageAsync();
-        Assert.Same(Icons.MissingImg, failingVm.Image);
+        Assert.Same(Icons.App, failingVm.Image);
 
         // If main icon succeeds asynchronously while overlay throws, main icon is preserved
         FakeImageLoader partialFailLoader = new()

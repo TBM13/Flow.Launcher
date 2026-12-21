@@ -97,14 +97,14 @@ public class ImageLoader : IImageLoader
         string path, bool loadFullImage = false)
     {
         if (string.IsNullOrWhiteSpace(path))
-            return new(Icons.MissingImg);
+            return new(Icons.App);
 
         // Fast path: probe cache directly before allocating/normalizing
         if (_pathCache.TryGetValue(path, loadFullImage, out ImageSource? cachedImage))
             return new(cachedImage);
 
         if (!TryNormalizePath(path, out string normalizedPath))
-            return new(Icons.MissingImg);
+            return new(Icons.App);
 
         bool isAlias = !ReferenceEquals(normalizedPath, path)
             && !string.Equals(normalizedPath, path, StringComparison.OrdinalIgnoreCase);
@@ -167,7 +167,7 @@ public class ImageLoader : IImageLoader
                 _logger.LogError(e, $"Failed to extract icon '{normalizedPath}'");
             }
 
-            return (Icons.MissingImg, false);
+            return (Icons.App, false);
         }
 
         ReadOnlySpan<char> extension = Path.GetExtension(normalizedPath);
@@ -222,7 +222,7 @@ public class ImageLoader : IImageLoader
             {
                 // The path is likely invalid
                 _logger.LogError($"Failed to get icon index of file '{normalizedPath}'");
-                return (Icons.MissingImg, false);
+                return (Icons.App, false);
             }
 
             // TODO: GetThumbnailOrIcon does not add overlays. Figure out what to do
@@ -250,7 +250,7 @@ public class ImageLoader : IImageLoader
                     catch (Exception e)
                     {
                         state.Self._logger.LogError(e, $"Failed to get icon of '{state.Path}'");
-                        return (Icons.MissingImg, false);
+                        return (Icons.App, false);
                     }
                     finally
                     {

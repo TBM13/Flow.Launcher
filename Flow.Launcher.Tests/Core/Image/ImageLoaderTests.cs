@@ -1,4 +1,4 @@
-using Flow.Launcher.Core.Image;
+﻿using Flow.Launcher.Core.Image;
 using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.Logging;
@@ -76,6 +76,6 @@ public class ImageLoaderTests
     {
         ImageLoader loader = new(new Logger<ImageLoader>(NullLoggerFactory.Instance));
         var image = await loader.LoadAsync(invalidPath);
-        Assert.Same(Icons.MissingImg, image);
+        Assert.Same(Icons.App, image);
     }
 }
