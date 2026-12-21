@@ -17,13 +17,13 @@ public static class PluginMetadataDefinition
 {
     public static readonly PluginMetadata Metadata = new()
     {
-        ID = "572be03c74c642baae319fc283e561a8",
+        ID = "155bb045-dd1f-463b-ae2e-e8f1c1f0225f",
         ActionKeywords = ["*"],
         Name = "Explorer",
         Description = "Explore and manage files and folders",
-        Author = "Jeremy Wu",
+        Author = "TBM13",
         Version = "1.0.0",
-        IcoPath = "Images/Plugin.Explorer.png",
+        IcoPath = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"),
 
         Plugin = new Main()
     };
