@@ -16,7 +16,7 @@
             FontSize="30"
             Text="Appearance" />
 
-        <pluginsdk:SettingsCard Description="You can also quickly adjust this by using CTRL+Plus and CTRL+Minus." Header="Maximum results shown">
+        <pluginsdk:SettingsCard Description="You can also adjust this by using the configured hotkeys." Header="Maximum results shown">
             <ComboBox
                 Width="100"
                 ItemsSource="{Binding MaxResultsRange}"

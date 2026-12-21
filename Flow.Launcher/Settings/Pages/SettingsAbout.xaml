@@ -43,13 +43,11 @@
                     Margin="0 0 12 0"
                     Command="{Binding AskClearCacheFolderConfirmationCommand}"
                     Content="{Binding CacheFolderSize}" />
-                <Button
-                    Height="{Binding ElementName=ClearCacheButton, Path=ActualHeight}"
-                    Click="OpenFoldersButton_OnClick">
+                <Button Height="{Binding ElementName=ClearCacheButton, Path=ActualHeight}" Click="OpenFoldersButton_OnClick">
                     <pluginsdk:FontIcon Glyph="&#xec7a;" />
                     <Button.ContextMenu>
                         <ContextMenu Placement="Bottom">
-                            <MenuItem Command="{Binding OpenSettingsFolderCommand}" Header="Setting Folder">
+                            <MenuItem Command="{Binding OpenSettingsFolderCommand}" Header="Settings Folder">
                                 <MenuItem.Icon>
                                     <pluginsdk:FontIcon Glyph="&#xe8b7;" />
                                 </MenuItem.Icon>
