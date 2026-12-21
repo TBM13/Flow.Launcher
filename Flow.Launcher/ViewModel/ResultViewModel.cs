@@ -1,4 +1,5 @@
 ﻿using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Flow.Launcher.Core.Text;
@@ -41,11 +42,16 @@ public partial class ResultViewModel : ObservableObject
             : $"{Result.Title}\n\n{Result.SubTitle}";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ImageStretchDirection))]
     public partial ImageSource Image { get; private set; }
     [ObservableProperty]
     public partial ImageSource? OverlayImage { get; private set; }
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PreviewImageStretchDirection))]
     public partial ImageSource PreviewImage { get; private set; }
+
+    public StretchDirection ImageStretchDirection => Image is DrawingImage ? StretchDirection.Both : StretchDirection.DownOnly;
+    public StretchDirection PreviewImageStretchDirection => PreviewImage is DrawingImage ? StretchDirection.Both : StretchDirection.DownOnly;
 
     public string PreviewDescription => Result.Preview.Description ?? Result.SubTitle;
 

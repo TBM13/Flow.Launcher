@@ -1,5 +1,7 @@
 ﻿using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.Tests.TestUtilities;
 using Flow.Launcher.ViewModel;
@@ -128,5 +130,39 @@ public class ResultViewModelTests
         Assert.Same(previewImg, vm.PreviewImage);
         Assert.Single(loader.LoadRequests);
         Assert.Equal(("preview.png", true), loader.LoadRequests[0]);
+    }
+
+    [Fact]
+    public async Task StretchDirection_IsBothForDrawingImageAndDownOnlyForBitmap()
+    {
+        BitmapSource bitmap = BitmapSource.Create(
+            1, 1, 96, 96, PixelFormats.Bgra32, null, new byte[] { 0, 0, 0, 255 }, 4);
+        bitmap.Freeze();
+
+        DrawingImage vector = new();
+        vector.Freeze();
+
+        FakeImageLoader loader = new()
+        {
+            LoadHandler = (path, _) => ValueTask.FromResult<ImageSource>(path == "vector" ? vector : bitmap)
+        };
+
+        ResultViewModel vm = new(loader, new Result
+        {
+            Title = "Item",
+            IconOrGlyph = "item.png"
+        });
+
+        // Initial LoadingIcon is a DrawingImage
+        Assert.Equal(StretchDirection.Both, vm.ImageStretchDirection);
+        Assert.Equal(StretchDirection.Both, vm.PreviewImageStretchDirection);
+
+        // After loading a BitmapSource, StretchDirection switches to DownOnly
+        await vm.LoadImageAsync();
+        Assert.Equal(StretchDirection.DownOnly, vm.ImageStretchDirection);
+        Assert.Equal(StretchDirection.Both, vm.PreviewImageStretchDirection);
+
+        await vm.LoadPreviewImageAsync();
+        Assert.Equal(StretchDirection.DownOnly, vm.PreviewImageStretchDirection);
     }
 }

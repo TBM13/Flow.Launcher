@@ -37,7 +37,7 @@
                     Visibility="{Binding ShowPreviewImage, Mode=OneTime}">
                     <Image
                         Source="{Binding PreviewImage}"
-                        StretchDirection="DownOnly" />
+                        StretchDirection="{Binding PreviewImageStretchDirection}" />
                     <Image
                         Width="28"
                         Height="28"

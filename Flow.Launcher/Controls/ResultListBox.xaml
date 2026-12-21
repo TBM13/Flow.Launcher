@@ -60,7 +60,7 @@
                         <Image
                             Source="{Binding Image}"
                             Stretch="Uniform"
-                            StretchDirection="DownOnly" />
+                            StretchDirection="{Binding ImageStretchDirection}" />
                         <Image
                             Width="16"
                             Height="16"
