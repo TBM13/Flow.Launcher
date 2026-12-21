@@ -1,7 +1,7 @@
 using Flow.Launcher.Core.Image;
 using Flow.Launcher.Interop.Shell;
+using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.Logging;
-using Flow.Launcher.Tests.TestUtilities;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Flow.Launcher.Tests.Core.Image;
@@ -52,11 +52,7 @@ public class ImageLoaderTests
 
         try
         {
-            ImageLoader loader = new(
-                new Logger<ImageLoader>(NullLoggerFactory.Instance),
-                FakeImageLoader.CreateFrozenImage(),
-                FakeImageLoader.CreateFrozenImage(),
-                FakeImageLoader.CreateFrozenImage());
+            ImageLoader loader = new(new Logger<ImageLoader>(NullLoggerFactory.Instance));
 
             var userProfileImage = await loader.LoadAsync(userProfile + Path.DirectorySeparatorChar);
             var normalFolderImage1 = await loader.LoadAsync(normalFolder1);
@@ -78,12 +74,8 @@ public class ImageLoaderTests
     [InlineData("C:\\invalid\0path")]
     public async Task LoadAsync_InvalidOrEmptyPath_ReturnsGenericIconWithoutThrowing(string invalidPath)
     {
-        ImageLoader loader = new(
-                new Logger<ImageLoader>(NullLoggerFactory.Instance),
-                FakeImageLoader.CreateFrozenImage(),
-                FakeImageLoader.CreateFrozenImage(),
-                FakeImageLoader.CreateFrozenImage());
+        ImageLoader loader = new(new Logger<ImageLoader>(NullLoggerFactory.Instance));
         var image = await loader.LoadAsync(invalidPath);
-        Assert.Same(loader.GenericProgramIcon, image);
+        Assert.Same(Icons.MissingImg, image);
     }
 }

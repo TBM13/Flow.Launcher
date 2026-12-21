@@ -91,25 +91,25 @@
                     </DataTemplate>
                     <DataTemplate DataType="{x:Type pages:SettingsPluginsViewModel}">
                         <StackPanel Orientation="Horizontal">
-                            <Image Source="{StaticResource PluginsIcon}" Style="{StaticResource NavIconStyle}" />
+                            <Image Source="{x:Static pluginsdk:Icons.Plugins}" Style="{StaticResource NavIconStyle}" />
                             <TextBlock Style="{StaticResource NavTitleStyle}" Text="{Binding Title}" />
                         </StackPanel>
                     </DataTemplate>
                     <DataTemplate DataType="{x:Type pages:SettingsThemeViewModel}">
                         <StackPanel Orientation="Horizontal">
-                            <Image Source="{StaticResource ThemesIcon}" Style="{StaticResource NavIconStyle}" />
+                            <Image Source="{x:Static pluginsdk:Icons.Themes}" Style="{StaticResource NavIconStyle}" />
                             <TextBlock Style="{StaticResource NavTitleStyle}" Text="{Binding Title}" />
                         </StackPanel>
                     </DataTemplate>
                     <DataTemplate DataType="{x:Type pages:SettingsHotkeyViewModel}">
                         <StackPanel Orientation="Horizontal">
-                            <Image Source="{StaticResource HotkeysIcon}" Style="{StaticResource NavIconStyle}" />
+                            <Image Source="{x:Static pluginsdk:Icons.Hotkeys}" Style="{StaticResource NavIconStyle}" />
                             <TextBlock Style="{StaticResource NavTitleStyle}" Text="{Binding Title}" />
                         </StackPanel>
                     </DataTemplate>
                     <DataTemplate DataType="{x:Type pages:SettingsAboutViewModel}">
                         <StackPanel Orientation="Horizontal">
-                            <Image Source="{StaticResource InfoIcon}" Style="{StaticResource NavIconStyle}" />
+                            <Image Source="{x:Static pluginsdk:Icons.Info}" Style="{StaticResource NavIconStyle}" />
                             <TextBlock Style="{StaticResource NavTitleStyle}" Text="{Binding Title}" />
                         </StackPanel>
                     </DataTemplate>

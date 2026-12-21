@@ -3,7 +3,6 @@ using System.IO;
 using System.Security.Principal;
 using System.Text;
 using System.Windows;
-using System.Windows.Media;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Flow.Launcher.AdminHelper.IPC;
 using Flow.Launcher.Core;
@@ -250,11 +249,7 @@ public partial class App : Application
                 .AddSingleton<AdminHelperClient>()
                 .AddSingleton<IGlobalHotkeyService, AdminHelperGlobalHotkeyService>()
                 .AddSingleton<HotkeyManager>()
-                .AddSingleton<IImageLoader>(sp => new ImageLoader(
-                    sp.GetRequiredService<PluginSDK.Logging.Logger<ImageLoader>>(),
-                    (ImageSource)Current.FindResource("ImageIcon"),
-                    (ImageSource)Current.FindResource("MissingImgIcon"),
-                    (ImageSource)Current.FindResource("LoadingIcon")))
+                .AddSingleton<IImageLoader, ImageLoader>()
                 .AddSingleton<IStringMatcher, StringMatcher>()
                 .AddSingleton<INotificationAPI, Notification>()
                 .AddSingleton<IClipboardAPI, ClipboardService>()

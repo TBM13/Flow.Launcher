@@ -7,10 +7,6 @@ namespace Flow.Launcher.PluginSDK.API;
 /// </summary>
 public interface IImageLoader
 {
-    ImageSource GenericImageIcon { get; }
-    ImageSource GenericProgramIcon { get; }
-    ImageSource LoadingIcon { get; }
-
     /// <summary>
     /// Loads the image from disk, or returns the cached image if available.
     /// </summary>

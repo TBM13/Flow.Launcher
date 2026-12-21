@@ -8,14 +8,14 @@ public class IconTests
 {
     public static TheoryData<string, string, double, double> ExpectedIcons => new()
     {
-        { "/Flow.Launcher;component/Resources/Icons.xaml", "ThemesIcon", 50, 50 },
-        { "/Flow.Launcher;component/Resources/Icons.xaml", "PluginsIcon", 50, 50 },
-        { "/Flow.Launcher;component/Resources/Icons.xaml", "HotkeysIcon", 54, 54 },
-        { "/Flow.Launcher;component/Resources/Icons.xaml", "InfoIcon", 64, 64 },
-        { "/Flow.Launcher;component/Resources/Icons.xaml", "LoadingIcon", 64, 64 },
-        { "/Flow.Launcher;component/Resources/Icons.xaml", "ImageIcon", 96, 96 },
-        { "/Flow.Launcher;component/Resources/Icons.xaml", "MissingImgIcon", 96, 96 },
-        { "/Flow.Launcher;component/Resources/Icons.xaml", "ErrorIcon", 96, 96 },
+        { "/Flow.Launcher.PluginSDK;component/Resources/Icons.xaml", "ThemesIcon", 50, 50 },
+        { "/Flow.Launcher.PluginSDK;component/Resources/Icons.xaml", "PluginsIcon", 50, 50 },
+        { "/Flow.Launcher.PluginSDK;component/Resources/Icons.xaml", "HotkeysIcon", 54, 54 },
+        { "/Flow.Launcher.PluginSDK;component/Resources/Icons.xaml", "InfoIcon", 64, 64 },
+        { "/Flow.Launcher.PluginSDK;component/Resources/Icons.xaml", "LoadingIcon", 64, 64 },
+        { "/Flow.Launcher.PluginSDK;component/Resources/Icons.xaml", "ImageIcon", 96, 96 },
+        { "/Flow.Launcher.PluginSDK;component/Resources/Icons.xaml", "MissingImgIcon", 96, 96 },
+        { "/Flow.Launcher.PluginSDK;component/Resources/Icons.xaml", "ErrorIcon", 96, 96 },
         { "/Flow.Launcher.Plugin.WindowsTasks;component/Resources/Icons.xaml", "WindowsTasksIcon", 96, 96 },
         { "/Flow.Launcher.Plugin.WindowsTasks;component/Resources/Icons.xaml", "WindowsTasksDisabledIcon", 96, 96 },
     };

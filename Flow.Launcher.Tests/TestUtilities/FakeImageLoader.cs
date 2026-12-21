@@ -12,10 +12,6 @@ internal sealed class FakeImageLoader : IImageLoader
         return img;
     }
 
-    public ImageSource GenericImageIcon { get; } = CreateFrozenImage();
-    public ImageSource GenericProgramIcon { get; } = CreateFrozenImage();
-    public ImageSource LoadingIcon { get; } = CreateFrozenImage();
-
     public Func<string, bool, ValueTask<ImageSource>>? LoadHandler { get; set; }
     public List<(string Path, bool LoadFullImage)> LoadRequests { get; } = [];
 
@@ -25,6 +21,6 @@ internal sealed class FakeImageLoader : IImageLoader
         if (LoadHandler is not null)
             return LoadHandler(path, loadFullImage);
 
-        return ValueTask.FromResult(GenericProgramIcon);
+        return ValueTask.FromResult(CreateFrozenImage());
     }
 }

@@ -75,7 +75,7 @@ public class ResultViewModelTests
         Assert.Same(overlayImg, vm.OverlayImage);
         Assert.Equal(2, loader.LoadRequests.Count);
 
-        // Error falls back to GenericProgramIcon instead of throwing
+        // Error falls back to Icons.MissingImg instead of throwing
         FakeImageLoader failingLoader = new()
         {
             LoadHandler = (_, _) => ValueTask.FromException<ImageSource>(new IOException("boom"))
@@ -87,7 +87,7 @@ public class ResultViewModelTests
         });
 
         await failingVm.LoadImageAsync();
-        Assert.Same(failingLoader.GenericProgramIcon, failingVm.Image);
+        Assert.Same(Icons.MissingImg, failingVm.Image);
 
         // If main icon succeeds asynchronously while overlay throws, main icon is preserved
         FakeImageLoader partialFailLoader = new()

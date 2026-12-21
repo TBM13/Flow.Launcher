@@ -3,6 +3,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Flow.Launcher.Interop.Files;
 using Flow.Launcher.Interop.Shell;
+using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Logging;
 
@@ -33,20 +34,10 @@ public class ImageLoader : IImageLoader
     public const int SmallIconSize = 64;
     public const int FullIconSize = 128;
     public const int FullImageSize = 384;
-    public ImageSource GenericImageIcon { get; }
-    public ImageSource GenericProgramIcon { get; }
-    public ImageSource LoadingIcon { get; }
 
-    public ImageLoader(
-        Logger<ImageLoader> logger,
-        ImageSource genericImageIcon,
-        ImageSource genericProgramIcon,
-        ImageSource loadingIcon)
+    public ImageLoader(Logger<ImageLoader> logger)
     {
         _logger = logger;
-        GenericImageIcon = genericImageIcon;
-        GenericProgramIcon = genericProgramIcon;
-        LoadingIcon = loadingIcon;
     }
 
     /// <summary>
@@ -106,14 +97,14 @@ public class ImageLoader : IImageLoader
         string path, bool loadFullImage = false)
     {
         if (string.IsNullOrWhiteSpace(path))
-            return new(GenericProgramIcon);
+            return new(Icons.MissingImg);
 
         // Fast path: probe cache directly before allocating/normalizing
         if (_pathCache.TryGetValue(path, loadFullImage, out ImageSource? cachedImage))
             return new(cachedImage);
 
         if (!TryNormalizePath(path, out string normalizedPath))
-            return new(GenericProgramIcon);
+            return new(Icons.MissingImg);
 
         bool isAlias = !ReferenceEquals(normalizedPath, path)
             && !string.Equals(normalizedPath, path, StringComparison.OrdinalIgnoreCase);
@@ -176,7 +167,7 @@ public class ImageLoader : IImageLoader
                 _logger.LogError(e, $"Failed to extract icon '{normalizedPath}'");
             }
 
-            return (GenericProgramIcon, false);
+            return (Icons.MissingImg, false);
         }
 
         ReadOnlySpan<char> extension = Path.GetExtension(normalizedPath);
@@ -195,7 +186,7 @@ public class ImageLoader : IImageLoader
             catch (Exception e)
             {
                 _logger.LogError(e, $"Failed to get thumbnail of file '{normalizedPath}'");
-                return (GenericImageIcon, false);
+                return (Icons.Image, false);
             }
         }
         // For other files, load the icon (no thumbnails)
@@ -231,7 +222,7 @@ public class ImageLoader : IImageLoader
             {
                 // The path is likely invalid
                 _logger.LogError($"Failed to get icon index of file '{normalizedPath}'");
-                return (GenericProgramIcon, false);
+                return (Icons.MissingImg, false);
             }
 
             // TODO: GetThumbnailOrIcon does not add overlays. Figure out what to do
@@ -259,7 +250,7 @@ public class ImageLoader : IImageLoader
                     catch (Exception e)
                     {
                         state.Self._logger.LogError(e, $"Failed to get icon of '{state.Path}'");
-                        return (state.Self.GenericProgramIcon, false);
+                        return (Icons.MissingImg, false);
                     }
                     finally
                     {

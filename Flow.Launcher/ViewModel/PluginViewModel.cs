@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Flow.Launcher.Core.Hotkeys;
 using Flow.Launcher.Core.Plugin;
+using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Logging;
@@ -121,12 +122,12 @@ public partial class PluginViewModel : ObservableObject, IDisposable
             catch (Exception e)
             {
                 _logger.LogError(e, $"Failed to load icon for plugin {PluginMetadata.Name}");
-                Image = _imageLoader.GenericProgramIcon;
+                Image = Icons.MissingImg;
             }
         }
         else
         {
-            Image = _imageLoader.GenericProgramIcon;
+            Image = Icons.MissingImg;
             if (!string.IsNullOrEmpty(PluginMetadata.IcoPath))
                 _ = LoadIconAsync(PluginMetadata.IcoPath);
         }
