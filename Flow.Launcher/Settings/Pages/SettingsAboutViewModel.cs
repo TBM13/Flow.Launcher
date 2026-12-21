@@ -15,7 +15,6 @@ public partial class SettingsAboutViewModel(Logger<SettingsAboutViewModel> logge
     private bool _sizeLoaded;
 
     public override string Title => "About";
-    public override string IconPath => "pack://application:,,,/Images/info.png";
 
     [ObservableProperty]
     public partial string CacheFolderSize { get; private set; } = "Clear Caches (...)";

@@ -22,16 +22,6 @@
             </pluginsdk:SettingsCard.HeaderIcon>
         </pluginsdk:SettingsCard>
 
-        <pluginsdk:SettingsCard Margin="0 4 0 0" Header="Icons">
-            <pluginsdk:SettingsCard.HeaderIcon>
-                <pluginsdk:FontIcon Glyph="&#xE8FE;" />
-            </pluginsdk:SettingsCard.HeaderIcon>
-
-            <TextBlock VerticalAlignment="Center">
-                <Hyperlink NavigateUri="https://icons8.com/" RequestNavigate="Hyperlink_OnRequestNavigate">icons8.com</Hyperlink>
-            </TextBlock>
-        </pluginsdk:SettingsCard>
-
         <pluginsdk:SettingsCard Margin="0 14 0 0" Header="DevTools">
             <pluginsdk:SettingsCard.HeaderIcon>
                 <pluginsdk:FontIcon Glyph="&#xf12b;" />

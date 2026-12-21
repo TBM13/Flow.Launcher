@@ -5,6 +5,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:pages="clr-namespace:Flow.Launcher.Settings.Pages"
+    xmlns:pluginsdk="http://schemas.flowlauncher.com/pluginsdk"
     xmlns:setting="clr-namespace:Flow.Launcher.Settings"
     Title="Settings"
     Width="{Binding Settings.SettingWindowWidth, Mode=TwoWay}"
@@ -68,22 +69,51 @@
                 SelectedItem="{Binding CurrentPage, Mode=TwoWay}"
                 SelectionChanged="NavigationView_SelectionChanged"
                 VirtualizingPanel.ScrollUnit="Pixel">
-                <ListBox.ItemTemplate>
-                    <DataTemplate DataType="{x:Type pages:BaseSettingsPageViewModel}">
+                <ListBox.Resources>
+                    <Style x:Key="NavIconStyle" TargetType="{x:Type Image}">
+                        <Setter Property="Width" Value="18" />
+                        <Setter Property="Height" Value="18" />
+                        <Setter Property="Margin" Value="0 0 12 0" />
+                    </Style>
+                    <Style x:Key="NavTitleStyle" TargetType="{x:Type TextBlock}">
+                        <Setter Property="VerticalAlignment" Value="Center" />
+                        <Setter Property="FontSize" Value="14" />
+                    </Style>
+
+                    <DataTemplate DataType="{x:Type pages:SettingsGeneralViewModel}">
                         <StackPanel Orientation="Horizontal">
                             <Image
-                                Width="18"
-                                Height="18"
-                                Margin="0 0 12 0"
                                 RenderOptions.BitmapScalingMode="HighQuality"
-                                Source="{Binding IconPath}" />
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                FontSize="14"
-                                Text="{Binding Title}" />
+                                Source="{Binding Source={x:Static pluginsdk:Const.WindowsSettingsIcon}, Mode=OneTime}"
+                                Style="{StaticResource NavIconStyle}" />
+                            <TextBlock Style="{StaticResource NavTitleStyle}" Text="{Binding Title}" />
                         </StackPanel>
                     </DataTemplate>
-                </ListBox.ItemTemplate>
+                    <DataTemplate DataType="{x:Type pages:SettingsPluginsViewModel}">
+                        <StackPanel Orientation="Horizontal">
+                            <Image Source="{StaticResource PluginsIcon}" Style="{StaticResource NavIconStyle}" />
+                            <TextBlock Style="{StaticResource NavTitleStyle}" Text="{Binding Title}" />
+                        </StackPanel>
+                    </DataTemplate>
+                    <DataTemplate DataType="{x:Type pages:SettingsThemeViewModel}">
+                        <StackPanel Orientation="Horizontal">
+                            <Image Source="{StaticResource ThemesIcon}" Style="{StaticResource NavIconStyle}" />
+                            <TextBlock Style="{StaticResource NavTitleStyle}" Text="{Binding Title}" />
+                        </StackPanel>
+                    </DataTemplate>
+                    <DataTemplate DataType="{x:Type pages:SettingsHotkeyViewModel}">
+                        <StackPanel Orientation="Horizontal">
+                            <Image Source="{StaticResource HotkeysIcon}" Style="{StaticResource NavIconStyle}" />
+                            <TextBlock Style="{StaticResource NavTitleStyle}" Text="{Binding Title}" />
+                        </StackPanel>
+                    </DataTemplate>
+                    <DataTemplate DataType="{x:Type pages:SettingsAboutViewModel}">
+                        <StackPanel Orientation="Horizontal">
+                            <Image Source="{StaticResource InfoIcon}" Style="{StaticResource NavIconStyle}" />
+                            <TextBlock Style="{StaticResource NavTitleStyle}" Text="{Binding Title}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.Resources>
             </ListBox>
         </StackPanel>
 

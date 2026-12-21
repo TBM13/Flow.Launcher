@@ -30,7 +30,6 @@ public partial class SettingsPluginsViewModel(
     private IReadOnlyList<PluginViewModel>? _plugins;
 
     public override string Title => "Plugins";
-    public override string IconPath => "pack://application:,,,/Images/plugins.png";
 
     public IReadOnlyList<PluginViewModel> Plugins => _plugins ??= [.. pluginManager.GetAllLoadedPlugins()
         .OrderBy(static p => p.Name)

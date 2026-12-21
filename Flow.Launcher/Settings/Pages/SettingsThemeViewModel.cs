@@ -8,7 +8,6 @@ public class SettingsThemeViewModel(ISettingsAPI settings) : BaseSettingsPageVie
     public ISettingsAPI Settings { get; } = settings;
 
     public override string Title => "Appearance";
-    public override string IconPath => "pack://application:,,,/Images/theme.png";
 
     public static IReadOnlyList<int> MaxResultsRange { get; } =
         [.. Enumerable.Range(Const.MinResultsToShow, Const.MaxResultsToShow - Const.MinResultsToShow + 1)];

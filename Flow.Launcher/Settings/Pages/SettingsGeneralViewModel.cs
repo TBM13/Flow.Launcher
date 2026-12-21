@@ -14,7 +14,6 @@ public class SettingsGeneralViewModel(
     HotkeyManager hotkeyManager) : BaseSettingsPageViewModel
 {
     public override string Title => "General";
-    public override string IconPath => "pack://application:,,,/Images/settings.png";
 
     public ISettingsAPI Settings { get; } = settings;
 

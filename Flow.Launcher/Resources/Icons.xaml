@@ -1,0 +1,579 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+    mc:Ignorable="po">
+
+    <!--  Converted from Images/themes.svg (viewBox="7 7 50 50")  -->
+    <DrawingImage x:Key="ThemesIcon" po:Freeze="True">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="7,7,50,50" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+
+                <DrawingGroup ClipGeometry="F1 M 22.6,37.0 C 29.0,29.3 38.02,19.33 48.26,11.32 A 3.15,3.15 0 0,1 52.68,15.74 C 45.29,25.20 36.1,35.8 28.4,42.6 L 24.5,41.5 Z">
+                    <GeometryDrawing Geometry="F1 M 22.6,37.0 C 29.0,29.3 38.02,19.33 48.26,11.32 A 3.15,3.15 0 0,1 52.68,15.74 C 45.29,25.20 36.1,35.8 28.4,42.6 L 24.5,41.5 Z">
+                        <GeometryDrawing.Brush>
+                            <LinearGradientBrush MappingMode="Absolute" StartPoint="33,24" EndPoint="41,31">
+                                <GradientStop Offset="0" Color="#B4BDC6" />
+                                <GradientStop Offset="0.5" Color="#9CA5B0" />
+                                <GradientStop Offset="1" Color="#7E8894" />
+                            </LinearGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+
+                    <GeometryDrawing Geometry="F1 M 23.2,33.3 Q 28.55,36.6 31.9,41.9 L 27.0,46.5 L 18.5,38.0 Z">
+                        <GeometryDrawing.Brush>
+                            <LinearGradientBrush MappingMode="Absolute" StartPoint="23.5,35.5" EndPoint="29.5,41.5">
+                                <GradientStop Offset="0" Color="#DCE3EB" />
+                                <GradientStop Offset="0.5" Color="#C6D0DA" />
+                                <GradientStop Offset="1" Color="#A4AFBC" />
+                            </LinearGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+
+                    <GeometryDrawing Geometry="F1 M 43.2,13.4 Q 48.2,15.95 50.8,20.9 L 56.0,15.5 L 48.5,8.0 Z">
+                        <GeometryDrawing.Brush>
+                            <LinearGradientBrush MappingMode="Absolute" StartPoint="45.5,13.5" EndPoint="50.5,18.5">
+                                <GradientStop Offset="0" Color="#0076D6" />
+                                <GradientStop Offset="1" Color="#0058A8" />
+                            </LinearGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+
+                    <GeometryDrawing Geometry="F1 M 45.0,11.6 Q 50.0,14.0 52.6,18.8 L 56.0,15.5 L 48.5,8.0 Z">
+                        <GeometryDrawing.Brush>
+                            <LinearGradientBrush MappingMode="Absolute" StartPoint="48,11" EndPoint="53,16">
+                                <GradientStop Offset="0" Color="#1A99F8" />
+                                <GradientStop Offset="1" Color="#0078DE" />
+                            </LinearGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+                </DrawingGroup>
+
+                <GeometryDrawing Geometry="F1 M 22.6,37.0 Q 26.3,38.6 28.4,42.6 C 29.0,48.0 24.2,53.3 17.0,53.3 C 14.2,53.3 12.2,52.7 11.0,52.0 C 10.3,51.6 10.3,50.9 11.1,50.5 C 13.7,49.1 14.7,46.8 15.2,43.8 C 15.8,40.2 18.4,37.3 22.6,37.0 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush MappingMode="Absolute" StartPoint="14,40" EndPoint="27,51">
+                            <GradientStop Offset="0" Color="#FFA800" />
+                            <GradientStop Offset="0.45" Color="#FF8400" />
+                            <GradientStop Offset="1" Color="#FF5200" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <!--  Converted from Images/plugins.svg (viewBox="7 7 50 50")  -->
+    <Geometry x:Key="PluginsPuzzleGeometry" po:Freeze="True">F1 M 15.5,20 L 24.187,20 A 1.15,1.15 0 0,0 25.065,18.107 A 4.5,4.5 0 1,1 31.935,18.107 A 1.15,1.15 0 0,0 32.813,20 L 41.5,20 A 3.5,3.5 0 0,1 45,23.5 L 45,32.187 A 1.15,1.15 0 0,0 46.893,33.065 A 4.5,4.5 0 1,1 46.893,39.935 A 1.15,1.15 0 0,0 45,40.813 L 45,49.5 A 3.5,3.5 0 0,1 41.5,53 L 32.813,53 A 1.15,1.15 0 0,1 31.935,51.107 A 4.5,4.5 0 1,0 25.065,51.107 A 1.15,1.15 0 0,1 24.187,53 L 15.5,53 A 3.5,3.5 0 0,1 12,49.5 L 12,40.813 A 1.15,1.15 0 0,1 13.893,39.935 A 4.5,4.5 0 1,0 13.893,33.065 A 1.15,1.15 0 0,1 12,32.187 L 12,23.5 A 3.5,3.5 0 0,1 15.5,20 Z</Geometry>
+    <DrawingImage x:Key="PluginsIcon" po:Freeze="True">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="7,7,50,50" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+
+                <GeometryDrawing Geometry="{StaticResource PluginsPuzzleGeometry}">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush MappingMode="Absolute" StartPoint="14,30" EndPoint="52,53">
+                            <GradientStop Offset="0" Color="#0060BF" />
+                            <GradientStop Offset="1" Color="#004793" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+
+                <DrawingGroup ClipGeometry="{StaticResource PluginsPuzzleGeometry}">
+                    <DrawingGroup ClipGeometry="{StaticResource PluginsPuzzleGeometry}">
+                        <DrawingGroup.Transform>
+                            <TranslateTransform Y="-0.85" />
+                        </DrawingGroup.Transform>
+
+                        <DrawingGroup>
+                            <DrawingGroup.Transform>
+                                <TranslateTransform Y="0.85" />
+                            </DrawingGroup.Transform>
+                            <GeometryDrawing Geometry="{StaticResource PluginsPuzzleGeometry}">
+                                <GeometryDrawing.Brush>
+                                    <LinearGradientBrush MappingMode="Absolute" StartPoint="28.5,10.7" EndPoint="28.5,41.5">
+                                        <GradientStop Offset="0" Color="#4AB4FF" />
+                                        <GradientStop Offset="0.68" Color="#3AA6FA" />
+                                        <GradientStop Offset="1" Color="#0D7DE0" />
+                                    </LinearGradientBrush>
+                                </GeometryDrawing.Brush>
+                            </GeometryDrawing>
+                        </DrawingGroup>
+
+                        <DrawingGroup>
+                            <DrawingGroup.Transform>
+                                <TranslateTransform Y="1.7" />
+                            </DrawingGroup.Transform>
+                            <GeometryDrawing Geometry="{StaticResource PluginsPuzzleGeometry}">
+                                <GeometryDrawing.Brush>
+                                    <LinearGradientBrush MappingMode="Absolute" StartPoint="12,12" EndPoint="53,53">
+                                        <GradientStop Offset="0" Color="#2297FF" />
+                                        <GradientStop Offset="0.48" Color="#097CE2" />
+                                        <GradientStop Offset="1" Color="#0058B3" />
+                                    </LinearGradientBrush>
+                                </GeometryDrawing.Brush>
+                            </GeometryDrawing>
+                        </DrawingGroup>
+                    </DrawingGroup>
+                </DrawingGroup>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <!--  Converted from Images/hotkeys.svg (viewBox="5 5 54 54")  -->
+    <DrawingImage x:Key="HotkeysIcon" po:Freeze="True">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="5,5,54,54" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry
+                            RadiusX="4.2"
+                            RadiusY="4.2"
+                            Rect="6,15,52,41.5" />
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush MappingMode="Absolute" StartPoint="32,45" EndPoint="32,56.5">
+                            <GradientStop Offset="0" Color="#7D838B" />
+                            <GradientStop Offset="1" Color="#767C84" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry
+                            RadiusX="4.2"
+                            RadiusY="4.2"
+                            Rect="6,7.5,52,42" />
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush MappingMode="Absolute" StartPoint="32,7.5" EndPoint="32,49.5">
+                            <GradientStop Offset="0" Color="#DFE5ED" />
+                            <GradientStop Offset="1" Color="#C3CBD5" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry
+                            RadiusX="3.2"
+                            RadiusY="3.2"
+                            Rect="7.1,8.6,49.8,39.8" />
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush MappingMode="Absolute" StartPoint="32,8.6" EndPoint="32,48.4">
+                            <GradientStop Offset="0" Color="#C8D1DD" />
+                            <GradientStop Offset="1" Color="#A6AFBC" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+
+                <GeometryDrawing Brush="#4A4F57" Geometry="F1 M 26.8,22.2 C 25.6,21.6 24.3,21.4 23.0,21.4 C 18.6,21.4 15.8,24.5 15.8,28.9 C 15.8,33.4 18.5,36.4 22.8,36.4 C 24.3,36.4 25.7,36.1 26.8,35.6 L 26.8,32.7 C 25.7,33.4 24.5,33.7 23.2,33.7 C 20.6,33.7 19.1,31.8 19.1,28.9 C 19.1,25.9 20.7,24.1 23.2,24.1 C 24.5,24.1 25.7,24.4 26.8,25.1 Z M 29.7,23.6 L 32.7,22.7 L 32.7,25.8 L 35.1,25.8 L 35.1,28.1 L 32.7,28.1 L 32.7,32.3 C 32.7,33.5 33.2,34.0 34.1,34.0 C 34.5,34.0 34.8,33.9 35.1,33.7 L 35.1,35.9 C 34.5,36.2 33.8,36.4 33.0,36.4 C 30.8,36.4 29.7,35.1 29.7,32.6 L 29.7,28.1 L 28.0,28.1 L 28.0,25.8 L 29.7,25.8 Z M 36.8,25.8 L 39.8,25.8 L 39.8,27.8 C 40.4,26.4 41.3,25.6 42.5,25.6 C 42.9,25.6 43.2,25.7 43.4,25.8 L 43.4,28.6 C 43.0,28.4 42.6,28.3 42.1,28.3 C 40.7,28.3 39.8,29.5 39.8,31.5 L 39.8,36.1 L 36.8,36.1 Z M 45.0,21.0 H 48.1 V 36.1 H 45.0 Z" />
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <!--  Converted from Images/info.svg (viewBox="0 0 64 64")  -->
+    <DrawingImage x:Key="InfoIcon" po:Freeze="True">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,64,64" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <EllipseGeometry
+                            Center="32,32"
+                            RadiusX="31.5"
+                            RadiusY="31.5" />
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Brush>
+                        <RadialGradientBrush Center="17.5,15.3" GradientOrigin="17.5,15.3" MappingMode="Absolute" RadiusX="53.4" RadiusY="53.4">
+                            <GradientStop Offset="0" Color="#31A2EC" />
+                            <GradientStop Offset="1" Color="#136AC0" />
+                        </RadialGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <GeometryGroup FillRule="Nonzero">
+                            <EllipseGeometry
+                                Center="32,18.5"
+                                RadiusX="4"
+                                RadiusY="4" />
+                            <RectangleGeometry
+                                RadiusX="3.2"
+                                RadiusY="3.2"
+                                Rect="28.8,26.5,6.4,23" />
+                        </GeometryGroup>
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush MappingMode="Absolute" StartPoint="32,14.5" EndPoint="32,49.5">
+                            <GradientStop Offset="0" Color="#FFFFFF" />
+                            <GradientStop Offset="1" Color="#DCEBF7" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <!--  Converted from Images/loading.svg (viewBox="0 0 64 64")  -->
+    <DrawingImage x:Key="LoadingIcon" po:Freeze="True">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,64,64" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+
+                <GeometryDrawing Brush="#38808080">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry
+                            RadiusX="15"
+                            RadiusY="15"
+                            Rect="4,4,56,56" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <!--  Converted from Images/image.svg (viewBox="0 0 96 96")  -->
+    <Geometry x:Key="ImageMountainLeftGeometry" po:Freeze="True">F1 M 24,63 L 38.5,48.2 Q 40.5,46.2 42.5,48.2 L 66,72 L 24,72 Z</Geometry>
+    <Geometry x:Key="ImageMountainRightGeometry" po:Freeze="True">F1 M 42,70 L 56.2,55.3 Q 58,53.5 59.8,55.3 L 72,67.5 L 72,72 L 42,72 Z</Geometry>
+    <DrawingImage x:Key="ImageIcon" po:Freeze="True">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,96,96" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+
+                <GeometryDrawing Geometry="F1 M 21.5,6 L 60.5,6 L 79.5,25 L 79.5,85 A 5,5 0 0,1 74.5,90 L 21.5,90 A 5,5 0 0,1 16.5,85 L 16.5,11 A 5,5 0 0,1 21.5,6 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush MappingMode="Absolute" StartPoint="0,6" EndPoint="0,90">
+                            <GradientStop Offset="0" Color="#F7F9FB" />
+                            <GradientStop Offset="1" Color="#E5EBF1" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+
+                <DrawingGroup ClipGeometry="F1 M 21.5,5.35 L 58.95,5.35 C 60.55,5.35 61.85,6.25 63.05,7.45 L 78.05,22.45 C 79.25,23.65 80.15,24.95 80.15,26.55 L 80.15,85 A 5.65,5.65 0 0,1 74.5,90.65 L 21.5,90.65 A 5.65,5.65 0 0,1 15.85,85 L 15.85,11 A 5.65,5.65 0 0,1 21.5,5.35 Z">
+                    <GeometryDrawing Geometry="M 79.5,23.5 L 79.5,85 A 5,5 0 0,1 74.5,90 L 21.5,90 A 5,5 0 0,1 16.5,85 L 16.5,11 A 5,5 0 0,1 21.5,6 L 62,6">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="#AAB7C4" Thickness="1.3" />
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                </DrawingGroup>
+
+                <GeometryDrawing Geometry="F1 M 63.05,7.45 L 78.05,22.45 L 78.05,22.95 L 66.35,22.95 A 3.8,3.8 0 0,1 62.55,19.15 L 62.55,7.45 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush MappingMode="Absolute" StartPoint="63,7" EndPoint="78,23">
+                            <GradientStop Offset="0" Color="#148AF0" />
+                            <GradientStop Offset="1" Color="#0070D6" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+
+                <GeometryDrawing Geometry="F1 M 58.95,5.35 C 60.55,5.35 61.85,6.25 63.05,7.45 L 63.05,19.15 A 3.3,3.3 0 0,0 66.35,22.45 L 78.05,22.45 C 79.25,23.65 80.15,24.95 80.15,26.55 C 80.15,24.85 78.75,23.75 76.65,23.75 L 66.35,23.75 A 4.6,4.6 0 0,1 61.75,19.15 L 61.75,8.85 C 61.75,6.75 60.65,5.35 58.95,5.35 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush MappingMode="Absolute" StartPoint="60,6" EndPoint="79,25">
+                            <GradientStop Offset="0" Color="#0060BF" />
+                            <GradientStop Offset="1" Color="#0050A4" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+
+                <DrawingGroup>
+                    <DrawingGroup.ClipGeometry>
+                        <RectangleGeometry
+                            RadiusX="5"
+                            RadiusY="5"
+                            Rect="25,32,46,41" />
+                    </DrawingGroup.ClipGeometry>
+
+                    <GeometryDrawing>
+                        <GeometryDrawing.Geometry>
+                            <RectangleGeometry Rect="25,32,46,41" />
+                        </GeometryDrawing.Geometry>
+                        <GeometryDrawing.Brush>
+                            <LinearGradientBrush MappingMode="Absolute" StartPoint="0,32" EndPoint="0,73">
+                                <GradientStop Offset="0" Color="#45A3FD" />
+                                <GradientStop Offset="1" Color="#58B2FF" />
+                            </LinearGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+
+                    <GeometryDrawing Brush="#FFFFFF">
+                        <GeometryDrawing.Geometry>
+                            <EllipseGeometry
+                                Center="58.5,42.5"
+                                RadiusX="4.8"
+                                RadiusY="4.8" />
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+
+                    <GeometryDrawing Brush="#006FD9" Geometry="{StaticResource ImageMountainLeftGeometry}" />
+
+                    <GeometryDrawing Brush="#006FD9" Geometry="{StaticResource ImageMountainRightGeometry}" />
+
+                    <DrawingGroup ClipGeometry="{StaticResource ImageMountainLeftGeometry}">
+                        <GeometryDrawing Brush="#004C97" Geometry="{StaticResource ImageMountainRightGeometry}" />
+                    </DrawingGroup>
+
+                    <GeometryDrawing Geometry="F1 M 24,65.5 C 31,61 39,60.5 47.5,65 C 55.5,69.2 63.5,69.5 72,65 L 72,74 L 24,74 Z">
+                        <GeometryDrawing.Brush>
+                            <LinearGradientBrush MappingMode="Absolute" StartPoint="0,61" EndPoint="0,73">
+                                <GradientStop Offset="0" Color="#3C9DF6" />
+                                <GradientStop Offset="1" Color="#0070D8" />
+                            </LinearGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+                </DrawingGroup>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <!--  Converted from Images/app_missing_img.svg (viewBox="0 0 96 96")  -->
+    <DrawingImage x:Key="MissingImgIcon" po:Freeze="True">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,96,96" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry
+                            RadiusX="4.2"
+                            RadiusY="4.2"
+                            Rect="8,16,80,64" />
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush MappingMode="Absolute" StartPoint="8,26" EndPoint="88,80">
+                            <GradientStop Offset="0" Color="#C8D0D8" />
+                            <GradientStop Offset="1" Color="#BDC6D0" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+
+                <DrawingGroup ClipGeometry="F1 M 9.15,26 L 86.85,26 L 86.85,75.8 A 3.05,3.05 0 0,1 83.8,78.85 L 12.2,78.85 A 3.05,3.05 0 0,1 9.15,75.8 Z">
+                    <GeometryDrawing>
+                        <GeometryDrawing.Geometry>
+                            <RectangleGeometry Rect="9,26,78,53" />
+                        </GeometryDrawing.Geometry>
+                        <GeometryDrawing.Brush>
+                            <LinearGradientBrush MappingMode="Absolute" StartPoint="20,26" EndPoint="87,79">
+                                <GradientStop Offset="0" Color="#F8FAFC" />
+                                <GradientStop Offset="1" Color="#E9EEF4" />
+                            </LinearGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+
+                    <GeometryDrawing>
+                        <GeometryDrawing.Geometry>
+                            <RectangleGeometry Rect="9,26,11,53" />
+                        </GeometryDrawing.Geometry>
+                        <GeometryDrawing.Brush>
+                            <LinearGradientBrush MappingMode="Absolute" StartPoint="9,26" EndPoint="9,79">
+                                <GradientStop Offset="0" Color="#E1E6EC" />
+                                <GradientStop Offset="1" Color="#DBE1E8" />
+                            </LinearGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+                </DrawingGroup>
+
+                <GeometryDrawing Geometry="F1 M 8,20.2 A 4.2,4.2 0 0,1 12.2,16 L 83.8,16 A 4.2,4.2 0 0,1 88,20.2 L 88,26 L 8,26 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush MappingMode="Absolute" StartPoint="8,16" EndPoint="88,26">
+                            <GradientStop Offset="0" Color="#454C55" />
+                            <GradientStop Offset="1" Color="#646C76" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry
+                            RadiusX="2.2"
+                            RadiusY="2.2"
+                            Rect="26,32,30,42" />
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush MappingMode="Absolute" StartPoint="26,32" EndPoint="56,74">
+                            <GradientStop Offset="0" Color="#1CA0F2" />
+                            <GradientStop Offset="0.5" Color="#0B84E2" />
+                            <GradientStop Offset="1" Color="#0066CC" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+
+                <GeometryDrawing Brush="#B8BFC8">
+                    <GeometryDrawing.Geometry>
+                        <GeometryGroup FillRule="Nonzero">
+                            <RectangleGeometry
+                                RadiusX="1"
+                                RadiusY="1"
+                                Rect="62,34,20,4" />
+                            <RectangleGeometry
+                                RadiusX="1"
+                                RadiusY="1"
+                                Rect="62,42,20,4" />
+                            <RectangleGeometry
+                                RadiusX="1"
+                                RadiusY="1"
+                                Rect="62,50,20,4" />
+                            <RectangleGeometry
+                                RadiusX="1"
+                                RadiusY="1"
+                                Rect="62,58,12,4" />
+                        </GeometryGroup>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <!--  Converted from Images/app_error.svg (viewBox="0 0 96 96")  -->
+    <DrawingImage x:Key="ErrorIcon" po:Freeze="True">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,96,96" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry
+                            RadiusX="5.5"
+                            RadiusY="5.5"
+                            Rect="8,14,72,58" />
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush MappingMode="Absolute" StartPoint="8,25" EndPoint="80,72">
+                            <GradientStop Offset="0" Color="#C8D0D8" />
+                            <GradientStop Offset="1" Color="#B8C2CC" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="9.4,25,69.2,45.6" />
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush MappingMode="Absolute" StartPoint="16,25" EndPoint="78,71">
+                            <GradientStop Offset="0" Color="#F8FAFC" />
+                            <GradientStop Offset="1" Color="#E7EDF3" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+
+                <GeometryDrawing Brush="#C4CDD7">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry
+                            RadiusX="2.25"
+                            RadiusY="2.25"
+                            Rect="17,33.5,38,4.5" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+
+                <GeometryDrawing Brush="#D5DCE4">
+                    <GeometryDrawing.Geometry>
+                        <GeometryGroup FillRule="Nonzero">
+                            <RectangleGeometry
+                                RadiusX="2.25"
+                                RadiusY="2.25"
+                                Rect="17,43,46,4.5" />
+                            <RectangleGeometry
+                                RadiusX="2.25"
+                                RadiusY="2.25"
+                                Rect="17,52.5,28,4.5" />
+                        </GeometryGroup>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+
+                <GeometryDrawing Geometry="F1 M 8,19.5 A 5.5,5.5 0 0,1 13.5,14 L 74.5,14 A 5.5,5.5 0 0,1 80,19.5 L 80,25 L 8,25 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush MappingMode="Absolute" StartPoint="8,14" EndPoint="80,25">
+                            <GradientStop Offset="0" Color="#646C76" />
+                            <GradientStop Offset="1" Color="#454C55" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+
+                <GeometryDrawing Brush="#A8231E">
+                    <GeometryDrawing.Geometry>
+                        <EllipseGeometry
+                            Center="70,64"
+                            RadiusX="18"
+                            RadiusY="18" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <EllipseGeometry
+                            Center="70,64"
+                            RadiusX="16.8"
+                            RadiusY="16.8" />
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Brush>
+                        <RadialGradientBrush Center="62,55" GradientOrigin="62,55" MappingMode="Absolute" RadiusX="28" RadiusY="28">
+                            <GradientStop Offset="0" Color="#F05D52" />
+                            <GradientStop Offset="1" Color="#A11F24" />
+                        </RadialGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <GeometryGroup FillRule="Nonzero">
+                            <RectangleGeometry
+                                RadiusX="2.3"
+                                RadiusY="2.3"
+                                Rect="67.7,53.5,4.6,13.5" />
+                            <EllipseGeometry
+                                Center="70,72.2"
+                                RadiusX="2.5"
+                                RadiusY="2.5" />
+                        </GeometryGroup>
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush MappingMode="Absolute" StartPoint="70,53.5" EndPoint="70,74.7">
+                            <GradientStop Offset="0" Color="#FFFFFF" />
+                            <GradientStop Offset="1" Color="#FCE6E5" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+</ResourceDictionary>

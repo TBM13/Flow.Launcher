@@ -17,8 +17,7 @@ public static class PluginMetadataDefinition
         Description = "List and search Windows 11 settings.",
         Author = "TBM13",
         Version = "1.0.0",
-        IcoPath = "Images/Plugin.WindowsSettings.png",
-
+        IcoPath = Const.WindowsSettingsIcon,
         Plugin = new Main()
     };
 }

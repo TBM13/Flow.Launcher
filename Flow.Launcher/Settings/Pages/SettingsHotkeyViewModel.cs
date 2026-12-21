@@ -90,7 +90,6 @@ public class SettingsHotkeyViewModel : BaseSettingsPageViewModel
     ];
 
     public override string Title => "Hotkeys";
-    public override string IconPath => "pack://application:,,,/Images/keyboard.png";
 
     public IReadOnlyList<HotkeySettingItem> GlobalHotkeys { get; }
     public IReadOnlyList<HotkeySettingItem> AppHotkeys { get; }

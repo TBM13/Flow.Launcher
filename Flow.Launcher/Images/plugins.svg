@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="7 7 50 50" width="64" height="64">
+  <defs>
+    <linearGradient id="face" x1="12" y1="12" x2="53" y2="53" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2297FF" />
+      <stop offset="48%" stop-color="#097CE2" />
+      <stop offset="100%" stop-color="#0058B3" />
+    </linearGradient>
+
+    <linearGradient id="top-rim" x1="28.5" y1="10.7" x2="28.5" y2="41.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4AB4FF" />
+      <stop offset="68%" stop-color="#3AA6FA" />
+      <stop offset="100%" stop-color="#0D7DE0" />
+    </linearGradient>
+
+    <linearGradient id="bottom-rim" x1="14" y1="30" x2="52" y2="53" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0060BF" />
+      <stop offset="100%" stop-color="#004793" />
+    </linearGradient>
+
+    <path id="puzzle" d="M 15.5 20 L 24.187 20 A 1.15 1.15 0 0 0 25.065 18.107 A 4.5 4.5 0 1 1 31.935 18.107 A 1.15 1.15 0 0 0 32.813 20 L 41.5 20 A 3.5 3.5 0 0 1 45 23.5 L 45 32.187 A 1.15 1.15 0 0 0 46.893 33.065 A 4.5 4.5 0 1 1 46.893 39.935 A 1.15 1.15 0 0 0 45 40.813 L 45 49.5 A 3.5 3.5 0 0 1 41.5 53 L 32.813 53 A 1.15 1.15 0 0 1 31.935 51.107 A 4.5 4.5 0 1 0 25.065 51.107 A 1.15 1.15 0 0 1 24.187 53 L 15.5 53 A 3.5 3.5 0 0 1 12 49.5 L 12 40.813 A 1.15 1.15 0 0 1 13.893 39.935 A 4.5 4.5 0 1 0 13.893 33.065 A 1.15 1.15 0 0 1 12 32.187 L 12 23.5 A 3.5 3.5 0 0 1 15.5 20 Z" />
+
+    <clipPath id="clip-base">
+      <use href="#puzzle" />
+    </clipPath>
+
+    <clipPath id="clip-up">
+      <use href="#puzzle" transform="translate(0, -0.85)" />
+    </clipPath>
+  </defs>
+
+  
+  <use href="#puzzle" fill="url(#bottom-rim)" />
+
+  
+  <g clip-path="url(#clip-base)">
+    <g clip-path="url(#clip-up)">
+      <use href="#puzzle" fill="url(#top-rim)" />
+      <use href="#puzzle" transform="translate(0, 0.85)" fill="url(#face)" />
+    </g>
+  </g>
+</svg>

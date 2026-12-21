@@ -37,15 +37,16 @@ public class ImageLoader : IImageLoader
     public ImageSource GenericProgramIcon { get; }
     public ImageSource LoadingIcon { get; }
 
-    public ImageLoader(Logger<ImageLoader> logger)
+    public ImageLoader(
+        Logger<ImageLoader> logger,
+        ImageSource genericImageIcon,
+        ImageSource genericProgramIcon,
+        ImageSource loadingIcon)
     {
         _logger = logger;
-
-        // Load default icons
-        // TODO: Maybe integrate them into the app itself?
-        GenericImageIcon = LoadFullBitmap(NormalizePath(Constant.ImageIcon));
-        GenericProgramIcon = LoadFullBitmap(NormalizePath(Constant.MissingImgIcon));
-        LoadingIcon = LoadFullBitmap(NormalizePath(Constant.LoadingImgIcon));
+        GenericImageIcon = genericImageIcon;
+        GenericProgramIcon = genericProgramIcon;
+        LoadingIcon = loadingIcon;
     }
 
     /// <summary>
@@ -268,68 +269,6 @@ public class ImageLoader : IImageLoader
                 (Self: this, Path: normalizedPath, IconSize: iconSize));
 
             return await lazyIconTask.Value.ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>
-    /// Loads the given image with its full resolution
-    /// (capped by <see cref="FullImageSize"/> to avoid excessive memory usage).
-    /// </summary>
-    /// <remarks>This function may cause RAM usage spikes.</remarks>
-    private ImageSource LoadFullBitmap(string path)
-    {
-        try
-        {
-            // Use a stream instead of Uri to avoid WPF internally caching the full image
-            // and increasing memory usage
-            using FileStream fs = new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-
-            // Peek at the image dimensions. Contrain the biggest dimension to FullImageSize
-            BitmapDecoder decoder = BitmapDecoder.Create(
-                fs, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
-            BitmapFrame frame = decoder.Frames[0];
-            int decodedWidth = 0, decodedHeight = 0;
-            if (frame.PixelWidth > FullImageSize || frame.PixelHeight > FullImageSize)
-            {
-                if (frame.PixelWidth > frame.PixelHeight)
-                    decodedWidth = FullImageSize;
-                else
-                    decodedHeight = FullImageSize;
-            }
-
-            fs.Position = 0;
-
-            BitmapImage image = new();
-            image.BeginInit();
-            image.StreamSource = fs;
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            // We don't care about color accuracy so skip color profile for performance
-            image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
-
-            if (decodedWidth > 0)
-                image.DecodePixelWidth = decodedWidth;
-            else if (decodedHeight > 0)
-                image.DecodePixelHeight = decodedHeight;
-
-            image.EndInit();
-            image.Freeze();
-            return image;
-        }
-        catch (Exception e)
-        {
-            _logger.LogError(e, $"Failed to load full image '{path}'");
-            if (GenericImageIcon is null)
-            {
-                // GenericImageIcon might be null since this function is called
-                // from the constructor
-                BitmapSource fallback = BitmapSource.Create(
-                    1, 1, 96, 96, PixelFormats.Indexed1, BitmapPalettes.BlackAndWhite, new byte[] { 128 }, 1);
-
-                fallback.Freeze();
-                return fallback;
-            }
-
-            return GenericImageIcon;
         }
     }
 }
