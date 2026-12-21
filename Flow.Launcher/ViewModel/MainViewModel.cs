@@ -783,7 +783,30 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        string iconPath = plugins[0].IcoPath;
+        PluginMetadata plugin = plugins[0];
+        if (plugin.Icon is { } lazyIcon)
+        {
+            _lastPluginIconPath = null;
+            try
+            {
+                PluginIconSource = lazyIcon.Value;
+            }
+            catch (Exception ex)
+            {
+                PluginIconSource = null;
+                _logger.LogError(ex, $"Failed to load plugin icon for '{plugin.Name}'");
+            }
+            return;
+        }
+
+        string? iconPath = plugin.IcoPath;
+        if (string.IsNullOrEmpty(iconPath))
+        {
+            _lastPluginIconPath = null;
+            PluginIconSource = null;
+            return;
+        }
+
         if (string.Equals(_lastPluginIconPath, iconPath, StringComparison.OrdinalIgnoreCase) && PluginIconSource is not null)
             return;
 

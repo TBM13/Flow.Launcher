@@ -6,26 +6,28 @@ namespace Flow.Launcher.Tests.Resources;
 
 public class IconTests
 {
-    public static TheoryData<string, double, double> ExpectedIcons => new()
+    public static TheoryData<string, string, double, double> ExpectedIcons => new()
     {
-        { "ThemesIcon", 50, 50 },
-        { "PluginsIcon", 50, 50 },
-        { "HotkeysIcon", 54, 54 },
-        { "InfoIcon", 64, 64 },
-        { "LoadingIcon", 64, 64 },
-        { "ImageIcon", 96, 96 },
-        { "MissingImgIcon", 96, 96 },
-        { "ErrorIcon", 96, 96 },
+        { "/Flow.Launcher;component/Resources/Icons.xaml", "ThemesIcon", 50, 50 },
+        { "/Flow.Launcher;component/Resources/Icons.xaml", "PluginsIcon", 50, 50 },
+        { "/Flow.Launcher;component/Resources/Icons.xaml", "HotkeysIcon", 54, 54 },
+        { "/Flow.Launcher;component/Resources/Icons.xaml", "InfoIcon", 64, 64 },
+        { "/Flow.Launcher;component/Resources/Icons.xaml", "LoadingIcon", 64, 64 },
+        { "/Flow.Launcher;component/Resources/Icons.xaml", "ImageIcon", 96, 96 },
+        { "/Flow.Launcher;component/Resources/Icons.xaml", "MissingImgIcon", 96, 96 },
+        { "/Flow.Launcher;component/Resources/Icons.xaml", "ErrorIcon", 96, 96 },
+        { "/Flow.Launcher.Plugin.WindowsTasks;component/Resources/Icons.xaml", "WindowsTasksIcon", 96, 96 },
+        { "/Flow.Launcher.Plugin.WindowsTasks;component/Resources/Icons.xaml", "WindowsTasksDisabledIcon", 96, 96 },
     };
 
     [Theory]
     [MemberData(nameof(ExpectedIcons))]
-    public void Icon_IsFrozenAndPreservesViewBox(string resourceKey, double expectedWidth, double expectedHeight)
+    public void Icon_IsFrozenAndPreservesViewBox(string resourceUri, string resourceKey, double expectedWidth, double expectedHeight)
     {
         StaThreadHelper.Run(() =>
         {
             ResourceDictionary dict = (ResourceDictionary)Application.LoadComponent(
-                new Uri("/Flow.Launcher;component/Resources/Icons.xaml", UriKind.Relative));
+                new Uri(resourceUri, UriKind.Relative));
 
             DrawingImage image = Assert.IsType<DrawingImage>(dict[resourceKey]);
             Assert.True(image.IsFrozen, $"{resourceKey} should be frozen.");

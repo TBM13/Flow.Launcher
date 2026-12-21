@@ -1,11 +1,11 @@
 ﻿using System.Collections.Concurrent;
-using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows;
+using System.Windows.Media;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Plugins;
@@ -15,6 +15,16 @@ using ScheduledTask = Microsoft.Win32.TaskScheduler.Task;
 using Task = System.Threading.Tasks.Task;
 
 namespace Flow.Launcher.Plugin.WindowsTasks;
+
+internal static class WindowsTasksIcons
+{
+    private static readonly Lazy<ResourceDictionary> Dictionary = new(() =>
+        (ResourceDictionary)Application.LoadComponent(
+            new Uri("/Flow.Launcher.Plugin.WindowsTasks;component/Resources/Icons.xaml", UriKind.Relative)));
+
+    public static readonly Lazy<ImageSource> Task = new(() => (ImageSource)Dictionary.Value["WindowsTasksIcon"]);
+    public static readonly Lazy<ImageSource> TaskDisabled = new(() => (ImageSource)Dictionary.Value["WindowsTasksDisabledIcon"]);
+}
 
 public static class PluginMetadataDefinition
 {
@@ -26,7 +36,7 @@ public static class PluginMetadataDefinition
         Description = "Manage Windows tasks from Flow Launcher",
         Author = "TBM13",
         Version = "1.0.0",
-        IcoPath = "Images/Plugin.WindowsTasks.png",
+        Icon = WindowsTasksIcons.Task,
 
         Plugin = new Main()
     };
@@ -34,9 +44,6 @@ public static class PluginMetadataDefinition
 
 public class Main : IPlugin, IContextMenu
 {
-    public static readonly string PLUGIN_ICON = PluginMetadataDefinition.Metadata.IcoPath;
-    public const string TASK_DISABLED_ICON = "Images\\Plugin.WindowsTasks.TaskDisabled.png";
-
     private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(30);
 
     internal readonly record struct ParsedTaskQuery(
@@ -637,7 +644,7 @@ public class Main : IPlugin, IContextMenu
             Title = task.Name,
             SubTitle = isRecursive ? task.Path : task.LocalizedSubtitle,
             AutocompleteText = (true, task.Path),
-            IconOrGlyph = task.Enabled ? PLUGIN_ICON : TASK_DISABLED_ICON,
+            Icon = task.Enabled ? WindowsTasksIcons.Task.Value : WindowsTasksIcons.TaskDisabled.Value,
             ContextData = task,
             CopyText = task.Path,
             ToolTip = $"{task.Path}\n\n{task.LocalizedSubtitle}",

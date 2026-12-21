@@ -69,7 +69,8 @@ public class Main : IPlugin
                     SubTitle = plugin.Name,
                     Score = score,
                     AddSelectedCount = addSelectedCount,
-                    IconOrGlyph = plugin.IcoPath,
+                    Icon = plugin.Icon?.Value,
+                    IconOrGlyph = plugin.Icon is null ? plugin.IcoPath : null,
                     AutocompleteText = (false, autoCompleteText),
                     Action = _ =>
                     {

@@ -112,8 +112,24 @@ public partial class PluginViewModel : ObservableObject, IDisposable
         Hotkeys = [.. _hotkeyManager.GetPluginHotkeys(plugin.ID)];
         _hotkeyManager.HotkeysChanged += OnHotkeysChanged;
 
-        Image = _imageLoader.GenericProgramIcon;
-        _ = LoadIconAsync();
+        if (PluginMetadata.Icon is { } lazyIcon)
+        {
+            try
+            {
+                Image = lazyIcon.Value;
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, $"Failed to load icon for plugin {PluginMetadata.Name}");
+                Image = _imageLoader.GenericProgramIcon;
+            }
+        }
+        else
+        {
+            Image = _imageLoader.GenericProgramIcon;
+            if (!string.IsNullOrEmpty(PluginMetadata.IcoPath))
+                _ = LoadIconAsync(PluginMetadata.IcoPath);
+        }
     }
 
     private void OnHotkeysChanged()
@@ -179,11 +195,11 @@ public partial class PluginViewModel : ObservableObject, IDisposable
         _hotkeyManager.HotkeysChanged -= OnHotkeysChanged;
     }
 
-    private async Task LoadIconAsync()
+    private async Task LoadIconAsync(string icoPath)
     {
         try
         {
-            Image = await _imageLoader.LoadAsync(PluginMetadata.IcoPath);
+            Image = await _imageLoader.LoadAsync(icoPath);
         }
         catch (Exception e)
         {

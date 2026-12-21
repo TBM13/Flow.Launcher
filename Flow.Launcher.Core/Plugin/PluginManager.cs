@@ -293,7 +293,8 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
             yield return new Result
             {
                 Title = $"{metadata.Name}: This plugin is still initializing...",
-                IconOrGlyph = metadata.IcoPath,
+                Icon = metadata.Icon?.Value,
+                IconOrGlyph = metadata.Icon is null ? metadata.IcoPath : null,
                 Action = _ =>
                 {
                     _launcher?.ReQuery();

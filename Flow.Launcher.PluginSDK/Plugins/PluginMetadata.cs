@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Windows.Media;
 using Flow.Launcher.PluginSDK.Plugins.Interfaces;
 
 namespace Flow.Launcher.PluginSDK.Plugins;
@@ -25,7 +26,13 @@ public record PluginMetadata
     /// <summary>
     /// Plugin icon path.
     /// </summary>
-    public required string IcoPath { get; init; }
+    public string? IcoPath { get; init; }
+
+    /// <summary>
+    /// Optional lazily-loaded, frozen <see cref="ImageSource"/> for this plugin.
+    /// When set, takes precedence over <see cref="IcoPath"/>.
+    /// </summary>
+    public Lazy<ImageSource>? Icon { get; init; }
 
     public int Priority { get; set; }
 
