@@ -32,6 +32,7 @@ public sealed class Main : IPlugin
     /// Value is all the settings that should be shown on that path.
     /// </summary>
     private readonly Dictionary<string, List<SettingEntry>> _allSettings = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, SettingEntry[]> _recursiveSettings = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The settings shown for an empty or home query.
@@ -47,7 +48,24 @@ public sealed class Main : IPlugin
         AddPage(string.Empty, AllSettings.Settings);
         _rootSettings = [.. _allSettings[AllSettings.Settings.LocalPath].Select(e => e.Result)];
         _flatSettings = [.. _allSettings.Values.SelectMany(static list => list)];
+        BuildRecursiveSettings();
         return ValueTask.CompletedTask;
+    }
+
+    private void BuildRecursiveSettings()
+    {
+        foreach (string path in _allSettings.Keys)
+        {
+            if (path.Length == 0)
+                continue;
+
+            _recursiveSettings[path] =
+            [
+                .. _allSettings
+                    .Where(kv => kv.Key.StartsWith(path, StringComparison.OrdinalIgnoreCase))
+                    .SelectMany(static kv => kv.Value)
+            ];
+        }
     }
 
     private void AddPage(string path, SettingsPage page)
@@ -98,26 +116,55 @@ public sealed class Main : IPlugin
         }
 
         IReadOnlyList<SettingEntry>? settingsToSearch = null;
+        string? normalized = null;
+        int matchedPathLength = 0;
         string searchString = query.Search;
 
         // If the query has a valid path, remove it and limit the search to that path's settings
         int lastSeparatorIndex = searchString.LastIndexOfAny('/', '\\');
         if (lastSeparatorIndex != -1)
         {
-            string normalized = searchString.Contains('\\')
+            string candidate = searchString.Contains('\\')
                 ? searchString.Replace('\\', '/')
                 : searchString;
-            ReadOnlySpan<char> pathSpan = normalized.AsSpan(0, lastSeparatorIndex + 1);
+            ReadOnlySpan<char> pathSpan = candidate.AsSpan(0, lastSeparatorIndex + 1);
             var lookup = _allSettings.GetAlternateLookup<ReadOnlySpan<char>>();
             if (lookup.TryGetValue(pathSpan, out List<SettingEntry>? pathSettings))
             {
+                normalized = candidate;
+                matchedPathLength = lastSeparatorIndex + 1;
                 settingsToSearch = pathSettings;
                 // Remove the path, leave only the search term
-                searchString = normalized[(lastSeparatorIndex + 1)..];
+                searchString = candidate[matchedPathLength..];
+            }
+            else
+            {
+                // Explicit path prefix does not match any settings page
+                yield break;
             }
         }
 
-        settingsToSearch ??= _flatSettings;
+        string trimmedSearch = searchString.TrimStart();
+        if (trimmedSearch.StartsWith('>'))
+        {
+            searchString = trimmedSearch[1..];
+            if (string.IsNullOrWhiteSpace(searchString))
+                yield break;
+
+            if (normalized is not null)
+            {
+                var recursiveLookup = _recursiveSettings.GetAlternateLookup<ReadOnlySpan<char>>();
+                settingsToSearch = recursiveLookup[normalized.AsSpan(0, matchedPathLength)];
+            }
+            else
+            {
+                settingsToSearch = _flatSettings;
+            }
+        }
+        else
+        {
+            settingsToSearch ??= _flatSettings;
+        }
 
         // If the query does not have a search term, return all the settings for this path
         if (string.IsNullOrWhiteSpace(searchString))

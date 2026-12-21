@@ -47,12 +47,14 @@ public sealed class DeviceInfo
         bool isPresent,
         CM_DEVNODE_STATUS_FLAGS status,
         CM_PROB problem,
-        string? problemText)
+        string? problemText,
+        IReadOnlyList<string>? hardwareIds = null)
     {
         InstanceId = instanceId;
         Name = name;
         Manufacturer = manufacturer;
         LocationInfo = locationInfo;
+        HardwareIds = hardwareIds ?? [];
         Class = deviceClass;
         IconPath = iconPath;
         IsPresent = isPresent;
@@ -73,6 +75,7 @@ public sealed class DeviceInfo
     public string Name { get; }
     public string? Manufacturer { get; }
     public string? LocationInfo { get; }
+    public IReadOnlyList<string> HardwareIds { get; }
     public DeviceClassInfo Class { get; }
     public string IconPath { get; }
     public bool IsPresent { get; }
@@ -175,6 +178,7 @@ public static partial class DeviceHelper
 
             string? manufacturer = GetDeviceStringProperty(devInst, in PInvoke.DEVPKEY_Device_Manufacturer);
             string? locationInfo = GetDeviceStringProperty(devInst, in PInvoke.DEVPKEY_Device_LocationInfo);
+            string[] hardwareIds = GetDeviceStringListProperty(devInst, in PInvoke.DEVPKEY_Device_HardwareIds);
 
             bool hasProblem = isPresent && (status & (CM_DEVNODE_STATUS_FLAGS.DN_HAS_PROBLEM | CM_DEVNODE_STATUS_FLAGS.DN_PRIVATE_PROBLEM)) != 0;
             string? problemText = hasProblem ? GetDeviceProblemText(devInst, (uint)problem) : null;
@@ -189,7 +193,8 @@ public static partial class DeviceHelper
                 isPresent,
                 status,
                 problem,
-                problemText));
+                problemText,
+                hardwareIds));
         }
 
         return devices;
@@ -299,6 +304,25 @@ public static partial class DeviceHelper
         return null;
     }
 
+    private static string[] GetDeviceStringListProperty(uint devInst, in DEVPROPKEY key)
+    {
+        Span<byte> stackBuffer = stackalloc byte[512];
+        uint size = (uint)stackBuffer.Length;
+        CONFIGRET cr = PInvoke.CM_Get_DevNode_Property(devInst, in key, out _, stackBuffer, ref size, 0);
+        if (cr == CONFIGRET.CR_SUCCESS)
+            return DecodePropertyStringList(stackBuffer[..(int)size]);
+
+        if (cr == CONFIGRET.CR_BUFFER_SMALL && size > 0)
+        {
+            byte[] heapBuffer = new byte[size];
+            cr = PInvoke.CM_Get_DevNode_Property(devInst, in key, out _, heapBuffer, ref size, 0);
+            if (cr == CONFIGRET.CR_SUCCESS)
+                return DecodePropertyStringList(heapBuffer.AsSpan(0, (int)size));
+        }
+
+        return [];
+    }
+
     private static Guid GetDeviceGuidProperty(uint devInst, in DEVPROPKEY key)
     {
         Span<byte> buffer = stackalloc byte[16];
@@ -346,6 +370,36 @@ public static partial class DeviceHelper
         int nullIndex = chars.IndexOf('\0');
         ReadOnlySpan<char> slice = nullIndex >= 0 ? chars[..nullIndex] : chars;
         return slice.IsWhiteSpace() ? null : slice.ToString();
+    }
+
+    private static string[] DecodePropertyStringList(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length < sizeof(char))
+            return [];
+
+        ReadOnlySpan<char> remaining = MemoryMarshal.Cast<byte, char>(bytes);
+        List<string> values = [];
+        while (!remaining.IsEmpty)
+        {
+            int nullIndex = remaining.IndexOf('\0');
+            if (nullIndex < 0)
+            {
+                if (!remaining.IsWhiteSpace())
+                    values.Add(remaining.ToString());
+                break;
+            }
+
+            if (nullIndex == 0)
+                break;
+
+            ReadOnlySpan<char> item = remaining[..nullIndex];
+            if (!item.IsWhiteSpace())
+                values.Add(item.ToString());
+
+            remaining = remaining[(nullIndex + 1)..];
+        }
+
+        return values.Count == 0 ? [] : [.. values];
     }
 
     private static unsafe string? GetDeviceProblemText(uint devInst, uint problemCode)

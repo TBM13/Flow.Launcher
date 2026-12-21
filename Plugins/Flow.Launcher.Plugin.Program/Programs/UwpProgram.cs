@@ -72,6 +72,7 @@ public sealed partial class UwpProgram : IProgram, IEquatable<UwpProgram>
                 Description = Description
             },
             Score = score,
+            AddSelectedCount = !query.IsEmpty,
             ContextData = this,
             ToolTip = string.IsNullOrEmpty(subtitle) ? title : $"{title}\n\n{subtitle}",
             Action = _ =>

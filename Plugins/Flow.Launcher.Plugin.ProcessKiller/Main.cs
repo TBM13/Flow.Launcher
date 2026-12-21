@@ -107,6 +107,7 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
                 ToolTip = $"{processNameIdTitle}\n\n{pr.Path}",
                 SubTitle = pr.Path,
                 Score = score,
+                AddSelectedCount = hasSearchTerm,
                 ContextData = pr.Path,
                 AutocompleteText = (true, processName),
                 AsyncAction = async _ =>

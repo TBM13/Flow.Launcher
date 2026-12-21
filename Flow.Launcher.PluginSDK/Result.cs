@@ -71,7 +71,10 @@ public record Result
     /// The action that will be executed when the result is selected.
     /// </summary>
     /// <remarks>
-    /// If the result of the function is true, Flow Launcher's window will be hidden.
+    /// If the result of the function is <see langword="true"/>, Flow Launcher's window will be hidden
+    /// and the selection will be recorded for result ranking (unless executed from a context menu).
+    /// Returning <see langword="false"/> keeps the window open and does not update the selected count
+    /// (e.g., for folder/category navigation or failed actions).
     /// </remarks>
     public Func<ActionContext, bool>? Action { get; set; }
 
@@ -79,7 +82,10 @@ public record Result
     /// The async action that will be executed when the result is selected.
     /// </summary>
     /// <remarks>
-    /// If the result of the function is true, Flow Launcher's window will be hidden.
+    /// If the result of the function is <see langword="true"/>, Flow Launcher's window will be hidden
+    /// and the selection will be recorded for result ranking (unless executed from a context menu).
+    /// Returning <see langword="false"/> keeps the window open and does not update the selected count
+    /// (e.g., for folder/category navigation or failed actions).
     /// </remarks>
     public Func<ActionContext, ValueTask<bool>>? AsyncAction { get; set; }
 
@@ -126,6 +132,9 @@ public record Result
     /// <remarks>
     /// Makes the result more likely to appear at the top of the list depending on how many
     /// times it was previously selected by the user on the current query.
+    /// <br/><br/>
+    /// Only selections whose <see cref="Action"/> or <see cref="AsyncAction"/> returns
+    /// <see langword="true"/> are recorded.
     /// </remarks>
     /// <value>default: true</value>
     public bool AddSelectedCount { get; set; } = true;

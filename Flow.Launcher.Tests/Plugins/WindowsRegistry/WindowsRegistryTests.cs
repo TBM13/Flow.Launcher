@@ -33,6 +33,49 @@ public class WindowsRegistryTests
         Assert.Equal("Software", recursive.SubKeyPath);
         Assert.Equal("run", recursive.SearchPart);
         Assert.True(recursive.IsRecursive);
+
+        var rootRecursive = Main.ParseQuery(">run", hasActionKeyword: true);
+        Assert.True(rootRecursive.IsValid);
+        Assert.True(rootRecursive.IsRootSearch);
+        Assert.True(rootRecursive.IsRecursive);
+        Assert.Equal("run", rootRecursive.SearchPart);
+
+        var bareRootRecursive = Main.ParseQuery(">", hasActionKeyword: true);
+        Assert.True(bareRootRecursive.IsValid);
+        Assert.True(bareRootRecursive.IsRootSearch);
+        Assert.True(bareRootRecursive.IsRecursive);
+        Assert.Equal(string.Empty, bareRootRecursive.SearchPart);
+
+        var globalRecursive = Main.ParseQuery(">run", hasActionKeyword: false);
+        Assert.False(globalRecursive.IsValid);
+
+        var leadingBackslashRecursive = Main.ParseQuery(@"\>run", hasActionKeyword: true);
+        Assert.True(leadingBackslashRecursive.IsValid);
+        Assert.True(leadingBackslashRecursive.IsRootSearch);
+        Assert.True(leadingBackslashRecursive.IsRecursive);
+        Assert.Equal("run", leadingBackslashRecursive.SearchPart);
+
+        var leadingSlashRecursive = Main.ParseQuery("/>run", hasActionKeyword: true);
+        Assert.True(leadingSlashRecursive.IsValid);
+        Assert.True(leadingSlashRecursive.IsRootSearch);
+        Assert.True(leadingSlashRecursive.IsRecursive);
+        Assert.Equal("run", leadingSlashRecursive.SearchPart);
+
+        var spacedScopedRecursive = Main.ParseQuery(@"HKLM\Software\ >run", hasActionKeyword: true);
+        Assert.True(spacedScopedRecursive.IsRecursive);
+        Assert.Equal("run", spacedScopedRecursive.SearchPart);
+
+        var spacedLeadingSlashRecursive = Main.ParseQuery(@"\ >run", hasActionKeyword: true);
+        Assert.True(spacedLeadingSlashRecursive.IsValid);
+        Assert.True(spacedLeadingSlashRecursive.IsRootSearch);
+        Assert.True(spacedLeadingSlashRecursive.IsRecursive);
+        Assert.Equal("run", spacedLeadingSlashRecursive.SearchPart);
+
+        var globalLeadingSlashRecursive = Main.ParseQuery(@"\>run", hasActionKeyword: false);
+        Assert.False(globalLeadingSlashRecursive.IsValid);
+
+        var invalidRootKey = Main.ParseQuery(@"\HKLM", hasActionKeyword: true);
+        Assert.False(invalidRootKey.IsValid);
     }
 
     [Fact]

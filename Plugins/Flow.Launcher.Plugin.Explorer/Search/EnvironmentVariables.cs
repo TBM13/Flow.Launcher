@@ -16,7 +16,7 @@ public static class EnvironmentVariables
     {
         return search.StartsWith('%')
                 && !search.SequenceEqual("%%")
-                && !search.Contains('\\')
+                && !search.ContainsAny('\\', '/')
                 && EnvStringPaths.Count > 0;
     }
 
@@ -28,11 +28,10 @@ public static class EnvironmentVariables
 
         // "c:\foo %appdata%\" returns false
         ReadOnlySpan<char> remaining = search;
-        char separator = Path.DirectorySeparatorChar;
 
         while (true)
         {
-            int sepIdx = remaining.IndexOf(separator);
+            int sepIdx = remaining.IndexOfAny(Path.DirectorySeparatorChar, Constants.UnixDirectorySeparator);
             ReadOnlySpan<char> segment = sepIdx >= 0 ? remaining[..sepIdx] : remaining;
 
             if (segment.Length > 2

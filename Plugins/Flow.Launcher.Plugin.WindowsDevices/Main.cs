@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -95,7 +95,7 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
             foreach (DeviceEntry entry in snapshot.AllDevices)
             {
                 token.ThrowIfCancellationRequested();
-                MatchResult match = matcher.FuzzySearch(query.Search, entry.Device.Name);
+                MatchResult match = MatchDevice(matcher, query.Search, entry);
                 if (match.IsThresholdMet)
                     yield return entry.Result with { Score = match.Score, AddSelectedCount = true };
             }
@@ -127,50 +127,10 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
                 yield break;
             }
 
-            if (search.StartsWith('>'))
-            {
-                string recursiveSearch = search[1..];
-                if (string.IsNullOrWhiteSpace(recursiveSearch))
-                    yield break;
-
-                search = recursiveSearch;
-            }
-
             foreach (DeviceEntry entry in selectedCategory.Devices)
             {
                 token.ThrowIfCancellationRequested();
-                MatchResult match = matcher.FuzzySearch(search, entry.Device.Name);
-                if (match.IsThresholdMet)
-                    yield return entry.Result with { Score = match.Score, AddSelectedCount = true };
-            }
-
-            yield break;
-        }
-
-        if (search.StartsWith('>'))
-        {
-            string recursiveSearch = search[1..];
-            if (string.IsNullOrWhiteSpace(recursiveSearch))
-                yield break;
-
-            foreach (CategoryEntry category in snapshot.Categories)
-            {
-                token.ThrowIfCancellationRequested();
-                MatchResult match = matcher.FuzzySearch(recursiveSearch, category.ClassInfo.Name);
-                if (match.IsThresholdMet)
-                {
-                    yield return CreateCategoryResult(
-                        category,
-                        query.ActionKeyword,
-                        score: match.Score,
-                        addSelectedCount: true);
-                }
-            }
-
-            foreach (DeviceEntry entry in snapshot.AllDevices)
-            {
-                token.ThrowIfCancellationRequested();
-                MatchResult match = matcher.FuzzySearch(recursiveSearch, entry.Device.Name);
+                MatchResult match = MatchDevice(matcher, search, entry);
                 if (match.IsThresholdMet)
                     yield return entry.Result with { Score = match.Score, AddSelectedCount = true };
             }
@@ -191,6 +151,25 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
                     addSelectedCount: true);
             }
         }
+
+        foreach (DeviceEntry entry in snapshot.AllDevices)
+        {
+            token.ThrowIfCancellationRequested();
+            MatchResult match = MatchDevice(matcher, search, entry);
+            if (match.IsThresholdMet)
+                yield return entry.Result with { Score = match.Score, AddSelectedCount = true };
+        }
+    }
+
+    private static MatchResult MatchDevice(IStringMatcher matcher, string search, DeviceEntry entry)
+    {
+        MatchResult nameMatch = matcher.FuzzySearch(search, entry.Device.Name);
+        if (nameMatch.IsThresholdMet)
+            return nameMatch;
+
+        return entry.SecondarySearchTerms.Length > 0
+            ? matcher.FuzzySearchBest(search, entry.SecondarySearchTerms)
+            : default;
     }
 
     private static string ResolveCategory(
@@ -489,7 +468,26 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
         return ValueTask.CompletedTask;
     }
 
-    internal sealed record DeviceEntry(DeviceInfo Device, Result Result);
+    internal sealed record DeviceEntry(DeviceInfo Device, Result Result)
+    {
+        public string[] SecondarySearchTerms { get; } = BuildSecondarySearchTerms(Device);
+    }
+
+    private static string[] BuildSecondarySearchTerms(DeviceInfo device)
+    {
+        List<string> terms = [];
+        if (!string.IsNullOrWhiteSpace(device.Manufacturer))
+            terms.Add(device.Manufacturer);
+        if (!string.IsNullOrWhiteSpace(device.InstanceId))
+            terms.Add(device.InstanceId);
+        foreach (string hardwareId in device.HardwareIds)
+        {
+            if (!string.IsNullOrWhiteSpace(hardwareId))
+                terms.Add(hardwareId);
+        }
+
+        return terms.Count == 0 ? [] : [.. terms];
+    }
 
     internal sealed record CategoryEntry(
         DeviceClassInfo ClassInfo,

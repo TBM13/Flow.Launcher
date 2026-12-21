@@ -2,6 +2,7 @@
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Security;
+using System.Security.Principal;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -61,6 +62,15 @@ public sealed class Main : IPlugin, ISettingProvider
         new("HKEY_USERS", "HKU", Registry.Users),
     ];
 
+    // Ordered for root recursive search: HKCU first for fast user-relevant streaming,
+    // excluding HKCR (merged HKLM/HKCU Classes view) and HKCC (HKLM alias).
+    private static readonly RegistryKey[] RootRecursiveSearchHives =
+    [
+        Registry.CurrentUser,
+        Registry.LocalMachine,
+        Registry.Users,
+    ];
+
     private PluginInitContext _context = null!;
     private IStringMatcher _matcher = null!;
     private Settings.Settings _settings = null!;
@@ -118,13 +128,40 @@ public sealed class Main : IPlugin, ISettingProvider
         int firstSeparator = search.IndexOf('\\');
         if (firstSeparator == -1)
         {
-            return hasActionKeyword
-                ? new ParsedRegistryQuery(IsRootBrowse: false, IsRootSearch: true, HiveName: null, SubKeyPath: string.Empty, SearchPart: search, IsRecursive: false)
-                : ParsedRegistryQuery.Invalid;
+            if (!hasActionKeyword)
+                return ParsedRegistryQuery.Invalid;
+
+            string trimmedRoot = search.TrimStart();
+            bool isRootRecursive = trimmedRoot.StartsWith('>');
+            string rootSearchPart = isRootRecursive ? trimmedRoot[1..] : search;
+            return new ParsedRegistryQuery(
+                IsRootBrowse: false,
+                IsRootSearch: true,
+                HiveName: null,
+                SubKeyPath: string.Empty,
+                SearchPart: rootSearchPart,
+                IsRecursive: isRootRecursive);
         }
 
         if (firstSeparator == 0)
+        {
+            if (!hasActionKeyword)
+                return ParsedRegistryQuery.Invalid;
+
+            string afterRoot = search[1..].TrimStart();
+            if (afterRoot.StartsWith('>') && !afterRoot.Contains('\\'))
+            {
+                return new ParsedRegistryQuery(
+                    IsRootBrowse: false,
+                    IsRootSearch: true,
+                    HiveName: null,
+                    SubKeyPath: string.Empty,
+                    SearchPart: afterRoot[1..],
+                    IsRecursive: true);
+            }
+
             return ParsedRegistryQuery.Invalid;
+        }
 
         string hiveName = search[..firstSeparator];
         int lastSeparator = search.LastIndexOf('\\');
@@ -133,9 +170,10 @@ public sealed class Main : IPlugin, ISettingProvider
             : string.Empty;
 
         string searchPart = search[(lastSeparator + 1)..];
-        bool isRecursive = searchPart.StartsWith('>');
+        string trimmedSearchPart = searchPart.TrimStart();
+        bool isRecursive = trimmedSearchPart.StartsWith('>');
         if (isRecursive)
-            searchPart = searchPart[1..];
+            searchPart = trimmedSearchPart[1..];
 
         return new ParsedRegistryQuery(
             IsRootBrowse: false,
@@ -164,6 +202,16 @@ public sealed class Main : IPlugin, ISettingProvider
 
         if (parsed.IsRootSearch)
         {
+            if (parsed.IsRecursive)
+            {
+                if (string.IsNullOrWhiteSpace(parsed.SearchPart))
+                    yield break;
+
+                foreach (Result result in SearchRootHivesRecursive(parsed.SearchPart, token))
+                    yield return result;
+                yield break;
+            }
+
             foreach (Result result in SearchRootHives(parsed.SearchPart, token))
                 yield return result;
             yield break;
@@ -237,6 +285,42 @@ public sealed class Main : IPlugin, ISettingProvider
         }
     }
 
+    private IEnumerable<Result> SearchRootHivesRecursive(string searchTerm, CancellationToken token)
+    {
+        foreach (Result result in SearchRootHives(searchTerm, token))
+            yield return result;
+
+        HashSet<string>? usersSkipSet = BuildCurrentUserHiveSkipSet();
+
+        foreach (RegistryKey hiveKey in RootRecursiveSearchHives)
+        {
+            token.ThrowIfCancellationRequested();
+            HashSet<string>? skipRootSubKeys = ReferenceEquals(hiveKey, Registry.Users) ? usersSkipSet : null;
+            foreach (Result result in SearchRecursive(hiveKey, searchTerm, token, skipRootSubKeys))
+                yield return result;
+        }
+    }
+
+    private static HashSet<string>? BuildCurrentUserHiveSkipSet()
+    {
+        try
+        {
+            string? sid = WindowsIdentity.GetCurrent().User?.Value;
+            if (string.IsNullOrEmpty(sid))
+                return null;
+
+            return new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                sid,
+                $"{sid}_Classes"
+            };
+        }
+        catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or SystemException)
+        {
+            return null;
+        }
+    }
+
     private static RegistryHiveInfo? FindHive(ReadOnlySpan<char> hiveName)
     {
         foreach (RegistryHiveInfo hive in RootHives)
@@ -286,7 +370,11 @@ public sealed class Main : IPlugin, ISettingProvider
         return MatchEntriesInKey(key, subKeyNames, searchTerm, isRecursive: false, token);
     }
 
-    private IEnumerable<Result> SearchRecursive(RegistryKey rootKey, string searchTerm, CancellationToken token)
+    private IEnumerable<Result> SearchRecursive(
+        RegistryKey rootKey,
+        string searchTerm,
+        CancellationToken token,
+        HashSet<string>? skipRootSubKeys = null)
     {
         Stack<(RegistryKey Key, bool OwnsKey)> stack = new();
         stack.Push((rootKey, false));
@@ -300,6 +388,9 @@ public sealed class Main : IPlugin, ISettingProvider
                 try
                 {
                     string[] subKeyNames = TryGetSubKeyNames(currentKey);
+                    if (!ownsKey && skipRootSubKeys is { Count: > 0 })
+                        subKeyNames = [.. subKeyNames.Where(name => !skipRootSubKeys.Contains(name))];
+
                     foreach (Result result in MatchEntriesInKey(currentKey, subKeyNames, searchTerm, isRecursive: true, token))
                         yield return result;
 

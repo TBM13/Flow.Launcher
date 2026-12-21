@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -106,9 +106,10 @@ public class Main : IPlugin, IContextMenu
             yield break;
 
         TaskSnapshot? snapshot = TryGetFreshSnapshot(query.IsReQuery);
+        Action<string> navigate = q => _context.Launcher.ChangeQuery(q);
         if (snapshot is not null)
         {
-            foreach (Result result in ExecuteQuery(parsed, snapshot, _matcher, token))
+            foreach (Result result in ExecuteQuery(parsed, snapshot, _matcher, token, query.ActionKeyword, navigate))
                 yield return result;
 
             yield break;
@@ -123,8 +124,8 @@ public class Main : IPlugin, IContextMenu
                 yield break;
 
             IEnumerable<Result> singleResults = parsed.IsBrowse
-                ? BrowseFolder(singleFolder, token)
-                : MatchEntriesInFolder(singleFolder, parsed.SearchTerm, _matcher, isRecursive: false, token);
+                ? BrowseFolder(singleFolder, token, query.ActionKeyword, navigate)
+                : MatchEntriesInFolder(singleFolder, parsed.SearchTerm, _matcher, isRecursive: false, token, query.ActionKeyword, navigate);
 
             foreach (Result result in singleResults)
                 yield return result;
@@ -133,7 +134,7 @@ public class Main : IPlugin, IContextMenu
         }
 
         snapshot = await refreshTask.WaitAsync(token).ConfigureAwait(false);
-        foreach (Result result in ExecuteQuery(parsed, snapshot, _matcher, token))
+        foreach (Result result in ExecuteQuery(parsed, snapshot, _matcher, token, query.ActionKeyword, navigate))
             yield return result;
     }
 
@@ -151,8 +152,9 @@ public class Main : IPlugin, IContextMenu
         if (string.IsNullOrWhiteSpace(searchPart))
             return new ParsedTaskQuery(folderPath, string.Empty, IsBrowse: true, IsRecursive: false);
 
-        if (searchPart.StartsWith('>'))
-            return new ParsedTaskQuery(folderPath, searchPart[1..], IsBrowse: false, IsRecursive: true);
+        string trimmedSearchPart = searchPart.TrimStart();
+        if (trimmedSearchPart.StartsWith('>'))
+            return new ParsedTaskQuery(folderPath, trimmedSearchPart[1..], IsBrowse: false, IsRecursive: true);
 
         return new ParsedTaskQuery(folderPath, searchPart, IsBrowse: false, IsRecursive: false);
     }
@@ -161,7 +163,9 @@ public class Main : IPlugin, IContextMenu
         ParsedTaskQuery parsed,
         TaskSnapshot snapshot,
         IStringMatcher matcher,
-        CancellationToken token)
+        CancellationToken token,
+        string actionKeyword = "tsk",
+        Action<string>? navigate = null)
     {
         TaskFolderEntry? targetFolder;
         if (string.IsNullOrEmpty(parsed.FolderPath))
@@ -180,7 +184,7 @@ public class Main : IPlugin, IContextMenu
 
         if (parsed.IsBrowse)
         {
-            foreach (Result result in BrowseFolder(targetFolder, token))
+            foreach (Result result in BrowseFolder(targetFolder, token, actionKeyword, navigate))
                 yield return result;
 
             yield break;
@@ -191,22 +195,26 @@ public class Main : IPlugin, IContextMenu
             if (string.IsNullOrWhiteSpace(parsed.SearchTerm))
                 yield break;
 
-            foreach (Result result in SearchRecursive(targetFolder, parsed.SearchTerm, matcher, token))
+            foreach (Result result in SearchRecursive(targetFolder, parsed.SearchTerm, matcher, token, actionKeyword, navigate))
                 yield return result;
 
             yield break;
         }
 
-        foreach (Result result in MatchEntriesInFolder(targetFolder, parsed.SearchTerm, matcher, isRecursive: false, token))
+        foreach (Result result in MatchEntriesInFolder(targetFolder, parsed.SearchTerm, matcher, isRecursive: false, token, actionKeyword, navigate))
             yield return result;
     }
 
-    private static IEnumerable<Result> BrowseFolder(TaskFolderEntry folder, CancellationToken token)
+    private static IEnumerable<Result> BrowseFolder(
+        TaskFolderEntry folder,
+        CancellationToken token,
+        string actionKeyword,
+        Action<string>? navigate)
     {
         foreach (TaskFolderEntry subFolder in folder.SubFolders)
         {
             token.ThrowIfCancellationRequested();
-            yield return CreateResult(subFolder, isRecursive: false, score: 0, addSelectedCount: false);
+            yield return CreateResult(subFolder, isRecursive: false, score: 0, addSelectedCount: false, actionKeyword, navigate);
         }
 
         foreach (TaskEntry task in folder.Tasks)
@@ -220,18 +228,20 @@ public class Main : IPlugin, IContextMenu
         TaskFolderEntry folder,
         string searchTerm,
         IStringMatcher matcher,
-        CancellationToken token)
+        CancellationToken token,
+        string actionKeyword,
+        Action<string>? navigate)
     {
         token.ThrowIfCancellationRequested();
 
-        foreach (Result result in MatchEntriesInFolder(folder, searchTerm, matcher, isRecursive: true, token))
+        foreach (Result result in MatchEntriesInFolder(folder, searchTerm, matcher, isRecursive: true, token, actionKeyword, navigate))
             yield return result;
 
         foreach (TaskFolderEntry subFolder in folder.SubFolders)
         {
             token.ThrowIfCancellationRequested();
 
-            foreach (Result childResult in SearchRecursive(subFolder, searchTerm, matcher, token))
+            foreach (Result childResult in SearchRecursive(subFolder, searchTerm, matcher, token, actionKeyword, navigate))
                 yield return childResult;
         }
     }
@@ -241,7 +251,9 @@ public class Main : IPlugin, IContextMenu
         string searchTerm,
         IStringMatcher matcher,
         bool isRecursive,
-        CancellationToken token)
+        CancellationToken token,
+        string actionKeyword,
+        Action<string>? navigate)
     {
         foreach (TaskFolderEntry subFolder in folder.SubFolders)
         {
@@ -249,7 +261,7 @@ public class Main : IPlugin, IContextMenu
 
             MatchResult match = matcher.FuzzySearch(searchTerm, subFolder.Name);
             if (match.IsThresholdMet)
-                yield return CreateResult(subFolder, isRecursive, match.Score, addSelectedCount: true);
+                yield return CreateResult(subFolder, isRecursive, match.Score, addSelectedCount: true, actionKeyword, navigate);
         }
 
         foreach (TaskEntry task in folder.Tasks)
@@ -615,9 +627,18 @@ public class Main : IPlugin, IContextMenu
         }
     }
 
-    private static Result CreateResult(TaskFolderEntry folder, bool isRecursive, int score, bool addSelectedCount)
+    private static Result CreateResult(
+        TaskFolderEntry folder,
+        bool isRecursive,
+        int score,
+        bool addSelectedCount,
+        string actionKeyword,
+        Action<string>? navigate)
     {
         string autocomplete = folder.Path.EndsWith('\\') ? folder.Path : folder.Path + '\\';
+        string navigateQuery = string.IsNullOrEmpty(actionKeyword)
+            ? autocomplete
+            : $"{actionKeyword} {autocomplete}";
         return new Result
         {
             Title = folder.Name,
@@ -629,11 +650,13 @@ public class Main : IPlugin, IContextMenu
             ToolTip = folder.Path,
             Score = score,
             AddSelectedCount = addSelectedCount,
-            Action = c =>
-            {
-                // Context.API.ChangeQuery(navigateQuery);
-                return false;
-            }
+            Action = navigate is null
+                ? null
+                : _ =>
+                {
+                    navigate(navigateQuery);
+                    return false;
+                }
         };
     }
 

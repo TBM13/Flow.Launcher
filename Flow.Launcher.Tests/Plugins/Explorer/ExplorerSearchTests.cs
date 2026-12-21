@@ -113,6 +113,17 @@ public sealed class ExplorerSearchTests : IDisposable
         SearchResult subFolder = Assert.Single(folderResults);
         Assert.Equal(ResultType.Folder, subFolder.Type);
         Assert.Equal("SubFolder", Path.GetFileName(subFolder.FullPath));
+
+        List<SearchResult> leadingSpaceResults = DirectoryInfoSearch.Search(
+            _rootDir,
+            " >nested",
+            _matcher,
+            TestContext.Current.CancellationToken,
+            out bool isRecursiveLeadingSpace).ToList();
+
+        Assert.True(isRecursiveLeadingSpace);
+        SearchResult leadingSpaceNested = Assert.Single(leadingSpaceResults);
+        Assert.Equal("nested_notes.txt", Path.GetFileName(leadingSpaceNested.FullPath));
     }
 
     [Theory]
@@ -178,6 +189,7 @@ public sealed class ExplorerSearchTests : IDisposable
     [Theory]
     [InlineData("%APPDATA%", true)]
     [InlineData(@"%APPDATA%\FlowLauncher", true)]
+    [InlineData("%APPDATA%/FlowLauncher", true)]
     [InlineData(@"C:\%TEMP%\file.txt", true)]
     [InlineData(@"c:\foo %appdata%\", false)]
     [InlineData("%%", false)]
@@ -187,5 +199,14 @@ public sealed class ExplorerSearchTests : IDisposable
     public void HasEnvironmentVar_MatchesOnlyStandalonePercentSegments(string input, bool expected)
     {
         Assert.Equal(expected, EnvironmentVariables.HasEnvironmentVar(input));
+    }
+
+    [Theory]
+    [InlineData("%APPDATA%/FlowLauncher", false)]
+    [InlineData(@"%APPDATA%\FlowLauncher", false)]
+    [InlineData("%%", false)]
+    public void IsEnvironmentVariableSearch_RejectsPathsWithForwardOrBackSlashes(string input, bool expected)
+    {
+        Assert.Equal(expected, EnvironmentVariables.IsEnvironmentVariableSearch(input));
     }
 }

@@ -284,4 +284,35 @@ public class MainViewModelTests
             ["Pos", "NegFirst", "NegSecond"],
             vm.SelectedResults.Results.Select(static r => r.Result.Title));
     }
+
+    [Fact]
+    public async Task OpenResultAsync_OnlyRecordsSelectionWhenActionReturnsTrue()
+    {
+        Result navResult = new() { Title = "Folder", Action = _ => false };
+        Result openResult = new() { Title = "App", Action = _ => true };
+
+        PluginMetadata plugin = TestFactory.CreateMetadata(
+            id: "p-rec",
+            name: "RecPlugin",
+            actionKeywords: ["rec"],
+            plugin: new ContextMenuTestPlugin(_ => [navResult, openResult]));
+
+        var (vm, _, storage, _) = await CreateViewModelAsync(plugin);
+        using var scope = vm;
+
+        vm.QueryText = "rec f";
+        await vm.QueryResultsAsync();
+
+        Query executedQuery = TestFactory.CreateQuery("f", actionKeyword: "rec");
+
+        // Selecting a navigating result (returns false) must not increment selected count
+        vm.SelectedResults.SelectedItem = vm.SelectedResults.Results.Single(r => r.Result.Title == "Folder");
+        await vm.OpenResultAsync();
+        Assert.Equal(0, storage.Data.GetSelectedCount(navResult, executedQuery));
+
+        // Selecting a regular action result (returns true) must increment selected count
+        vm.SelectedResults.SelectedItem = vm.SelectedResults.Results.Single(r => r.Result.Title == "App");
+        await vm.OpenResultAsync();
+        Assert.True(storage.Data.GetSelectedCount(openResult, executedQuery) > 0);
+    }
 }

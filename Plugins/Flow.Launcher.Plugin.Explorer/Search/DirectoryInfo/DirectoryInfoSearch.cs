@@ -21,10 +21,11 @@ public static class DirectoryInfoSearch
             return EnumerateFoldersFirst(directoryPath, searchTerm: null, matcher: null, token, logger);
         }
 
-        if (searchPart.StartsWith(Constants.RecursiveWildcard))
+        ReadOnlySpan<char> trimmedSearch = searchPart.AsSpan().TrimStart();
+        if (trimmedSearch.StartsWith(Constants.RecursiveWildcard))
         {
             isRecursive = true;
-            string recursiveSearch = searchPart[1..];
+            string recursiveSearch = trimmedSearch[1..].ToString();
             if (string.IsNullOrWhiteSpace(recursiveSearch))
                 return [];
 

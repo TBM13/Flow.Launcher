@@ -4,6 +4,7 @@ using Flow.Launcher.Plugin.ColorPicker.Core;
 using Flow.Launcher.Plugin.ColorPicker.UI;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.Hotkeys;
+using Flow.Launcher.Tests.TestUtilities;
 using ColorPickerSettings = Flow.Launcher.Plugin.ColorPicker.Settings;
 
 namespace Flow.Launcher.Tests.Plugins.ColorPicker;
@@ -196,31 +197,77 @@ public class ColorPickerTests
     }
 
     [Fact]
-    public async Task Plugin_QueryAsync_ReturnsColorPreviewResultForHexAndRgbAndNamedQueries()
+    public void Plugin_DefaultActionKeywordsIncludeGlobalAndColor()
     {
-        Main plugin = new();
+        Assert.Equal(["*", "color"], PluginMetadataDefinition.Metadata.ActionKeywords);
+    }
 
-        List<Result> hexResults = await CollectAsync(plugin.QueryAsync(CreateQuery("#093efc"), TestContext.Current.CancellationToken));
+    [Fact]
+    public async Task Plugin_QueryAsync_SupportsActionKeywordAndFuzzyNamedColors()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        Main plugin = new();
+        await plugin.InitAsync(TestFactory.CreateInitContext(
+            storage: new FakeStorageAPI().WithSettings(new ColorPickerSettings())));
+
+        // Empty action keyword shows picker and editor actions on top, followed by all unique named colors
+        List<Result> emptyResults = await CollectAsync(plugin.QueryAsync(CreateQuery("", actionKeyword: "color"), ct));
+        Assert.True(emptyResults.Count > 2);
+        Assert.Equal("Pick Color from Screen", emptyResults[0].Title);
+        Assert.False(emptyResults[0].AddSelectedCount);
+        Assert.Equal("Open Color Picker Editor", emptyResults[1].Title);
+        Assert.False(emptyResults[1].AddSelectedCount);
+        Assert.True(emptyResults[0].Score > emptyResults[1].Score);
+        Assert.True(emptyResults[1].Score > emptyResults[2].Score);
+        Assert.Contains(emptyResults, r => r.Title == "#0000ff" && r.SubTitle.Contains("Blue"));
+        Assert.All(emptyResults.Skip(2), r =>
+        {
+            Assert.Equal(0, r.Score);
+            Assert.False(r.AddSelectedCount);
+        });
+
+        // Strict literals under 'color' action keyword
+        List<Result> hexResults = await CollectAsync(plugin.QueryAsync(CreateQuery("#093efc", actionKeyword: "color"), ct));
         Result hexResult = Assert.Single(hexResults);
         Assert.Equal("#093efc", hexResult.Title);
         Assert.Equal((true, "#093efc"), hexResult.AutocompleteText);
         Assert.Contains("Blue", hexResult.SubTitle);
+        Assert.True(hexResult.AddSelectedCount);
         Assert.NotNull(hexResult.Icon);
         Assert.True(hexResult.Icon.IsFrozen);
         Assert.NotNull(hexResult.PreviewPanel);
 
-        List<Result> rgbResults = await CollectAsync(plugin.QueryAsync(CreateQuery("rgb(1, 7, 85)"), TestContext.Current.CancellationToken));
+        List<Result> rgbResults = await CollectAsync(plugin.QueryAsync(CreateQuery("rgb(1, 7, 85)", actionKeyword: "color"), ct));
         Result rgbResult = Assert.Single(rgbResults);
         Assert.Equal("#010755", rgbResult.Title);
         Assert.Equal((true, "#010755"), rgbResult.AutocompleteText);
+        Assert.True(rgbResult.AddSelectedCount);
         Assert.NotNull(rgbResult.Action);
 
-        List<Result> namedResults = await CollectAsync(plugin.QueryAsync(CreateQuery("color blue"), TestContext.Current.CancellationToken));
+        // Named color exact & fuzzy search under 'color' action keyword include user selected count
+        List<Result> namedResults = await CollectAsync(plugin.QueryAsync(CreateQuery("blue", actionKeyword: "color"), ct));
         Assert.NotEmpty(namedResults);
-        Assert.Contains(namedResults, r => r.Title == "#0000ff");
+        Assert.Contains(namedResults, r => r.Title == "#0000ff" && r.AddSelectedCount);
+        Assert.All(namedResults, r => Assert.True(r.AddSelectedCount));
 
-        List<Result> nonColorResults = await CollectAsync(plugin.QueryAsync(CreateQuery("notepad"), TestContext.Current.CancellationToken));
-        Assert.Empty(nonColorResults);
+        List<Result> fuzzyNamedResults = await CollectAsync(plugin.QueryAsync(CreateQuery("crnblue", actionKeyword: "color"), ct));
+        Assert.Contains(fuzzyNamedResults, r => r.SubTitle.Contains("Cornflower Blue") && r.AddSelectedCount);
+
+        // Action results are NOT returned for non-empty specific action keyword queries
+        List<Result> keywordEyedrop = await CollectAsync(plugin.QueryAsync(CreateQuery("eyedropper", actionKeyword: "color"), ct));
+        Assert.DoesNotContain(keywordEyedrop, r => r.Title == "Pick Color from Screen");
+        Assert.DoesNotContain(keywordEyedrop, r => r.Title == "Open Color Picker Editor");
+
+        // Global queries match strict color literals only (no action results or named colors)
+        Result globalHex = Assert.Single(await CollectAsync(plugin.QueryAsync(CreateQuery("#093efc"), ct)));
+        Assert.Equal("#093efc", globalHex.Title);
+        Assert.True(globalHex.AddSelectedCount);
+
+        Assert.Empty(await CollectAsync(plugin.QueryAsync(CreateQuery("eyedropper"), ct)));
+        Assert.Empty(await CollectAsync(plugin.QueryAsync(CreateQuery("colorpicker"), ct)));
+        Assert.Empty(await CollectAsync(plugin.QueryAsync(CreateQuery("color blue"), ct)));
+        Assert.Empty(await CollectAsync(plugin.QueryAsync(CreateQuery("blue"), ct)));
+        Assert.Empty(await CollectAsync(plugin.QueryAsync(CreateQuery("notepad"), ct)));
     }
 
     [Fact]
@@ -295,12 +342,12 @@ public class ColorPickerTests
         Assert.Equal(new ColorModel(255, 0, 0), vm.HistoryItems[0].Color);
     }
 
-    private static Query CreateQuery(string search) => new()
+    private static Query CreateQuery(string search, string actionKeyword = "") => new()
     {
-        OriginalQuery = search,
+        OriginalQuery = string.IsNullOrEmpty(actionKeyword) ? search : $"{actionKeyword} {search}".TrimEnd(),
         Search = search,
-        ActionKeyword = string.Empty,
-        IsHomeQuery = string.IsNullOrEmpty(search),
+        ActionKeyword = actionKeyword,
+        IsHomeQuery = string.IsNullOrEmpty(actionKeyword) && string.IsNullOrEmpty(search),
         IsReQuery = false
     };
 

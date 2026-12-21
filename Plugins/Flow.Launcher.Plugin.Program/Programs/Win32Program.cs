@@ -143,6 +143,7 @@ public sealed partial class Win32Program : IProgram, IEquatable<Win32Program>
             RecordKey = UniqueIdentifier,
             IconOrGlyph = IcoPath,
             Score = score,
+            AddSelectedCount = !query.IsEmpty,
             ContextData = this,
             ToolTip = string.IsNullOrEmpty(subtitle)
                 ? $"{title}\n{ExecutablePath}"

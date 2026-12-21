@@ -46,8 +46,13 @@ public class ProcessKillerTests
         Result killAll = Assert.Single(chromeResults, r => r.Title == "Kill all instances of \"chrome\"");
 
         Assert.True(visibleChrome.Score > hiddenChrome.Score);
+        Assert.True(visibleChrome.AddSelectedCount);
         Assert.Equal(2000, killAll.Score);
         Assert.Equal("Kill 2 processes", killAll.SubTitle);
+
+        // Empty keyword browse should not apply AddSelectedCount
+        List<Result> browseResults = [.. plugin.ExecuteQuery(TestFactory.CreateQuery("", "kill"), processes, ct)];
+        Assert.All(browseResults, r => Assert.False(r.AddSelectedCount));
     }
 
     [Fact]

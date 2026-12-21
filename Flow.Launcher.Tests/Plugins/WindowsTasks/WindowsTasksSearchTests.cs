@@ -52,6 +52,7 @@ public class WindowsTasksSearchTests
     [InlineData(">update", "", "update", false, true)]
     [InlineData("\\>update", "", "update", false, true)]
     [InlineData("\\Microsoft\\>update", "\\Microsoft", "update", false, true)]
+    [InlineData("\\Microsoft\\ >update", "\\Microsoft", "update", false, true)]
     [InlineData("/Microsoft/>update", "\\Microsoft", "update", false, true)]
     public void ParseQuery_ParsesFolderSearchBrowseAndRecursiveModes(
         string rawSearch,
@@ -162,6 +163,26 @@ public class WindowsTasksSearchTests
     public void ExecuteQuery_BareRecursiveOrMissingFolder_ReturnsEmpty(string rawSearch)
     {
         Assert.Empty(RunExecuteQuery(rawSearch));
+    }
+
+    [Fact]
+    public void ExecuteQuery_FolderAction_NavigatesIntoFolder()
+    {
+        string? navigatedQuery = null;
+        List<Result> results = Main.ExecuteQuery(
+            Main.ParseQuery(""),
+            _snapshot,
+            _matcher,
+            TestContext.Current.CancellationToken,
+            actionKeyword: "tsk",
+            navigate: q => navigatedQuery = q).ToList();
+
+        Result folder = Assert.Single(results, r => r.Title == "Microsoft");
+        Assert.NotNull(folder.Action);
+
+        bool shouldHide = folder.Action!(new ActionContext { ResultPosition = default });
+        Assert.False(shouldHide);
+        Assert.Equal(@"tsk \Microsoft\", navigatedQuery);
     }
 
     [Fact]

@@ -1,4 +1,4 @@
-﻿using System.Buffers;
+using System.Buffers;
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
@@ -243,8 +243,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (hideWindow)
             Hide();
 
-        // Record user selected result for result ranking (skip context-menu actions)
-        if (!isContextMenu)
+        // Record user selected result for result ranking (skip context-menu, navigation, and failed actions)
+        if (!isContextMenu && hideWindow)
             _userSelectedRecord.Add(result, executedQuery);
     }
 

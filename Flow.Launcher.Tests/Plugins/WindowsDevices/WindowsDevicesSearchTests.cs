@@ -32,9 +32,9 @@ public class WindowsDevicesSearchTests
 
         DeviceInfo[] devices =
         [
-            CreateDevice("PCI\\NVIDIA_4090", "NVIDIA GeForce RTX 4090", displayClass),
-            CreateDevice("PCI\\INTEL_UHD", "Intel UHD Graphics", displayClass),
-            CreateDevice("HDAUDIO\\REALTEK", "Realtek High Definition Audio", soundClass),
+            CreateDevice("PCI\\NVIDIA_4090", "NVIDIA GeForce RTX 4090", displayClass, manufacturer: "NVIDIA Corporation", hardwareIds: [@"PCI\VEN_10DE&DEV_2684"]),
+            CreateDevice("PCI\\INTEL_UHD", "Intel UHD Graphics", displayClass, manufacturer: "Intel Corporation", hardwareIds: [@"PCI\VEN_8086&DEV_9A60"]),
+            CreateDevice("HDAUDIO\\REALTEK", "Realtek High Definition Audio", soundClass, manufacturer: "Realtek Semiconductor"),
             CreateDevice("PCI\\INTEL_SATA", "Intel Serial ATA Controller", ideClass),
         ];
 
@@ -45,18 +45,24 @@ public class WindowsDevicesSearchTests
         _snapshot = Main.BuildViewSnapshot(entries);
     }
 
-    private static DeviceInfo CreateDevice(string instanceId, string name, DeviceClassInfo deviceClass) =>
+    private static DeviceInfo CreateDevice(
+        string instanceId,
+        string name,
+        DeviceClassInfo deviceClass,
+        string? manufacturer = null,
+        IReadOnlyList<string>? hardwareIds = null) =>
         new(
             instanceId,
             name,
-            manufacturer: null,
+            manufacturer: manufacturer,
             locationInfo: null,
             deviceClass,
             DeviceClassInfo.DefaultIconPath,
             isPresent: true,
             status: default,
             problem: default,
-            problemText: null);
+            problemText: null,
+            hardwareIds: hardwareIds);
 
     private static Query CreateQuery(string search, string actionKeyword = "dev") => new()
     {
@@ -85,45 +91,33 @@ public class WindowsDevicesSearchTests
     }
 
     [Fact]
-    public void ExecuteQuery_NormalRootSearch_MatchesCategoriesOnly()
+    public void ExecuteQuery_RootSearch_MatchesCategoriesAndDevices()
     {
-        List<Result> categoryMatch = RunQuery("display");
-        Result single = Assert.Single(categoryMatch);
-        Assert.Equal("Display adapters", single.Title);
-        Assert.True(single.Score > 0);
-        Assert.True(single.AddSelectedCount);
-        Assert.IsType<DeviceClassInfo>(single.ContextData);
-
-        // Device-only terms must not match during non-recursive root search
-        Assert.Empty(RunQuery("nvidia"));
-        Assert.Empty(RunQuery("audio"));
-    }
-
-    [Fact]
-    public void ExecuteQuery_RecursiveRootSearch_MatchesCategoriesAndDevices()
-    {
-        List<Result> nvidiaResults = RunQuery(">nvidia");
+        List<Result> nvidiaResults = RunQuery("nvidia");
         Result nvidia = Assert.Single(nvidiaResults);
         Assert.Equal("NVIDIA GeForce RTX 4090", nvidia.Title);
         Assert.True(nvidia.Score > 0);
         Assert.True(nvidia.AddSelectedCount);
 
-        List<Result> audioResults = RunQuery(">audio");
+        List<Result> audioResults = RunQuery("audio");
         Result audio = Assert.Single(audioResults);
         Assert.Equal("Realtek High Definition Audio", audio.Title);
         Assert.True(audio.Score > 0);
         Assert.True(audio.AddSelectedCount);
 
-        List<Result> displayResults = RunQuery(">display");
+        List<Result> displayResults = RunQuery("display");
         Result display = Assert.Single(displayResults);
         Assert.Equal("Display adapters", display.Title);
+        Assert.True(display.Score > 0);
+        Assert.True(display.AddSelectedCount);
         Assert.IsType<DeviceClassInfo>(display.ContextData);
     }
 
     [Theory]
+    [InlineData(">nvidia")]
     [InlineData(">")]
     [InlineData(">   ")]
-    public void ExecuteQuery_BareRecursivePrefix_ReturnsEmpty(string search)
+    public void ExecuteQuery_GreaterThanHasNoSpecialHandling(string search)
     {
         Assert.Empty(RunQuery(search));
     }
@@ -145,10 +139,7 @@ public class WindowsDevicesSearchTests
         Assert.True(rtx.Score > 0);
         Assert.True(rtx.AddSelectedCount);
 
-        List<Result> recursiveInCategory = RunQuery("Display adapters/>rtx");
-        Result rtxRecursive = Assert.Single(recursiveInCategory);
-        Assert.Equal("NVIDIA GeForce RTX 4090", rtxRecursive.Title);
-
+        Assert.Empty(RunQuery("Display adapters/>rtx"));
         Assert.Empty(RunQuery("Display adapters/>"));
     }
 
@@ -174,5 +165,19 @@ public class WindowsDevicesSearchTests
 
         // Category names are excluded on global queries
         Assert.Empty(RunQuery("display", actionKeyword: ""));
+    }
+
+    [Fact]
+    public void ExecuteQuery_MatchesHardwareIdsInstanceIdAndManufacturer()
+    {
+        Result byHardwareId = Assert.Single(RunQuery("VEN_10DE"));
+        Assert.Equal("NVIDIA GeForce RTX 4090", byHardwareId.Title);
+        Assert.True(byHardwareId.AddSelectedCount);
+
+        Result byInstanceId = Assert.Single(RunQuery("INTEL_SATA"));
+        Assert.Equal("Intel Serial ATA Controller", byInstanceId.Title);
+
+        Result byManufacturer = Assert.Single(RunQuery("Semiconductor"));
+        Assert.Equal("Realtek High Definition Audio", byManufacturer.Title);
     }
 }

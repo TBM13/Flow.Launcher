@@ -9,6 +9,7 @@ using Flow.Launcher.Plugin.ColorPicker.UI;
 using Flow.Launcher.Plugin.ColorPicker.ViewModels;
 using Flow.Launcher.Plugin.ColorPicker.Views;
 using Flow.Launcher.PluginSDK;
+using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Plugins;
 using Flow.Launcher.PluginSDK.Plugins.Interfaces;
@@ -20,7 +21,7 @@ public static class PluginMetadataDefinition
     public static readonly PluginMetadata Metadata = new()
     {
         ID = "c4b9e7a28d314f65a1e09c3b2f8d4e17",
-        ActionKeywords = ["*"],
+        ActionKeywords = ["*", "color"],
         Name = "Color Picker",
         Description = "Pick colors from anywhere on screen, preview colors, and convert between color formats.",
         Author = "TBM13",
@@ -85,61 +86,70 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
         Query query,
         [EnumeratorCancellation] CancellationToken token)
     {
-        if (query.IsHomeQuery || string.IsNullOrWhiteSpace(query.Search))
+        if (query.IsHomeQuery)
             yield break;
 
         string search = query.Search.Trim();
 
-        // 1. Direct color literal anywhere in global search (e.g. #093efc, rgb(1, 7, 85), hsl(236, 98%, 17%))
-        if (ColorParser.TryParseStrict(search, out ColorModel strictColor))
+        // On global queries, only match strict color literals (e.g. #093efc, rgb(1, 7, 85), hsl(...))
+        if (query.ActionKeyword.Length == 0)
         {
-            yield return CreateColorResult(strictColor, score: 300);
+            if (search.Length > 0 && ColorParser.TryParseStrict(search, out ColorModel strictColor))
+                yield return CreateColorResult(strictColor, score: 300, actionKeyword: string.Empty, addSelectedCount: true);
+
             yield break;
         }
 
-        // 2. Explicit "color ..." prefix for named colors, bare hex, and picker actions
-        if (search.Equals("color", StringComparison.OrdinalIgnoreCase)
-            || search.Equals("color picker", StringComparison.OrdinalIgnoreCase)
-            || search.Equals("colorpicker", StringComparison.OrdinalIgnoreCase)
-            || search.Equals("pick color", StringComparison.OrdinalIgnoreCase)
-            || search.Equals("eyedropper", StringComparison.OrdinalIgnoreCase))
+        // Empty action keyword search (e.g. "color") shows picker and editor actions on top, followed by all named colors
+        if (search.Length == 0)
         {
-            yield return CreateStartPickerResult(score: 300);
-            yield return CreateOpenEditorResult(score: 280);
+            yield return CreateStartPickerResult(score: 300, addSelectedCount: false);
+            yield return CreateOpenEditorResult(score: 280, addSelectedCount: false);
+
+            HashSet<ColorModel> seen = [];
+            foreach (NamedColor named in ColorNameHelper.Palette)
+            {
+                token.ThrowIfCancellationRequested();
+
+                if (!seen.Add(named.Color))
+                    continue;
+
+                yield return CreateColorResult(named.Color, score: 0, query.ActionKeyword, addSelectedCount: false, overrideName: named.DisplayName);
+            }
+
             yield break;
         }
 
-        if (search.StartsWith("color ", StringComparison.OrdinalIgnoreCase))
+        HashSet<ColorModel> yielded = [];
+        if (ColorParser.TryParseRelaxed(search, out ColorModel parsed))
         {
-            string arg = search[6..].Trim();
+            yielded.Add(parsed);
+            yield return CreateColorResult(parsed, score: 320, query.ActionKeyword, addSelectedCount: true);
+        }
 
-            HashSet<ColorModel> yielded = [];
-            if (ColorParser.TryParseRelaxed(arg, out ColorModel parsed))
-            {
-                yielded.Add(parsed);
-                yield return CreateColorResult(parsed, score: 320);
-            }
+        if (search.Length < 2 || _context?.StringMatcher is not { } matcher)
+            yield break;
 
-            if (arg.Length >= 2)
-            {
-                int matchCount = 0;
-                foreach (NamedColor named in FindMatchingNamedColors(arg))
-                {
-                    if (token.IsCancellationRequested)
-                        yield break;
+        int matchCount = 0;
+        foreach (NamedColor named in FindMatchingNamedColors(search, matcher, token))
+        {
+            token.ThrowIfCancellationRequested();
 
-                    if (!yielded.Add(named.Color))
-                        continue;
+            if (!yielded.Add(named.Color))
+                continue;
 
-                    yield return CreateColorResult(named.Color, score: 260 - matchCount, overrideName: named.DisplayName);
-                    if (++matchCount >= 12)
-                        break;
-                }
-            }
+            yield return CreateColorResult(named.Color, score: 260 - matchCount, query.ActionKeyword, addSelectedCount: true, overrideName: named.DisplayName);
+            if (++matchCount >= 12)
+                break;
         }
     }
 
-    private Result CreateColorResult(ColorModel color, int score, string? overrideName = null)
+    private Result CreateColorResult(
+        ColorModel color,
+        int score,
+        string actionKeyword,
+        bool addSelectedCount,
+        string? overrideName = null)
     {
         ColorFormatOptions options = _settings.GetFormatOptions();
         string primaryValue = ColorFormatter.Format(color, _settings.DefaultCopyFormat, options);
@@ -155,7 +165,7 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
             CopyText = primaryValue,
             Icon = ColorSwatchHelper.CreateSwatchIcon(color),
             Score = score,
-            AddSelectedCount = false,
+            AddSelectedCount = addSelectedCount,
             Action = _ =>
             {
                 OpenEditorWithColor(color);
@@ -165,7 +175,8 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
                 color,
                 _settings,
                 text => _context?.Clipboard.Copy(text, showDefaultNotification: true),
-                nextQuery => _context?.Launcher.ChangeQuery(nextQuery)))
+                nextQuery => _context?.Launcher.ChangeQuery(
+                    string.IsNullOrEmpty(actionKeyword) ? nextQuery : $"{actionKeyword} {nextQuery}")))
         };
     }
 
@@ -184,7 +195,7 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
         };
     }
 
-    private Result CreateStartPickerResult(int score)
+    private Result CreateStartPickerResult(int score, bool addSelectedCount)
     {
         return new Result
         {
@@ -192,6 +203,7 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
             SubTitle = "Left-click: copy & open editor  •  Middle-click: copy  •  Scroll: zoom  •  Right-click: cancel",
             Icon = PluginMetadataDefinition.Metadata.Icon!.Value,
             Score = score,
+            AddSelectedCount = addSelectedCount,
             Action = _ =>
             {
                 // Defer slightly so Flow Launcher finishes hiding before capturing the screen
@@ -207,15 +219,15 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
         };
     }
 
-    private Result CreateOpenEditorResult(int score)
+    private Result CreateOpenEditorResult(int score, bool addSelectedCount)
     {
         ColorModel initial = _settings.GetHistoryColors().FirstOrDefault(DefaultEditorColor);
         return new Result
         {
             Title = "Open Color Picker Editor",
-            SubTitle = "Customize colors, view shades, and copy across formats",
             Icon = PluginMetadataDefinition.Metadata.Icon!.Value,
             Score = score,
+            AddSelectedCount = addSelectedCount,
             Action = _ =>
             {
                 OpenEditorWithColor(initial, addToHistory: false);
@@ -224,26 +236,21 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
         };
     }
 
-    private IEnumerable<NamedColor> FindMatchingNamedColors(string query)
+    private static IEnumerable<NamedColor> FindMatchingNamedColors(string query, IStringMatcher matcher, CancellationToken token)
     {
-        List<(NamedColor Color, int Rank)> matches = [];
+        List<(NamedColor Color, int Score)> matches = [];
         foreach (NamedColor entry in ColorNameHelper.Palette)
         {
-            if (entry.DisplayName.StartsWith(query, StringComparison.OrdinalIgnoreCase)
-                || entry.CssName.StartsWith(query, StringComparison.OrdinalIgnoreCase))
-            {
-                matches.Add((entry, 0));
-            }
-            else if (entry.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || entry.CssName.Contains(query, StringComparison.OrdinalIgnoreCase))
-            {
-                matches.Add((entry, 1));
-            }
+            token.ThrowIfCancellationRequested();
+
+            MatchResult match = matcher.FuzzySearchBest(query, entry.DisplayName, entry.CssName);
+            if (match.IsThresholdMet)
+                matches.Add((entry, match.Score));
         }
 
-        matches.Sort((a, b) =>
+        matches.Sort(static (a, b) =>
         {
-            int cmp = a.Rank.CompareTo(b.Rank);
+            int cmp = b.Score.CompareTo(a.Score);
             return cmp != 0 ? cmp : string.Compare(a.Color.DisplayName, b.Color.DisplayName, StringComparison.OrdinalIgnoreCase);
         });
 
