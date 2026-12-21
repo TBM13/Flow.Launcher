@@ -38,7 +38,7 @@ public static class DefaultHotkeys
         {
             Id = ToggleFlowLauncherId,
             Name = "Toggle Flow Launcher",
-            Description = "Show or hide Flow Launcher.",
+            Description = "Show or hide the search window.",
             DefaultHotkey = new(modifiers: ModifierKeys.Windows),
             CanBeDisabled = false,
             OnHotkeyTriggered = () =>
@@ -54,7 +54,7 @@ public static class DefaultHotkeys
         {
             Id = MagicQueryId,
             Name = "Magic Query",
-            Description = "Show Flow Launcher with a context-aware query (e.g. the active File Explorer folder).",
+            Description = "Show the search window with a context-aware query (e.g. the active File Explorer folder).",
             DefaultHotkey = new(modifiers: ModifierKeys.Windows | ModifierKeys.Shift),
             OnHotkeyTriggered = () =>
             {
@@ -86,7 +86,7 @@ public static class DefaultHotkeys
         {
             Id = EscapeId,
             Name = "Close / Back",
-            Description = "Exit the context menu or hide Flow Launcher.",
+            Description = "Exit the context menu of a result or hide Flow Launcher.",
             DefaultHotkey = new(mainKey: Key.Escape),
             CanBeDisabled = false
         },
@@ -94,7 +94,7 @@ public static class DefaultHotkeys
         {
             Id = TogglePreviewId,
             Name = "Toggle preview pane",
-            Description = "Show or hide the preview panel in the search window.",
+            Description = "Show or hide the preview panel.",
             DefaultHotkey = new(mainKey: Key.F1)
         },
         new()
@@ -107,51 +107,49 @@ public static class DefaultHotkeys
         new()
         {
             Id = SelectNextResultId,
-            Name = "Select next result",
+            Name = "Next result",
             DefaultHotkey = new(mainKey: Key.Down)
         },
         new()
         {
             Id = SelectPreviousResultId,
-            Name = "Select previous result",
+            Name = "Previous result",
             DefaultHotkey = new(mainKey: Key.Up)
         },
         new()
         {
             Id = SelectNextPageId,
-            Name = "Select next page",
+            Name = "Next page",
             DefaultHotkey = new(mainKey: Key.PageDown)
         },
         new()
         {
             Id = SelectPreviousPageId,
-            Name = "Select previous page",
+            Name = "Previous page",
             DefaultHotkey = new(mainKey: Key.PageUp)
         },
         new()
         {
             Id = SelectFirstResultId,
-            Name = "Select first result",
-            DefaultHotkey = new(mainKey: Key.Home, modifiers: ModifierKeys.Alt)
+            Name = "First result",
+            DefaultHotkey = new(mainKey: Key.Home)
         },
         new()
         {
             Id = SelectLastResultId,
-            Name = "Select last result",
-            DefaultHotkey = new(mainKey: Key.End, modifiers: ModifierKeys.Alt)
+            Name = "Last result",
+            DefaultHotkey = new(mainKey: Key.End)
         },
         new()
         {
             Id = ShowContextMenuId,
             Name = "Show result context menu",
-            Description = "Open the context menu for the selected result.",
             DefaultHotkey = new(mainKey: Key.Right)
         },
         new()
         {
             Id = HideContextMenuId,
             Name = "Hide result context menu",
-            Description = "Return from the context menu to the search results.",
             DefaultHotkey = new(mainKey: Key.Left)
         },
         new()
@@ -164,7 +162,7 @@ public static class DefaultHotkeys
         {
             Id = CopyAlternativeId,
             Name = "Copy result text",
-            Description = "Copy the selected result's text/path to the clipboard as plain text.",
+            Description = "Copies the text of the selected result as plain text.",
             DefaultHotkey = new(mainKey: Key.C, modifiers: ModifierKeys.Control | ModifierKeys.Shift)
         },
         new()

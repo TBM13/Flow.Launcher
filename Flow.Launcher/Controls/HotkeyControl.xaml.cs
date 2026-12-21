@@ -22,6 +22,19 @@ public partial class HotkeyControl
         set => SetValue(HotkeyInfoProperty, value);
     }
 
+    public static readonly DependencyProperty DisplayHotkeyProperty = DependencyProperty.Register(
+        nameof(DisplayHotkey),
+        typeof(Hotkey?),
+        typeof(HotkeyControl),
+        new PropertyMetadata(null, OnDisplayHotkeyChanged)
+    );
+
+    public Hotkey? DisplayHotkey
+    {
+        get => (Hotkey?)GetValue(DisplayHotkeyProperty);
+        set => SetValue(DisplayHotkeyProperty, value);
+    }
+
     private HotkeyInfo? _subscribedHotkeyInfo;
 
     public HotkeyControl()
@@ -41,6 +54,12 @@ public partial class HotkeyControl
                 control.SubscribeToCurrentHotkeyInfo();
             control.UpdateUI();
         }
+    }
+
+    private static void OnDisplayHotkeyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is HotkeyControl control)
+            control.UpdateUI();
     }
 
     private void SubscribeToCurrentHotkeyInfo()
@@ -94,9 +113,10 @@ public partial class HotkeyControl
 
     private void UpdateUI()
     {
+        Hotkey activeHotkey = HotkeyInfo?.Hotkey ?? DisplayHotkey ?? default;
         HotkeyButton.IsEnabled = HotkeyInfo is not null;
-        KeysList.ItemsSource = HotkeyInfo is { Hotkey.IsValid: true }
-            ? HotkeyInfo.Hotkey.ToDisplayParts()
+        KeysList.ItemsSource = activeHotkey.IsValid
+            ? activeHotkey.ToDisplayParts()
             : NoneKeys;
     }
 }

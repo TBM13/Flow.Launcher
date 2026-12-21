@@ -1,4 +1,4 @@
-﻿<UserControl
+<UserControl
     x:Class="Flow.Launcher.Settings.Pages.SettingsHotkey"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -12,16 +12,94 @@
     d:DesignWidth="800"
     mc:Ignorable="d">
     <UserControl.Resources>
+        <DataTemplate x:Key="SingleHotkeyContentTemplate" DataType="{x:Type local:HotkeySettingItem}">
+            <controls:HotkeyControl
+                DisplayHotkey="{Binding Primary.StaticHotkey}"
+                HotkeyInfo="{Binding Primary.HotkeyInfo}"
+                ToolTip="{Binding Primary.ToolTipText}"
+                ToolTipService.ShowOnDisabled="True" />
+        </DataTemplate>
+
+        <DataTemplate x:Key="PairedHotkeyContentTemplate" DataType="{x:Type local:HotkeySettingItem}">
+            <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" MinWidth="96" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" MinWidth="96" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <controls:HotkeyControl
+                        HorizontalAlignment="Center"
+                        DisplayHotkey="{Binding Primary.StaticHotkey}"
+                        HotkeyInfo="{Binding Primary.HotkeyInfo}"
+                        ToolTip="{Binding Primary.ToolTipText}"
+                        ToolTipService.ShowOnDisabled="True" />
+                    <TextBlock
+                        Margin="0 3 0 0"
+                        HorizontalAlignment="Center"
+                        FontSize="11"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="{Binding Primary.Label}"
+                        TextAlignment="Center" />
+                </StackPanel>
+
+                <Rectangle
+                    Grid.Column="1"
+                    Width="1"
+                    Margin="10 2"
+                    VerticalAlignment="Stretch"
+                    Fill="{DynamicResource SeparatorForeground}" />
+
+                <StackPanel Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <controls:HotkeyControl
+                        HorizontalAlignment="Center"
+                        DisplayHotkey="{Binding Secondary.StaticHotkey}"
+                        HotkeyInfo="{Binding Secondary.HotkeyInfo}"
+                        ToolTip="{Binding Secondary.ToolTipText}"
+                        ToolTipService.ShowOnDisabled="True" />
+                    <TextBlock
+                        Margin="0 3 0 0"
+                        HorizontalAlignment="Center"
+                        FontSize="11"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="{Binding Secondary.Label}"
+                        TextAlignment="Center" />
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
         <DataTemplate x:Key="HotkeySettingCardTemplate" DataType="{x:Type local:HotkeySettingItem}">
             <pluginsdk:SettingsCard
                 Margin="0 0 0 4"
-                Description="{Binding HotkeyInfo.Description}"
-                Header="{Binding HotkeyInfo.Name}">
+                Description="{Binding Description}"
+                Header="{Binding Header}">
+                <pluginsdk:SettingsCard.Style>
+                    <Style BasedOn="{StaticResource {x:Type pluginsdk:SettingsCard}}" TargetType="{x:Type pluginsdk:SettingsCard}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsPaired}" Value="True">
+                                <Setter Property="Padding" Value="16 10" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </pluginsdk:SettingsCard.Style>
+
                 <pluginsdk:SettingsCard.HeaderIcon>
                     <pluginsdk:FontIcon Glyph="{Binding IconGlyph}" />
                 </pluginsdk:SettingsCard.HeaderIcon>
 
-                <controls:HotkeyControl HotkeyInfo="{Binding HotkeyInfo}" />
+                <ContentControl Content="{Binding}" Focusable="False">
+                    <ContentControl.Style>
+                        <Style TargetType="ContentControl">
+                            <Setter Property="ContentTemplate" Value="{StaticResource SingleHotkeyContentTemplate}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsPaired}" Value="True">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource PairedHotkeyContentTemplate}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ContentControl.Style>
+                </ContentControl>
             </pluginsdk:SettingsCard>
         </DataTemplate>
     </UserControl.Resources>
