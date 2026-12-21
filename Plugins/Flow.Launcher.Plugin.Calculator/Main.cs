@@ -1,6 +1,8 @@
 ﻿using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Flow.Launcher.Plugin.Calculator.Engine;
 using Flow.Launcher.Plugin.Calculator.Preview;
 using Flow.Launcher.PluginSDK;
@@ -19,7 +21,12 @@ public static class PluginMetadataDefinition
         Description = "Perform basic mathematical calculations and bitwise operations.",
         Author = "TBM13",
         Version = "1.0.0",
-        IcoPath = "Images/Plugin.Calculator.png",
+        Icon = new(() =>
+        {
+            ResourceDictionary dict = (ResourceDictionary)Application.LoadComponent(
+                new Uri("/Flow.Launcher.Plugin.Calculator;component/Resources/Icons.xaml", UriKind.Relative));
+            return (ImageSource)dict["CalculatorIcon"];
+        }),
 
         Plugin = new Main()
     };
@@ -54,7 +61,7 @@ public class Main : IPlugin
             {
                 Title = "Error",
                 SubTitle = e.Message,
-                IconOrGlyph = PluginMetadataDefinition.Metadata.IcoPath,
+                Icon = PluginMetadataDefinition.Metadata.Icon!.Value,
                 Score = 300,
             };
         }
@@ -74,7 +81,7 @@ public class Main : IPlugin
             Title = valueString,
             AutocompleteText = (true, valueString),
             SubTitle = v.IsDecimal ? string.Empty : $"0x{v.AsInt128():X}",
-            IconOrGlyph = PluginMetadataDefinition.Metadata.IcoPath,
+            Icon = PluginMetadataDefinition.Metadata.Icon!.Value,
             Score = 300,
             CopyText = valueString,
             PreviewPanel = new Lazy<UserControl>(() => new CalculatorPreviewPanel(

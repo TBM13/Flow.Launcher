@@ -25,6 +25,7 @@ public class IconTests
         { "/Flow.Launcher.Plugin.ProcessKiller;component/Resources/Icons.xaml", "ProcessKillerIcon", 96, 96 },
         { "/Flow.Launcher.Plugin.ColorPicker;component/Resources/Icons.xaml", "ColorPickerIcon", 128, 128 },
         { "/Flow.Launcher.Plugin.Program;component/Resources/Icons.xaml", "ProgramsSearchIcon", 96, 96 },
+        { "/Flow.Launcher.Plugin.Calculator;component/Resources/Icons.xaml", "CalculatorIcon", 96, 96 },
     };
 
     [Theory]
