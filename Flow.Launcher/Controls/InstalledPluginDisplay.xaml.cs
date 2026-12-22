@@ -1,26 +1,90 @@
-﻿using Flow.Launcher.ViewModel;
+﻿using System.ComponentModel;
+using Flow.Launcher.ViewModel;
 
 namespace Flow.Launcher.Controls;
 
 public partial class InstalledPluginDisplay
 {
-    private PluginViewModel? _vm => DataContext as PluginViewModel;
+    private PluginViewModel? _subscribedVm;
 
     public InstalledPluginDisplay()
     {
         InitializeComponent();
-        DataContextChanged += (s, e) =>
+
+        DataContextChanged += (_, e) =>
         {
-            if (e.NewValue is PluginViewModel vm && PluginExpander.IsExpanded)
-                PluginSettingsControl.Content = vm.TryCreateSettingPanel();
+            Unsubscribe();
+
+            if (e.NewValue is PluginViewModel vm)
+            {
+                _subscribedVm = vm;
+                vm.PropertyChanged += OnViewModelPropertyChanged;
+                SyncSettingsState(vm);
+            }
             else
+            {
+                PluginExpander.IsExpanded = false;
                 PluginSettingsControl.Content = null;
+            }
         };
 
-        PluginExpander.Expanded += (s, e) =>
+        Unloaded += (_, _) => Unsubscribe();
+
+        Loaded += (_, _) =>
         {
-            if (_vm is not null && PluginSettingsControl.Content is null && PluginExpander.IsExpanded)
-                PluginSettingsControl.Content = _vm.TryCreateSettingPanel();
+            if (DataContext is PluginViewModel vm && !ReferenceEquals(_subscribedVm, vm))
+            {
+                _subscribedVm = vm;
+                vm.PropertyChanged += OnViewModelPropertyChanged;
+                SyncSettingsState(vm);
+            }
         };
+
+        PluginExpander.Expanded += (_, _) =>
+        {
+            if (DataContext is PluginViewModel { PluginState: true } vm
+                && PluginSettingsControl.Content is null
+                && PluginExpander.IsExpanded)
+            {
+                PluginSettingsControl.Content = vm.TryCreateSettingPanel();
+            }
+        };
+
+        PluginExpander.Collapsed += (_, _) =>
+        {
+            if (DataContext is PluginViewModel { PluginState: false })
+                PluginSettingsControl.Content = null;
+        };
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(PluginViewModel.PluginState) or ""
+            && sender is PluginViewModel vm)
+        {
+            SyncSettingsState(vm);
+        }
+    }
+
+    private void SyncSettingsState(PluginViewModel vm)
+    {
+        if (!vm.PluginState)
+        {
+            PluginExpander.IsExpanded = false;
+            PluginSettingsControl.Content = null;
+        }
+        else if (PluginExpander.IsExpanded && PluginSettingsControl.Content is null)
+        {
+            PluginSettingsControl.Content = vm.TryCreateSettingPanel();
+        }
+    }
+
+    private void Unsubscribe()
+    {
+        if (_subscribedVm is null)
+            return;
+
+        _subscribedVm.PropertyChanged -= OnViewModelPropertyChanged;
+        _subscribedVm = null;
     }
 }

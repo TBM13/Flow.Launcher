@@ -182,7 +182,7 @@ public partial class PluginViewModel : ObservableObject, IDisposable
 
     public Control? TryCreateSettingPanel()
     {
-        if (PluginMetadata.Plugin is not ISettingProvider settingProvider)
+        if (!PluginState || PluginMetadata.Plugin is not ISettingProvider settingProvider)
             return null;
 
         try

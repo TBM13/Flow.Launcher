@@ -307,7 +307,8 @@
                                 MinHeight="66"
                                 HorizontalAlignment="Stretch"
                                 VerticalAlignment="Stretch"
-                                IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                IsEnabled="{TemplateBinding IsExpandable}">
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="{x:Type ToggleButton}">
                                         <Border
@@ -324,12 +325,19 @@
                                                 Glyph="&#xE70D;" />
                                         </Border>
                                         <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
+                                            <MultiTrigger>
+                                                <MultiTrigger.Conditions>
+                                                    <Condition Property="IsMouseOver" Value="True" />
+                                                    <Condition Property="IsEnabled" Value="True" />
+                                                </MultiTrigger.Conditions>
                                                 <Setter TargetName="HeaderBackground" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-                                            </Trigger>
+                                            </MultiTrigger>
                                             <Trigger Property="IsChecked" Value="True">
                                                 <Setter TargetName="HeaderBackground" Property="CornerRadius" Value="5 5 0 0" />
                                                 <Setter TargetName="ChevronIcon" Property="Glyph" Value="&#xE70E;" />
+                                            </Trigger>
+                                            <Trigger Property="IsEnabled" Value="False">
+                                                <Setter TargetName="ChevronIcon" Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -401,6 +409,11 @@
                         </Trigger>
                         <Trigger Property="IsExpanded" Value="True">
                             <Setter TargetName="ItemsBorder" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsExpandable" Value="False">
+                            <Setter TargetName="HeaderIconPresenter" Property="Opacity" Value="0.45" />
+                            <Setter TargetName="HeaderText" Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                            <Setter TargetName="DescriptionText" Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

@@ -14,7 +14,8 @@
     <pluginsdk:SettingsExpander
         x:Name="PluginExpander"
         Description="{Binding PluginMetadata.Description}"
-        Header="{Binding PluginMetadata.Name}">
+        Header="{Binding PluginMetadata.Name}"
+        IsExpandable="{Binding PluginState}">
 
         <pluginsdk:SettingsExpander.HeaderIcon>
             <Image Source="{Binding Image, Mode=OneWay}" />

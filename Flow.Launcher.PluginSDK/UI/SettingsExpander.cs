@@ -157,17 +157,43 @@ public class SettingsExpander : ItemsControl
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    public static readonly DependencyProperty IsExpandableProperty = DependencyProperty.Register(
+        nameof(IsExpandable),
+        typeof(bool),
+        typeof(SettingsExpander),
+        new PropertyMetadata(true, OnIsExpandableChanged));
+
+    public bool IsExpandable
+    {
+        get => (bool)GetValue(IsExpandableProperty);
+        set => SetValue(IsExpandableProperty, value);
+    }
+
+    private static void OnIsExpandableChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is SettingsExpander expander)
+        {
+            if (!(bool)e.NewValue && expander.IsExpanded)
+                expander.SetCurrentValue(IsExpandedProperty, false);
+
+            expander.CoerceValue(IsExpandedProperty);
+        }
+    }
+
     public static readonly DependencyProperty IsExpandedProperty = DependencyProperty.Register(
         nameof(IsExpanded),
         typeof(bool),
         typeof(SettingsExpander),
-        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnIsExpandedChanged));
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnIsExpandedChanged, CoerceIsExpanded));
 
     public bool IsExpanded
     {
         get => (bool)GetValue(IsExpandedProperty);
         set => SetValue(IsExpandedProperty, value);
     }
+
+    private static object CoerceIsExpanded(DependencyObject d, object baseValue)
+        => d is SettingsExpander { IsExpandable: false } ? false : baseValue;
 
     private static void OnIsExpandedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
