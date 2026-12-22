@@ -1,5 +1,6 @@
 ﻿using System.Windows;
 using Flow.Launcher.Core.Plugin;
+using Flow.Launcher.Interop;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.Plugins;
 using Flow.Launcher.ViewModel;
@@ -15,6 +16,7 @@ public partial class ActionKeywords
     public ActionKeywords(PluginViewModel pluginViewModel, PluginManager pluginManager)
     {
         InitializeComponent();
+        WindowHelper.CloakUntilRendered(this);
         _plugin = pluginViewModel.PluginMetadata;
         _pluginViewModel = pluginViewModel;
         _pluginManager = pluginManager;

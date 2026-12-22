@@ -2,6 +2,7 @@
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Flow.Launcher.Core.Hotkeys;
+using Flow.Launcher.Interop;
 using Flow.Launcher.PluginSDK.Hotkeys;
 
 namespace Flow.Launcher.Dialogs;
@@ -31,6 +32,7 @@ public partial class HotkeyControlDialog : Window
             : "Press the key or shortcut you want to assign.";
 
         InitializeComponent();
+        WindowHelper.CloakUntilRendered(this);
         UpdateUI();
 
         if (_isGlobalHotkey)

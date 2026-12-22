@@ -34,6 +34,7 @@ public partial class ColorEditorWindow : Window
         _onPickRequested = onPickRequested;
         DataContext = viewModel;
         InitializeComponent();
+        WindowHelper.CloakUntilRendered(this);
 
         // React automatically whenever either Windows OS theme or Flow Launcher's theme changes
         SetResourceReference(ThemeProbeBrushProperty, "TextFillColorPrimaryBrush");

@@ -1,4 +1,5 @@
 ﻿using System.Windows;
+using Flow.Launcher.Interop;
 
 namespace Flow.Launcher.Settings;
 
@@ -10,6 +11,7 @@ public partial class SettingWindow : Window
         DataContext = _vm = vm;
         WindowState = _vm.Settings.SettingWindowMaximized ? WindowState.Maximized : WindowState.Normal;
         InitializeComponent();
+        WindowHelper.CloakUntilRendered(this);
     }
 
     protected override void OnClosed(EventArgs e)

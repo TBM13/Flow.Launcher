@@ -19,6 +19,7 @@ IShellItemImageFactory
 DwmGetWindowAttribute
 DwmSetWindowAttribute
 DwmExtendFrameIntoClientArea
+DwmFlush
 MARGINS
 DWM_WINDOW_CORNER_PREFERENCE
 DWM_SYSTEMBACKDROP_TYPE

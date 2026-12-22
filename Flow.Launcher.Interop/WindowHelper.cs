@@ -458,6 +458,81 @@ public static partial class WindowHelper
     }
 
     /// <summary>
+    /// Cloaks a window before it is first shown and uncloaks it after its first frame renders,
+    /// preventing an initial white flash while WPF and DWM initialize the window surface.
+    /// </summary>
+    public static void CloakUntilRendered(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+
+        nint existingHwnd = new WindowInteropHelper(window).Handle;
+        if (existingHwnd != 0)
+        {
+            if (!window.IsVisible)
+                ApplyCloakUntilRendered(window, existingHwnd);
+            return;
+        }
+
+        window.SourceInitialized += OnSourceInitialized;
+
+        static void OnSourceInitialized(object? sender, EventArgs e)
+        {
+            if (sender is not Window w)
+                return;
+
+            w.SourceInitialized -= OnSourceInitialized;
+
+            nint hwnd = new WindowInteropHelper(w).Handle;
+            if (hwnd != 0)
+                ApplyCloakUntilRendered(w, hwnd);
+        }
+    }
+
+    private static void ApplyCloakUntilRendered(Window window, nint hwnd)
+    {
+        if (!TrySetWindowCloak(hwnd, true))
+            return;
+
+        bool completed = false;
+
+        void Unsubscribe()
+        {
+            window.ContentRendered -= OnContentRendered;
+            window.Closed -= OnClosed;
+        }
+
+        void OnContentRendered(object? sender, EventArgs e)
+        {
+            if (completed)
+                return;
+
+            completed = true;
+            Unsubscribe();
+            _ = PInvoke.DwmFlush();
+            _ = TrySetWindowCloak(hwnd, false);
+        }
+
+        void OnClosed(object? sender, EventArgs e)
+        {
+            completed = true;
+            Unsubscribe();
+        }
+
+        window.ContentRendered += OnContentRendered;
+        window.Closed += OnClosed;
+    }
+
+    private static unsafe bool TrySetWindowCloak(nint hwnd, bool cloak)
+    {
+        BOOL cloaked = cloak;
+        return PInvoke.DwmSetWindowAttribute(
+            new(hwnd),
+            DWMWINDOWATTRIBUTE.DWMWA_CLOAK,
+            &cloaked,
+            (uint)sizeof(BOOL)).Succeeded;
+    }
+
+    /// <summary>
     /// Hides the window from the Alt+Tab window list.
     /// </summary>
     public static void HideFromAltTab(nint hwnd)
