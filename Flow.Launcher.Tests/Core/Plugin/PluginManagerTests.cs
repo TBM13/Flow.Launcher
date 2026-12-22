@@ -17,7 +17,6 @@ public class PluginManagerTests
         string name,
         IPlugin plugin,
         List<string>? actionKeywords = null,
-        int priority = 0,
         bool disabled = false)
     {
         return new PluginMetadata
@@ -30,7 +29,6 @@ public class PluginManagerTests
             ActionKeywords = actionKeywords ?? [Query.GlobalPluginWildcard],
             Plugin = plugin,
             IcoPath = "test.png",
-            Priority = priority,
             Disabled = disabled,
         };
     }
@@ -287,23 +285,40 @@ public class PluginManagerTests
     }
 
     [Fact]
-    public async Task GenerateMagicQuery_RespectsPriorityAndSkipsDisabledOrThrowingPlugins()
+    public async Task GenerateMagicQuery_RespectsPluginOrderAndSkipsDisabledOrThrowingPlugins()
     {
         MagicPlugin highNull = new() { MagicResult = null };
         MagicPlugin throwingHigher = new() { ThrowOnMagic = true };
         MagicPlugin disabledHighest = new() { MagicResult = "disabled-query" };
         MagicPlugin lowWinner = new() { MagicResult = "winner-query" };
 
-        PluginMetadata m1 = CreateMetadata("1", "HighNull", highNull, [], priority: 10);
-        PluginMetadata m2 = CreateMetadata("2", "Throwing", throwingHigher, [], priority: 8);
-        PluginMetadata m3 = CreateMetadata("3", "Disabled", disabledHighest, [], priority: 20, disabled: true);
-        PluginMetadata m4 = CreateMetadata("4", "LowWinner", lowWinner, [], priority: 5);
+        PluginMetadata m1 = CreateMetadata("1", "HighNull", highNull, []);
+        PluginMetadata m2 = CreateMetadata("2", "Throwing", throwingHigher, []);
+        PluginMetadata m3 = CreateMetadata("3", "Disabled", disabledHighest, [], disabled: true);
+        PluginMetadata m4 = CreateMetadata("4", "LowWinner", lowWinner, []);
 
+        PluginsSettings settings = new() { PluginOrder = ["3", "1", "2", "4"] };
         await using PluginManager manager = new(NullLoggerFactory.Instance, [m4, m1, m3, m2]);
+        manager.LoadPlugins(settings);
         await manager.InitializePluginsAsync();
 
         string? result = manager.GenerateMagicQuery();
         Assert.Equal("winner-query", result);
+
+        // Reordering updates magic query precedence immediately and persists normalized PluginOrder
+        MagicPlugin otherWinner = new() { MagicResult = "new-winner" };
+        PluginMetadata m5 = CreateMetadata("5", "NewWinner", otherWinner, []);
+        await using PluginManager manager2 = new(NullLoggerFactory.Instance, [m4, m5]);
+        PluginsSettings settings2 = new() { PluginOrder = ["unknown", "4", "4"] };
+        manager2.LoadPlugins(settings2);
+        await manager2.InitializePluginsAsync();
+
+        Assert.Equal(["4", "5"], settings2.PluginOrder);
+        Assert.Equal("winner-query", manager2.GenerateMagicQuery());
+
+        manager2.SetPluginOrder(["5", "4"]);
+        Assert.Equal(["5", "4"], settings2.PluginOrder);
+        Assert.Equal("new-winner", manager2.GenerateMagicQuery());
     }
 
     [Fact]

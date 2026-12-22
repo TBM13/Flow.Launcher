@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.Frozen;
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
@@ -636,15 +637,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
             int hasPendingResults = 0;
             bool hasFlushedOnce = false;
 
+            FrozenDictionary<string, int> pluginRanks = _pluginManager.GetPluginRanks();
+
             Task RunPluginAsync(PluginMetadata plugin) => Task.Run(async () =>
             {
-                int priorityScore = plugin.Priority * Const.PluginPriorityMultiplier;
                 await foreach (Result result in _pluginManager.QueryForPluginAsync(plugin, query, token).ConfigureAwait(false))
                 {
                     if (token.IsCancellationRequested)
                         return;
 
-                    int finalScore = CalculateFinalScore(result, priorityScore, query);
+                    int finalScore = CalculateFinalScore(result, query);
                     ResultViewModel vm = new(_imageLoader, result, plugin.ID, finalScore);
 
                     lock (collectedLock)
@@ -728,7 +730,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 }
 
                 if (snapshot.Length > 1)
-                    SortResultsDescendingStable(snapshot);
+                    SortResultsDescendingStable(snapshot, pluginRanks);
 
                 if (token.IsCancellationRequested)
                     return;
@@ -852,17 +854,34 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private static void SortResultsDescendingStable(ResultViewModel[] items)
+    private static void SortResultsDescendingStable(ResultViewModel[] items, FrozenDictionary<string, int> pluginRanks)
     {
         int count = items.Length;
+        if (count > ushort.MaxValue)
+        {
+            ResultViewModel[] sorted =
+            [
+                .. items
+                    .OrderBy(item => item.PluginID is not null ? pluginRanks.GetValueOrDefault(item.PluginID, int.MaxValue) : int.MaxValue)
+                    .ThenByDescending(static item => item.Score)
+            ];
+            Array.Copy(sorted, items, count);
+            return;
+        }
+
         ulong[] keys = ArrayPool<ulong>.Shared.Rent(count);
         try
         {
             for (int i = 0; i < count; i++)
             {
-                // Invert signed int score to ascending unsigned order while preserving original index as tie-breaker
-                uint invertedScore = unchecked((uint)int.MaxValue - (uint)items[i].Score);
-                keys[i] = ((ulong)invertedScore << 32) | (uint)i;
+                ResultViewModel item = items[i];
+                int rank = item.PluginID is not null
+                    ? pluginRanks.GetValueOrDefault(item.PluginID, ushort.MaxValue)
+                    : ushort.MaxValue;
+                uint clampedRank = (uint)Math.Clamp(rank, 0, ushort.MaxValue);
+                // Pack [16-bit plugin rank asc][32-bit inverted score asc][16-bit original index asc]
+                uint invertedScore = unchecked((uint)int.MaxValue - (uint)item.Score);
+                keys[i] = ((ulong)clampedRank << 48) | ((ulong)invertedScore << 16) | (uint)i;
             }
 
             Array.Sort(keys, items, 0, count);
@@ -873,13 +892,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    internal int CalculateFinalScore(Result result, int priorityScore, Query query)
+    internal int CalculateFinalScore(Result result, Query query)
     {
         int selectedCount = result.AddSelectedCount
             ? _userSelectedRecord.GetSelectedCount(result, query)
             : 0;
 
-        long total = (long)result.Score + selectedCount + priorityScore;
+        long total = (long)result.Score + selectedCount;
         return (int)Math.Clamp(total, int.MinValue, Result.MaxScore);
     }
 

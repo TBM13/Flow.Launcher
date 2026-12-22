@@ -11,45 +11,35 @@
     d:DesignHeight="450"
     d:DesignWidth="800"
     mc:Ignorable="d">
+    <UserControl.Resources>
+        <Style x:Key="DragHandleBorderStyle" TargetType="{x:Type Border}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Opacity" Value="0.6" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                    <Setter Property="Opacity" Value="1" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="GripDotStyle" TargetType="{x:Type Ellipse}">
+            <Setter Property="Width" Value="3" />
+            <Setter Property="Height" Value="3" />
+            <Setter Property="Margin" Value="1.5" />
+            <Setter Property="Fill" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+    </UserControl.Resources>
+
     <StackPanel>
-        <DockPanel Margin="5 23 0 15">
-            <TextBlock
-                DockPanel.Dock="Left"
-                FontSize="30"
-                Text="Plugins" />
-            <StackPanel
-                HorizontalAlignment="Right"
-                VerticalAlignment="Center"
-                DockPanel.Dock="Right"
-                Orientation="Horizontal">
-                <TextBlock
-                    Margin="0 0 8 0"
-                    VerticalAlignment="Center"
-                    Foreground="{DynamicResource Color15B}"
-                    Text="Advanced Settings:" />
-                <ComboBox
-                    x:Name="DisplayModeComboBox"
-                    Height="34"
-                    MinWidth="150"
-                    MaxWidth="150"
-                    Margin="0 0 8 0"
-                    HorizontalContentAlignment="Left"
-                    ItemsSource="{Binding DisplayModeItems}"
-                    SelectedValue="{Binding SelectedDisplayMode, Mode=TwoWay}"
-                    SelectedValuePath="Value" />
-                <Button
-                    Width="34"
-                    Height="34"
-                    Padding="0"
-                    Command="{Binding OpenHelperCommand}"
-                    CommandParameter="{Binding RelativeSource={RelativeSource Self}}">
-                    <pluginsdk:FontIcon Glyph="&#xe9ce;" />
-                </Button>
-            </StackPanel>
-        </DockPanel>
+        <TextBlock
+            Margin="5 23 0 15"
+            FontSize="30"
+            Text="Plugins" />
 
         <pluginsdk:SettingsCard
-            Margin="0 0 0 12"
+            Margin="0 0 0 18"
             Description="Query this plugin with its action keyword when the search bar is empty."
             Header="Home query plugin">
             <pluginsdk:SettingsCard.HeaderIcon>
@@ -65,13 +55,96 @@
                 SelectedValuePath="Id" />
         </pluginsdk:SettingsCard>
 
+        <StackPanel Margin="5 0 0 10">
+            <TextBlock
+                FontSize="14"
+                FontWeight="SemiBold"
+                Text="Built-in Plugins" />
+            <TextBlock
+                Margin="0 2 0 0"
+                FontSize="12"
+                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                Text="Use the handle to reorder them. Higher plugins always appear first in global search results, and Magic Query checks them from top to bottom."
+                TextWrapping="Wrap" />
+        </StackPanel>
+
         <ItemsControl
+            x:Name="PluginsItemsControl"
             Focusable="False"
             ItemsSource="{Binding Plugins}"
             SnapsToDevicePixels="True">
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <controls:InstalledPluginDisplay Margin="0 0 0 5" />
+                    <Grid
+                        AllowDrop="True"
+                        Background="Transparent"
+                        DragLeave="PluginRow_DragLeave"
+                        DragOver="PluginRow_DragOver"
+                        Drop="PluginRow_Drop">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Rectangle
+                            x:Name="TopDropIndicator"
+                            Grid.Row="0"
+                            Height="2"
+                            Margin="28 0 0 2"
+                            Fill="{DynamicResource AccentFillColorDefaultBrush}"
+                            IsHitTestVisible="False"
+                            RadiusX="1"
+                            RadiusY="1"
+                            Visibility="Collapsed" />
+
+                        <Grid Grid.Row="1" Margin="0 0 0 5">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border
+                                Grid.Column="0"
+                                Width="24"
+                                Height="66"
+                                Margin="0 0 4 0"
+                                VerticalAlignment="Top"
+                                Cursor="SizeAll"
+                                PreviewMouseLeftButtonDown="DragHandle_PreviewMouseLeftButtonDown"
+                                PreviewMouseLeftButtonUp="DragHandle_PreviewMouseLeftButtonUp"
+                                PreviewMouseMove="DragHandle_PreviewMouseMove"
+                                Style="{StaticResource DragHandleBorderStyle}"
+                                ToolTip="Drag to reorder">
+                                <UniformGrid
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Columns="2"
+                                    IsHitTestVisible="False"
+                                    Rows="3">
+                                    <Ellipse Style="{StaticResource GripDotStyle}" />
+                                    <Ellipse Style="{StaticResource GripDotStyle}" />
+                                    <Ellipse Style="{StaticResource GripDotStyle}" />
+                                    <Ellipse Style="{StaticResource GripDotStyle}" />
+                                    <Ellipse Style="{StaticResource GripDotStyle}" />
+                                    <Ellipse Style="{StaticResource GripDotStyle}" />
+                                </UniformGrid>
+                            </Border>
+
+                            <controls:InstalledPluginDisplay Grid.Column="1" />
+                        </Grid>
+
+                        <Rectangle
+                            x:Name="BottomDropIndicator"
+                            Grid.Row="2"
+                            Height="2"
+                            Margin="28 -3 0 2"
+                            Fill="{DynamicResource AccentFillColorDefaultBrush}"
+                            IsHitTestVisible="False"
+                            RadiusX="1"
+                            RadiusY="1"
+                            Visibility="Collapsed" />
+                    </Grid>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>

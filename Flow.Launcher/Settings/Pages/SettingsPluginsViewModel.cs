@@ -1,25 +1,12 @@
-﻿using System.ComponentModel;
-using System.Windows;
-using System.Windows.Controls;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
+﻿using System.Collections.ObjectModel;
 using Flow.Launcher.Core.Hotkeys;
 using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.Core.Settings;
 using Flow.Launcher.PluginSDK.API;
-using Flow.Launcher.PluginSDK.UI;
 using Flow.Launcher.ViewModel;
 using Microsoft.Extensions.Logging;
 
 namespace Flow.Launcher.Settings.Pages;
-
-public enum PluginDisplayMode
-{
-    [Description("Enabled")]
-    OnOff,
-    [Description("Priority")]
-    Priority
-}
 
 public sealed record HomeQueryPluginOption(string Id, string Name)
 {
@@ -30,7 +17,7 @@ public partial class SettingsPluginsViewModel(
     ILoggerFactory loggerFactory, ISettingsAPI settings, IImageLoader imageLoader,
     PluginManager pluginManager, HotkeyManager hotkeyManager, INotificationAPI notifications) : BaseSettingsPageViewModel, IDisposable
 {
-    private IReadOnlyList<PluginViewModel>? _plugins;
+    private ObservableCollection<PluginViewModel>? _plugins;
     private IReadOnlyList<HomeQueryPluginOption>? _homeQueryPluginOptions;
 
     public override string Title => "Plugins";
@@ -59,37 +46,32 @@ public partial class SettingsPluginsViewModel(
         }
     }
 
-    public IReadOnlyList<PluginViewModel> Plugins => _plugins ??= [.. pluginManager.GetAllLoadedPlugins()
-        .OrderBy(static p => p.Name)
-        .Select(plugin => new PluginViewModel(
-            new(loggerFactory),
-            imageLoader,
-            hotkeyManager,
-            notifications,
-            pluginManager,
-            plugin,
-            settings.PluginSettings.GetPluginSettings(plugin.ID)
-                ?? throw new InvalidOperationException($"Settings not found for plugin '{plugin.ID}'")))];
+    public ObservableCollection<PluginViewModel> Plugins => _plugins ??=
+    [
+        .. pluginManager.GetOrderedPlugins()
+            .Select(plugin => new PluginViewModel(
+                new(loggerFactory),
+                imageLoader,
+                hotkeyManager,
+                notifications,
+                pluginManager,
+                plugin,
+                settings.PluginSettings.GetPluginSettings(plugin.ID)
+                    ?? throw new InvalidOperationException($"Settings not found for plugin '{plugin.ID}'")))
+    ];
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsOnOffMode))]
-    [NotifyPropertyChangedFor(nameof(IsPriorityMode))]
-    public partial PluginDisplayMode SelectedDisplayMode { get; set; }
-
-    public IReadOnlyList<LocalizedEnumItem<PluginDisplayMode>> DisplayModeItems => EnumLocalization<PluginDisplayMode>.Items;
-
-    public bool IsOnOffMode => SelectedDisplayMode == PluginDisplayMode.OnOff;
-    public bool IsPriorityMode => SelectedDisplayMode == PluginDisplayMode.Priority;
-
-    [RelayCommand]
-    private static void OpenHelper(Button button)
+    public void MovePlugin(int oldIndex, int newIndex)
     {
-        MessageBox.Show(
-            Window.GetWindow(button),
-            "Priority:\nGreater the number, the higher the result will be ranked. Try setting it as 5. If you want the results to be lower than any other plugin's, provide a negative number.",
-            "Advanced Settings",
-            MessageBoxButton.OK,
-            MessageBoxImage.Information);
+        ObservableCollection<PluginViewModel> plugins = Plugins;
+        if (oldIndex == newIndex
+            || oldIndex < 0 || oldIndex >= plugins.Count
+            || newIndex < 0 || newIndex >= plugins.Count)
+        {
+            return;
+        }
+
+        plugins.Move(oldIndex, newIndex);
+        pluginManager.SetPluginOrder([.. plugins.Select(static p => p.PluginMetadata.ID)]);
     }
 
     public void Dispose()

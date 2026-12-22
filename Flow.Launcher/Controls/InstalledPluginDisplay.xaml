@@ -5,7 +5,6 @@
     xmlns:controls="clr-namespace:Flow.Launcher.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:pages="clr-namespace:Flow.Launcher.Settings.Pages"
     xmlns:pluginsdk="http://schemas.flowlauncher.com/pluginsdk"
     xmlns:vm="clr-namespace:Flow.Launcher.ViewModel"
     d:DataContext="{d:DesignInstance vm:PluginViewModel}"
@@ -22,30 +21,9 @@
         </pluginsdk:SettingsExpander.HeaderIcon>
 
         <pluginsdk:SettingsExpander.Content>
-            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
-                <StackPanel
-                    VerticalAlignment="Center"
-                    Orientation="Horizontal"
-                    Visibility="{Binding DataContext.IsPriorityMode, RelativeSource={RelativeSource AncestorType=pages:SettingsPlugins}, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <TextBlock
-                        Margin="0 0 8 0"
-                        VerticalAlignment="Center"
-                        FontSize="13"
-                        Text="Priority" />
-                    <pluginsdk:NumberBox
-                        MinWidth="120"
-                        Margin="0 0 8 0"
-                        Maximum="999"
-                        Minimum="-999"
-                        ToolTip="Change Plugin Results Priority"
-                        Value="{Binding Priority, Mode=TwoWay}" />
-                </StackPanel>
-
-                <pluginsdk:ToggleSwitch
-                    Margin="0 0 8 0"
-                    IsOn="{Binding PluginState}"
-                    Visibility="{Binding DataContext.IsOnOffMode, RelativeSource={RelativeSource AncestorType=pages:SettingsPlugins}, Converter={StaticResource BoolToVisibilityConverter}}" />
-            </StackPanel>
+            <pluginsdk:ToggleSwitch
+                Margin="0 0 8 0"
+                IsOn="{Binding PluginState}" />
         </pluginsdk:SettingsExpander.Content>
 
         <pluginsdk:SettingsExpander.Items>

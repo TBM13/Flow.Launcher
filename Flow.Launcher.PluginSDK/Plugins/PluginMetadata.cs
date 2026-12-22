@@ -30,8 +30,6 @@ public record PluginMetadata
     /// </summary>
     public Lazy<ImageSource>? Icon { get; init; }
 
-    public int Priority { get; set; }
-
 #pragma warning disable CS8618
     /// <summary>
     /// The path to the plugin settings directory which is not validated.

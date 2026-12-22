@@ -70,29 +70,31 @@ public class MainViewModelTests
     }
 
     [Fact]
-    public async Task QueryResultsAsync_ScoresAndSortsByScorePriorityAndSelectedCount()
+    public async Task QueryResultsAsync_SortsStrictlyByPluginOrderThenScoreAndSelectedCount()
     {
-        PluginMetadata lowPriority = TestFactory.CreateMetadata(
-            id: "p-low",
-            name: "Low",
-            priority: 0,
-            plugin: new ContextMenuTestPlugin(_ => [new Result { Title = "Alpha", Score = 50 }]));
+        PluginMetadata firstPlugin = TestFactory.CreateMetadata(
+            id: "p-first",
+            name: "First",
+            plugin: new ContextMenuTestPlugin(_ =>
+            [
+                new Result { Title = "FirstLow", Score = 10 },
+                new Result { Title = "FirstHigh", Score = 25 }
+            ]));
 
-        PluginMetadata highPriority = TestFactory.CreateMetadata(
-            id: "p-high",
-            name: "High",
-            priority: 2,
-            plugin: new ContextMenuTestPlugin(_ => [new Result { Title = "Beta", Score = 10 }]));
+        PluginMetadata secondPlugin = TestFactory.CreateMetadata(
+            id: "p-second",
+            name: "Second",
+            plugin: new ContextMenuTestPlugin(_ => [new Result { Title = "SecondPerfect", Score = 1000 }]));
 
-        var (vm, _, _, _) = await CreateViewModelAsync(lowPriority, highPriority);
+        var (vm, _, _, _) = await CreateViewModelAsync(firstPlugin, secondPlugin);
         using var scope = vm;
 
         vm.QueryText = "test";
         await vm.QueryResultsAsync();
 
-        Assert.Equal(2, vm.SelectedResults.Results.Count);
-        Assert.Equal("Beta", vm.SelectedResults.Results[0].Result.Title); // 10 + 2*150 = 310
-        Assert.Equal("Alpha", vm.SelectedResults.Results[1].Result.Title); // 50
+        Assert.Equal(
+            ["FirstHigh", "FirstLow", "SecondPerfect"],
+            vm.SelectedResults.Results.Select(static r => r.Result.Title));
     }
 
     [Fact]
@@ -256,32 +258,31 @@ public class MainViewModelTests
     }
 
     [Fact]
-    public async Task QueryResultsAsync_SortsNegativeAndPositiveScoresStably()
+    public async Task QueryResultsAsync_SortsNegativeAndPositiveScoresStablyWithinPluginOrder()
     {
-        PluginMetadata negPriority = TestFactory.CreateMetadata(
-            id: "p-neg",
-            name: "Negative",
-            priority: -2,
+        PluginMetadata firstPlugin = TestFactory.CreateMetadata(
+            id: "p-first",
+            name: "First",
+            plugin: new ContextMenuTestPlugin(_ => [new Result { Title = "First", Score = -5 }]));
+
+        PluginMetadata secondPlugin = TestFactory.CreateMetadata(
+            id: "p-second",
+            name: "Second",
             plugin: new ContextMenuTestPlugin(_ =>
             [
-                new Result { Title = "NegFirst", Score = 10 },
-                new Result { Title = "NegSecond", Score = 10 }
+                new Result { Title = "SecondFirst", Score = 10 },
+                new Result { Title = "SecondSecond", Score = 10 },
+                new Result { Title = "SecondHigh", Score = 50 }
             ]));
 
-        PluginMetadata posPriority = TestFactory.CreateMetadata(
-            id: "p-pos",
-            name: "Positive",
-            priority: 1,
-            plugin: new ContextMenuTestPlugin(_ => [new Result { Title = "Pos", Score = 5 }]));
-
-        var (vm, _, _, _) = await CreateViewModelAsync(negPriority, posPriority);
+        var (vm, _, _, _) = await CreateViewModelAsync(firstPlugin, secondPlugin);
         using var scope = vm;
 
         vm.QueryText = "q";
         await vm.QueryResultsAsync();
 
         Assert.Equal(
-            ["Pos", "NegFirst", "NegSecond"],
+            ["First", "SecondHigh", "SecondFirst", "SecondSecond"],
             vm.SelectedResults.Results.Select(static r => r.Result.Title));
     }
 

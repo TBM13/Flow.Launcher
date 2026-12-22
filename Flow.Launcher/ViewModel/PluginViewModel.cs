@@ -62,20 +62,6 @@ public partial class PluginViewModel : ObservableObject, IDisposable
         }
     }
 
-    public int Priority
-    {
-        get => PluginMetadata.Priority;
-        set
-        {
-            if (PluginMetadata.Priority == value)
-                return;
-
-            PluginMetadata.Priority = value;
-            _pluginSettingsObj.Priority = value;
-            OnPropertyChanged();
-        }
-    }
-
     public string Version => "Version " + PluginMetadata.Version;
     public string ActionKeywordsText => string.Join(' ', PluginMetadata.ActionKeywords);
     public bool HasActionKeywords => PluginMetadata.ActionKeywords.Count > 0;

@@ -18,16 +18,16 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
         Launcher.Plugin.Calculator.PluginMetadataDefinition.Metadata,
         Launcher.Plugin.ColorPicker.PluginMetadataDefinition.Metadata,
         Launcher.Plugin.MagicQuery.PluginMetadataDefinition.Metadata,
-        Launcher.Plugin.Explorer.PluginMetadataDefinition.Metadata,
-        Launcher.Plugin.PluginIndicator.PluginMetadataDefinition.Metadata,
-        Launcher.Plugin.ProcessKiller.PluginMetadataDefinition.Metadata,
-        Launcher.Plugin.Sys.PluginMetadataDefinition.Metadata,
-        Launcher.Plugin.WindowsDevices.PluginMetadataDefinition.Metadata,
-        Launcher.Plugin.WindowsRegistry.PluginMetadataDefinition.Metadata,
-        Launcher.Plugin.WindowsServices.PluginMetadataDefinition.Metadata,
-        Launcher.Plugin.WindowsSettings.PluginMetadataDefinition.Metadata,
-        Launcher.Plugin.WindowsTasks.PluginMetadataDefinition.Metadata,
         Launcher.Plugin.Program.PluginMetadataDefinition.Metadata,
+        Launcher.Plugin.WindowsSettings.PluginMetadataDefinition.Metadata,
+        Launcher.Plugin.Explorer.PluginMetadataDefinition.Metadata,
+        Launcher.Plugin.WindowsRegistry.PluginMetadataDefinition.Metadata,
+        Launcher.Plugin.Sys.PluginMetadataDefinition.Metadata,
+        Launcher.Plugin.ProcessKiller.PluginMetadataDefinition.Metadata,
+        Launcher.Plugin.WindowsServices.PluginMetadataDefinition.Metadata,
+        Launcher.Plugin.WindowsTasks.PluginMetadataDefinition.Metadata,
+        Launcher.Plugin.WindowsDevices.PluginMetadataDefinition.Metadata,
+        Launcher.Plugin.PluginIndicator.PluginMetadataDefinition.Metadata,
     ];
 
     private enum PluginInitState : byte
@@ -49,12 +49,14 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
     private readonly HotkeyManager? _hotkeyManager;
     private readonly PluginMetadata[] _plugins;
     private readonly PluginEntry[] _entries;
-    private readonly PluginEntry[] _magicQueryEntries;
     private readonly FrozenDictionary<string, PluginEntry> _pluginsById;
     private readonly Lock _keywordsLock = new();
 
     private PluginsSettings? _settings;
     private ILauncherAPI? _launcher;
+    private volatile PluginEntry[] _magicQueryEntries = [];
+    private volatile PluginMetadata[] _orderedPlugins = [];
+    private volatile FrozenDictionary<string, int> _pluginRanks = FrozenDictionary<string, int>.Empty;
     private volatile FrozenDictionary<string, PluginMetadata> _nonGlobalPlugins = FrozenDictionary<string, PluginMetadata>.Empty;
     private volatile PluginMetadata[] _globalPlugins = [];
     private volatile PluginMetadata[] _initializedPlugins = [];
@@ -85,7 +87,7 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
         }
 
         _pluginsById = entries.ToFrozenDictionary(StringComparer.Ordinal);
-        _magicQueryEntries = [.. _entries.Where(static e => e.Metadata.Plugin is IMagicQueryProvider)];
+        ApplyPluginOrder([]);
         RebuildActionKeywordCaches();
     }
 
@@ -97,6 +99,7 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
         _settings = settings;
         _initializedPlugins = [];
         settings.UpdatePluginSettings(_plugins);
+        ApplyPluginOrder(settings.PluginOrder);
 
         foreach (PluginEntry entry in _entries)
         {
@@ -108,6 +111,51 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
 
         RebuildActionKeywordCaches();
     }
+
+    /// <summary>
+    /// Updates the strict plugin priority order (first ID = highest priority) and persists it to settings.
+    /// Unknown or duplicate IDs are ignored; any omitted loaded plugins are appended in default order.
+    /// </summary>
+    public void SetPluginOrder(IReadOnlyList<string> orderedPluginIds)
+    {
+        ApplyPluginOrder(orderedPluginIds);
+    }
+
+    private void ApplyPluginOrder(IReadOnlyList<string> orderedPluginIds)
+    {
+        List<PluginMetadata> ordered = new(_plugins.Length);
+        Dictionary<string, int> ranks = new(_plugins.Length, StringComparer.Ordinal);
+
+        foreach (string id in orderedPluginIds)
+        {
+            if (_pluginsById.TryGetValue(id, out PluginEntry? entry) && ranks.TryAdd(id, ordered.Count))
+                ordered.Add(entry.Metadata);
+        }
+
+        foreach (PluginMetadata plugin in _plugins)
+        {
+            if (ranks.TryAdd(plugin.ID, ordered.Count))
+                ordered.Add(plugin);
+        }
+
+        PluginEntry[] magicEntries =
+        [
+            .. ordered
+                .Where(static p => p.Plugin is IMagicQueryProvider)
+                .Select(p => _pluginsById[p.ID])
+        ];
+
+        _orderedPlugins = [.. ordered];
+        _pluginRanks = ranks.ToFrozenDictionary(StringComparer.Ordinal);
+        _magicQueryEntries = magicEntries;
+
+        if (_settings is not null)
+            _settings.PluginOrder = [.. ordered.Select(static p => p.ID)];
+    }
+
+    public FrozenDictionary<string, int> GetPluginRanks() => _pluginRanks;
+
+    public IReadOnlyList<PluginMetadata> GetOrderedPlugins() => _orderedPlugins;
 
     /// <summary>
     /// Initializes all loaded plugins asynchronously in parallel.
@@ -386,14 +434,11 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
 
     public string? GenerateMagicQuery()
     {
-        if (_magicQueryEntries.Length == 0)
+        PluginEntry[] entries = _magicQueryEntries;
+        if (entries.Length == 0)
             return null;
 
-        IEnumerable<PluginEntry> candidates = _magicQueryEntries.Length == 1
-            ? _magicQueryEntries
-            : _magicQueryEntries.OrderByDescending(static e => e.Metadata.Priority);
-
-        foreach (PluginEntry entry in candidates)
+        foreach (PluginEntry entry in entries)
         {
             if (entry.State != PluginInitState.Initialized || entry.Metadata.Disabled)
                 continue;

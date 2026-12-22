@@ -52,8 +52,7 @@ public class PluginViewModelTests
                 ID = plugin.ID,
                 Name = plugin.Name,
                 Version = plugin.Version,
-                ActionKeywords = [],
-                Priority = 0
+                ActionKeywords = []
             });
 
         Assert.False(vm.HasHotkeys);
@@ -95,8 +94,7 @@ public class PluginViewModelTests
             ID = plugin.ID,
             Name = plugin.Name,
             Version = plugin.Version,
-            ActionKeywords = ["kw1", "kw2"],
-            Priority = 0
+            ActionKeywords = ["kw1", "kw2"]
         };
 
         PluginManager pluginManager = new(NullLoggerFactory.Instance, [plugin], manager);
@@ -116,10 +114,6 @@ public class PluginViewModelTests
         vm.PluginState = false;
         Assert.True(plugin.Disabled);
         Assert.True(pluginSettings.Disabled);
-
-        vm.Priority = 3;
-        Assert.Equal(3, plugin.Priority);
-        Assert.Equal(3, pluginSettings.Priority);
 
         Assert.Null(vm.TryCreateSettingPanel());
     }

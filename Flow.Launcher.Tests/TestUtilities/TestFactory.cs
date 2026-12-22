@@ -37,7 +37,6 @@ internal static class TestFactory
         IPlugin? plugin = null,
         List<string>? actionKeywords = null,
         bool disabled = false,
-        int priority = 0,
         string icoPath = "test.png") => new()
     {
         ID = id,
@@ -48,8 +47,7 @@ internal static class TestFactory
         ActionKeywords = actionKeywords ?? ["*"],
         IcoPath = icoPath,
         Plugin = plugin ?? new StubPlugin(),
-        Disabled = disabled,
-        Priority = priority
+        Disabled = disabled
     };
 
     public static PluginInitContext CreateInitContext(
