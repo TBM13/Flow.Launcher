@@ -59,4 +59,4 @@ This is a modernized, Windows-only WPF fork of Flow Launcher targeting `.NET 11`
   - `TestFactory` (`CreateQuery`, `CreateHomeQuery`, `CreateMetadata`, `CreateInitContext`, `CreateContextServices`, `StubPlugin`, `InMemoryStorage<T>`).
   - `TempDirectory` for isolated filesystem tests and `StaThreadHelper` for WPF STA tests.
 - `ActionContext.ResultPosition` is `required`; construct as `new ActionContext { ResultPosition = default }`.
-- Prefer verifying both Debug and Release builds (`dotnet test Flow.Launcher.slnx` and `-c Release`) with zero warnings before finishing substantial changes.
+- Verify with Debug (`dotnet test Flow.Launcher.slnx`) and zero warnings by default. Only also run Release (`-c Release`) when changing `AdminHelper`, `Interop`/unsafe code, `#if DEBUG` paths, or substantial/timing-sensitive refactors.
