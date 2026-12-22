@@ -286,17 +286,11 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
 
             foreach (PluginMetadata plugin in _plugins)
             {
-                bool hasGlobal = false;
-                foreach (string actionKeyword in plugin.ActionKeywords.Distinct(StringComparer.Ordinal))
-                {
-                    if (actionKeyword == Query.GlobalPluginWildcard)
-                        hasGlobal = true;
-                    else
-                        nonGlobal.TryAdd(actionKeyword, plugin);
-                }
-
-                if (hasGlobal)
+                if (plugin.GlobalQueryEnabled)
                     global.Add(plugin);
+
+                foreach (string actionKeyword in plugin.ActionKeywords.Distinct(StringComparer.Ordinal))
+                    nonGlobal.TryAdd(actionKeyword, plugin);
             }
 
             _nonGlobalPlugins = nonGlobal.ToFrozenDictionary(StringComparer.Ordinal);
@@ -521,17 +515,29 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
     }
 
     public PluginMetadata? GetPluginForActionKeyword(string actionKeyword)
-    {
-        if (actionKeyword == Query.GlobalPluginWildcard)
-            return null;
-
-        return _nonGlobalPlugins.GetValueOrDefault(actionKeyword);
-    }
+        => _nonGlobalPlugins.GetValueOrDefault(actionKeyword);
 
     public bool ActionKeywordRegistered(string actionKeyword)
+        => GetPluginForActionKeyword(actionKeyword) is not null;
+
+    /// <summary>
+    /// Sets whether a plugin is enabled on global queries.
+    /// </summary>
+    public void SetGlobalQueryEnabled(string id, bool enabled)
     {
-        // This method only checks non-global action keywords (not '*')
-        return GetPluginForActionKeyword(actionKeyword) is not null;
+        if (!_pluginsById.TryGetValue(id, out PluginEntry? entry))
+            throw new KeyNotFoundException($"Plugin with ID '{id}' was not found.");
+
+        lock (_keywordsLock)
+        {
+            PluginMetadata plugin = entry.Metadata;
+            plugin.GlobalQueryEnabled = enabled;
+
+            if (_settings?.GetPluginSettings(id) is { } pluginSettings)
+                pluginSettings.GlobalQueryEnabled = enabled;
+
+            RebuildActionKeywordCaches();
+        }
     }
 
     /// <summary>

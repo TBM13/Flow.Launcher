@@ -199,7 +199,8 @@ public class ColorPickerTests
     [Fact]
     public void Plugin_DefaultActionKeywordsIncludeGlobalAndColor()
     {
-        Assert.Equal(["*", "color"], PluginMetadataDefinition.Metadata.ActionKeywords);
+        Assert.True(PluginMetadataDefinition.Metadata.GlobalQueryEnabled);
+        Assert.Equal(["color"], PluginMetadataDefinition.Metadata.ActionKeywords);
     }
 
     [Fact]

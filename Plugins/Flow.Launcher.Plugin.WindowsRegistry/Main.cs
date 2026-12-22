@@ -21,7 +21,8 @@ public static class PluginMetadataDefinition
     public static readonly PluginMetadata Metadata = new()
     {
         ID = "e5b6f372-7c9a-457b-922c-98a82985d87e",
-        ActionKeywords = ["*", "reg"],
+        ActionKeywords = ["reg"],
+        GlobalQueryEnabled = true,
         Name = "Windows Registry",
         Description = "Navigate and search the Windows Registry.",
         Author = "TBM13",

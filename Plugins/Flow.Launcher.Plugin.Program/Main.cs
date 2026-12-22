@@ -18,7 +18,8 @@ public static class PluginMetadataDefinition
     public static readonly PluginMetadata Metadata = new()
     {
         ID = "1acadb24-1a50-46ff-8674-702f4cc40029",
-        ActionKeywords = ["*"],
+        ActionKeywords = [],
+        GlobalQueryEnabled = true,
         Name = "Programs",
         Description = "Search and launch installed programs.",
         Author = "TBM13",

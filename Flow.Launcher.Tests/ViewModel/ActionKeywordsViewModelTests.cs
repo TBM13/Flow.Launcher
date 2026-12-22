@@ -1,7 +1,6 @@
 using System.Windows.Media;
 using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.Core.UserSettings;
-using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.Plugins;
 using Flow.Launcher.Tests.TestUtilities;
 using Flow.Launcher.ViewModel;
@@ -15,16 +14,20 @@ public class ActionKeywordsViewModelTests
 
     private static (PluginManager Manager, PluginMetadata Target, PluginMetadata Other, PluginsSettings Settings) SetupPlugins(
         List<string>? targetKeywords = null,
-        List<string>? otherKeywords = null)
+        bool targetGlobal = false,
+        List<string>? otherKeywords = null,
+        bool otherGlobal = false)
     {
         PluginMetadata target = TestFactory.CreateMetadata(
             id: "target",
             name: "Target Plugin",
-            actionKeywords: targetKeywords ?? ["t1"]);
+            actionKeywords: targetKeywords ?? ["t1"],
+            globalQueryEnabled: targetGlobal);
         PluginMetadata other = TestFactory.CreateMetadata(
             id: "other",
             name: "Other Plugin",
-            actionKeywords: otherKeywords ?? ["svc"]);
+            actionKeywords: otherKeywords ?? ["svc"],
+            globalQueryEnabled: otherGlobal);
 
         PluginsSettings settings = new();
         PluginManager manager = new(NullLoggerFactory.Instance, [target, other]);
@@ -35,8 +38,8 @@ public class ActionKeywordsViewModelTests
     [Fact]
     public void InitializesGlobalAndSpecificKeywords()
     {
-        var (manager, target, _, _) = SetupPlugins(["*", "cfg", "set"]);
-        ActionKeywordsViewModel vm = new(target, TestIcon, manager, ["*", "cfg"]);
+        var (manager, target, _, _) = SetupPlugins(["cfg", "set"], targetGlobal: true);
+        ActionKeywordsViewModel vm = new(target, TestIcon, manager, ["cfg"], defaultGlobalQueryEnabled: true);
 
         Assert.True(vm.IsGlobal);
         Assert.Equal(["cfg", "set"], vm.Keywords);
@@ -49,8 +52,8 @@ public class ActionKeywordsViewModelTests
     [Fact]
     public void DetectsConflictWithOtherPluginAndNamesIt()
     {
-        var (manager, target, _, _) = SetupPlugins(["t1"], ["svc"]);
-        ActionKeywordsViewModel vm = new(target, TestIcon, manager, ["t1"]);
+        var (manager, target, _, _) = SetupPlugins(["t1"], otherKeywords: ["svc"]);
+        ActionKeywordsViewModel vm = new(target, TestIcon, manager, ["t1"], defaultGlobalQueryEnabled: false);
 
         vm.NewKeywordText = "svc";
 
@@ -64,8 +67,8 @@ public class ActionKeywordsViewModelTests
     [Fact]
     public void AddKeywordSupportsMultipleTokens()
     {
-        var (manager, target, _, _) = SetupPlugins(["t1"], ["svc"]);
-        ActionKeywordsViewModel vm = new(target, TestIcon, manager, ["t1"]);
+        var (manager, target, _, _) = SetupPlugins(["t1"], otherKeywords: ["svc"]);
+        ActionKeywordsViewModel vm = new(target, TestIcon, manager, ["t1"], defaultGlobalQueryEnabled: false);
 
         vm.NewKeywordText = "  foo   bar  foo ";
         Assert.True(vm.AddKeywordCommand.CanExecute(null));
@@ -78,31 +81,32 @@ public class ActionKeywordsViewModelTests
     }
 
     [Fact]
-    public void WildcardInputIsRejectedAsReserved()
+    public void AsteriskIsAllowedAsRegularActionKeyword()
     {
-        var (manager, target, _, _) = SetupPlugins(["t1"], ["svc"]);
-        ActionKeywordsViewModel vm = new(target, TestIcon, manager, ["t1"]);
+        var (manager, target, _, settings) = SetupPlugins(["t1"], otherKeywords: ["svc"]);
+        ActionKeywordsViewModel vm = new(target, TestIcon, manager, ["t1"], defaultGlobalQueryEnabled: false);
 
         vm.NewKeywordText = "*";
 
-        Assert.True(vm.HasValidationMessage);
-        Assert.Contains("reserved", vm.ValidationMessage, StringComparison.OrdinalIgnoreCase);
-        Assert.False(vm.AddKeywordCommand.CanExecute(null));
-        Assert.False(vm.CanSave);
-        Assert.False(vm.TrySave());
-        Assert.False(vm.IsGlobal);
+        Assert.False(vm.HasValidationMessage);
+        Assert.True(vm.AddKeywordCommand.CanExecute(null));
+        vm.AddKeywordCommand.Execute(null);
 
-        vm.NewKeywordText = "foo *";
-        Assert.True(vm.HasValidationMessage);
-        Assert.False(vm.AddKeywordCommand.CanExecute(null));
-        Assert.False(vm.TrySave());
+        Assert.False(vm.IsGlobal);
+        Assert.Equal(["t1", "*"], vm.Keywords);
+        Assert.True(vm.CanSave);
+        Assert.True(vm.TrySave());
+        Assert.False(target.GlobalQueryEnabled);
+        Assert.Equal(["t1", "*"], target.ActionKeywords);
+        Assert.Equal(["t1", "*"], settings.GetPluginSettings(target.ID)!.ActionKeywords);
+        Assert.Same(target, manager.GetPluginForActionKeyword("*"));
     }
 
     [Fact]
     public void DisablingGlobalWithNoKeywordsShowsValidationAndBlocksSave()
     {
-        var (manager, target, _, _) = SetupPlugins(["*"], ["svc"]);
-        ActionKeywordsViewModel vm = new(target, TestIcon, manager, ["*"]);
+        var (manager, target, _, _) = SetupPlugins([], targetGlobal: true, otherKeywords: ["svc"]);
+        ActionKeywordsViewModel vm = new(target, TestIcon, manager, [], defaultGlobalQueryEnabled: true);
 
         vm.IsGlobal = false;
 
@@ -115,14 +119,15 @@ public class ActionKeywordsViewModelTests
         Assert.False(vm.HasValidationMessage);
         Assert.True(vm.CanSave);
         Assert.True(vm.TrySave());
+        Assert.False(target.GlobalQueryEnabled);
         Assert.Equal(["go"], target.ActionKeywords);
     }
 
     [Fact]
     public void AllowsRemovingAndReAddingSamePluginKeyword()
     {
-        var (manager, target, _, _) = SetupPlugins(["t1"], ["svc"]);
-        ActionKeywordsViewModel vm = new(target, TestIcon, manager, ["t1"]);
+        var (manager, target, _, _) = SetupPlugins(["t1"], otherKeywords: ["svc"]);
+        ActionKeywordsViewModel vm = new(target, TestIcon, manager, ["t1"], defaultGlobalQueryEnabled: false);
 
         vm.RemoveKeywordCommand.Execute("t1");
         Assert.Empty(vm.Keywords);
@@ -139,11 +144,12 @@ public class ActionKeywordsViewModelTests
     }
 
     [Fact]
-    public void ResetRestoresDefaultActionKeywordsAndSavePersists()
+    public void ResetRestoresDefaultActionKeywordsAndGlobalFlagAndSavePersists()
     {
-        var (manager, target, _, settings) = SetupPlugins(["custom"], ["svc"]);
-        ActionKeywordsViewModel vm = new(target, TestIcon, manager, ["*", "def"]);
+        var (manager, target, _, settings) = SetupPlugins(["custom"], targetGlobal: false, otherKeywords: ["svc"]);
+        ActionKeywordsViewModel vm = new(target, TestIcon, manager, ["def"], defaultGlobalQueryEnabled: true);
 
+        Assert.True(vm.HasDefaults);
         Assert.True(vm.ResetCommand.CanExecute(null));
         vm.ResetCommand.Execute(null);
 
@@ -152,18 +158,19 @@ public class ActionKeywordsViewModelTests
         Assert.False(vm.ResetCommand.CanExecute(null));
 
         Assert.True(vm.TrySave());
-        Assert.Equal([Query.GlobalPluginWildcard, "def"], target.ActionKeywords);
-        Assert.Equal([Query.GlobalPluginWildcard, "def"], settings.GetPluginSettings(target.ID)!.ActionKeywords);
+        Assert.True(target.GlobalQueryEnabled);
+        Assert.True(settings.GetPluginSettings(target.ID)!.GlobalQueryEnabled);
+        Assert.Equal(["def"], target.ActionKeywords);
+        Assert.Equal(["def"], settings.GetPluginSettings(target.ID)!.ActionKeywords);
         Assert.Same(target, manager.GetPluginForActionKeyword("def"));
         Assert.Null(manager.GetPluginForActionKeyword("custom"));
-        Assert.Null(manager.GetPluginForActionKeyword(Query.GlobalPluginWildcard));
     }
 
     [Fact]
     public void SaveWithNoChangesSucceedsCleanly()
     {
-        var (manager, target, _, _) = SetupPlugins(["t1"], ["svc"]);
-        ActionKeywordsViewModel vm = new(target, TestIcon, manager, ["t1"]);
+        var (manager, target, _, _) = SetupPlugins(["t1"], otherKeywords: ["svc"]);
+        ActionKeywordsViewModel vm = new(target, TestIcon, manager, ["t1"], defaultGlobalQueryEnabled: false);
 
         Assert.True(vm.CanSave);
         Assert.True(vm.TrySave());
@@ -173,8 +180,8 @@ public class ActionKeywordsViewModelTests
     [Fact]
     public void DuplicateKeywordShowsValidationAndBlocksAdd()
     {
-        var (manager, target, _, _) = SetupPlugins(["t1"], ["svc"]);
-        ActionKeywordsViewModel vm = new(target, TestIcon, manager, ["t1"]);
+        var (manager, target, _, _) = SetupPlugins(["t1"], otherKeywords: ["svc"]);
+        ActionKeywordsViewModel vm = new(target, TestIcon, manager, ["t1"], defaultGlobalQueryEnabled: false);
 
         vm.NewKeywordText = "t1";
 

@@ -26,7 +26,7 @@ public partial class SettingsPluginsViewModel(
     [
         new(string.Empty, "None"),
         .. pluginManager.GetAllLoadedPlugins()
-            .Where(static p => p.ActionKeywords.Count > 0)
+            .Where(static p => p.GlobalQueryEnabled || p.ActionKeywords.Count > 0)
             .OrderBy(static p => p.Name)
             .Select(static p => new HomeQueryPluginOption(p.ID, p.Name))
     ];

@@ -25,6 +25,7 @@ public class PluginsSettings
         foreach (var metadata in metadatas)
         {
             List<string> defaultKeywords = [.. metadata.ActionKeywords];
+            bool defaultGlobalQueryEnabled = metadata.GlobalQueryEnabled;
 
             if (Plugins.TryGetValue(metadata.ID, out var settings))
             {
@@ -35,16 +36,21 @@ public class PluginsSettings
                     settings.Version = metadata.Version;
                 }
                 settings.DefaultActionKeywords = defaultKeywords; // metadata provides default values
+                settings.DefaultGlobalQueryEnabled = defaultGlobalQueryEnabled;
 
                 // update metadata values with settings
-                if (settings.ActionKeywords?.Count > 0)
+                settings.ActionKeywords ??= [];
+                if (settings.GlobalQueryEnabled || settings.ActionKeywords.Count > 0)
                 {
                     metadata.ActionKeywords = [.. settings.ActionKeywords];
+                    metadata.GlobalQueryEnabled = settings.GlobalQueryEnabled;
                 }
                 else
                 {
                     settings.ActionKeywords = [.. defaultKeywords];
+                    settings.GlobalQueryEnabled = defaultGlobalQueryEnabled;
                     metadata.ActionKeywords = [.. defaultKeywords];
+                    metadata.GlobalQueryEnabled = defaultGlobalQueryEnabled;
                 }
 
                 metadata.Disabled = settings.Disabled;
@@ -59,9 +65,12 @@ public class PluginsSettings
                     Version = metadata.Version,
                     DefaultActionKeywords = defaultKeywords, // metadata provides default values
                     ActionKeywords = [.. defaultKeywords], // use default value
+                    DefaultGlobalQueryEnabled = defaultGlobalQueryEnabled,
+                    GlobalQueryEnabled = defaultGlobalQueryEnabled,
                     Disabled = metadata.Disabled
                 };
                 metadata.ActionKeywords = [.. defaultKeywords];
+                metadata.GlobalQueryEnabled = defaultGlobalQueryEnabled;
             }
         }
     }
@@ -81,6 +90,11 @@ public class Plugin
     public List<string> DefaultActionKeywords { get; set; } = [];
 
     public required List<string> ActionKeywords { get; set; }
+
+    [JsonIgnore]
+    public bool DefaultGlobalQueryEnabled { get; set; }
+
+    public bool GlobalQueryEnabled { get; set; }
 
     /// <summary>
     /// Used only to save the state of the plugin in settings

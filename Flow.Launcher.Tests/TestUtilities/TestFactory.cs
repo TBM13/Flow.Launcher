@@ -36,6 +36,7 @@ internal static class TestFactory
         string name = "Test Plugin",
         IPlugin? plugin = null,
         List<string>? actionKeywords = null,
+        bool globalQueryEnabled = false,
         bool disabled = false,
         string icoPath = "test.png") => new()
     {
@@ -44,7 +45,8 @@ internal static class TestFactory
         Author = "Test",
         Version = "1.0.0",
         Description = "Test plugin",
-        ActionKeywords = actionKeywords ?? ["*"],
+        ActionKeywords = actionKeywords ?? [],
+        GlobalQueryEnabled = globalQueryEnabled,
         IcoPath = icoPath,
         Plugin = plugin ?? new StubPlugin(),
         Disabled = disabled

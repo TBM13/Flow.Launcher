@@ -14,7 +14,8 @@ public partial class ActionKeywords
     public ActionKeywords(
         PluginViewModel pluginViewModel,
         PluginManager pluginManager,
-        IReadOnlyList<string> defaultActionKeywords)
+        IReadOnlyList<string> defaultActionKeywords,
+        bool defaultGlobalQueryEnabled)
     {
         InitializeComponent();
         WindowHelper.CloakUntilRendered(this);
@@ -24,7 +25,8 @@ public partial class ActionKeywords
             pluginViewModel.PluginMetadata,
             pluginViewModel.Image,
             pluginManager,
-            defaultActionKeywords);
+            defaultActionKeywords,
+            defaultGlobalQueryEnabled);
         DataContext = _viewModel;
     }
 

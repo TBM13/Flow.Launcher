@@ -109,7 +109,17 @@ public class PluginViewModelTests
             pluginSettings);
 
         Assert.True(vm.HasActionKeywords);
+        Assert.True(vm.HasSpecificActionKeywords);
+        Assert.False(vm.IsGlobalQueryEnabled);
         Assert.Equal("kw1 kw2", vm.ActionKeywordsText);
+
+        plugin.GlobalQueryEnabled = true;
+        plugin.ActionKeywords.Clear();
+        vm.OnActionKeywordsTextChanged();
+        Assert.True(vm.HasActionKeywords);
+        Assert.False(vm.HasSpecificActionKeywords);
+        Assert.True(vm.IsGlobalQueryEnabled);
+        Assert.Equal(string.Empty, vm.ActionKeywordsText);
 
         vm.PluginState = false;
         Assert.True(plugin.Disabled);

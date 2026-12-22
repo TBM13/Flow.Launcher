@@ -3,7 +3,6 @@ using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Flow.Launcher.Core.Plugin;
-using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.Plugins;
 
 namespace Flow.Launcher.ViewModel;
@@ -13,6 +12,7 @@ public partial class ActionKeywordsViewModel : ObservableObject
     private readonly PluginMetadata _plugin;
     private readonly PluginManager _pluginManager;
     private readonly List<string> _defaultActionKeywords;
+    private readonly bool _defaultGlobalQueryEnabled;
     private string? _pendingInputError;
 
     public string PluginName => _plugin.Name;
@@ -38,7 +38,7 @@ public partial class ActionKeywordsViewModel : ObservableObject
         ? "No specific keywords — runs on all queries."
         : "Add at least one keyword or enable global search.";
 
-    public bool HasDefaults => _defaultActionKeywords.Count > 0;
+    public bool HasDefaults => _defaultGlobalQueryEnabled || _defaultActionKeywords.Count > 0;
 
     public bool CanSave
     {
@@ -58,12 +58,16 @@ public partial class ActionKeywordsViewModel : ObservableObject
         PluginMetadata plugin,
         ImageSource pluginIcon,
         PluginManager pluginManager,
-        IReadOnlyList<string> defaultActionKeywords)
+        IReadOnlyList<string> defaultActionKeywords,
+        bool defaultGlobalQueryEnabled)
     {
         _plugin = plugin;
         PluginIcon = pluginIcon;
         _pluginManager = pluginManager;
-        _defaultActionKeywords = [.. defaultActionKeywords.Distinct(StringComparer.Ordinal)];
+        _defaultActionKeywords = [.. defaultActionKeywords
+            .Where(static k => !string.IsNullOrWhiteSpace(k))
+            .Distinct(StringComparer.Ordinal)];
+        _defaultGlobalQueryEnabled = defaultGlobalQueryEnabled;
 
         Keywords.CollectionChanged += (_, _) =>
         {
@@ -72,7 +76,7 @@ public partial class ActionKeywordsViewModel : ObservableObject
             UpdateState();
         };
 
-        ApplyKeywords(_plugin.ActionKeywords);
+        ApplyTriggers(_plugin.GlobalQueryEnabled, _plugin.ActionKeywords);
         UpdateState();
     }
 
@@ -87,16 +91,14 @@ public partial class ActionKeywordsViewModel : ObservableObject
         UpdateState();
     }
 
-    private void ApplyKeywords(IEnumerable<string> keywords)
+    private void ApplyTriggers(bool isGlobal, IEnumerable<string> keywords)
     {
-        IsGlobal = false;
+        IsGlobal = isGlobal;
         Keywords.Clear();
 
         foreach (string keyword in keywords.Distinct(StringComparer.Ordinal))
         {
-            if (keyword == Query.GlobalPluginWildcard)
-                IsGlobal = true;
-            else if (!string.IsNullOrWhiteSpace(keyword))
+            if (!string.IsNullOrWhiteSpace(keyword))
                 Keywords.Add(keyword);
         }
     }
@@ -109,9 +111,6 @@ public partial class ActionKeywordsViewModel : ObservableObject
     {
         foreach (string token in tokens)
         {
-            if (token == Query.GlobalPluginWildcard)
-                return $"'{Query.GlobalPluginWildcard}' is reserved for global queries. Use the toggle above instead.";
-
             PluginMetadata? owner = _pluginManager.GetPluginForActionKeyword(token);
             if (owner is not null && owner.ID != _plugin.ID)
                 return $"'{token}' is already used by {owner.Name}.";
@@ -127,7 +126,7 @@ public partial class ActionKeywordsViewModel : ObservableObject
     {
         foreach (string token in tokens)
         {
-            if (token != Query.GlobalPluginWildcard && !Keywords.Contains(token, StringComparer.Ordinal))
+            if (!Keywords.Contains(token, StringComparer.Ordinal))
                 return true;
         }
 
@@ -195,31 +194,25 @@ public partial class ActionKeywordsViewModel : ObservableObject
 
     private bool CanReset()
     {
-        if (_defaultActionKeywords.Count == 0)
+        if (!HasDefaults)
             return false;
 
+        if (IsGlobal != _defaultGlobalQueryEnabled)
+            return true;
+
         HashSet<string> defaults = new(_defaultActionKeywords, StringComparer.Ordinal);
-        HashSet<string> current = BuildCurrentKeywordSet();
-        return !defaults.SetEquals(current);
+        return !defaults.SetEquals(Keywords);
     }
 
     [RelayCommand(CanExecute = nameof(CanReset))]
     private void Reset()
     {
-        if (_defaultActionKeywords.Count == 0)
+        if (!HasDefaults)
             return;
 
         NewKeywordText = string.Empty;
-        ApplyKeywords(_defaultActionKeywords);
+        ApplyTriggers(_defaultGlobalQueryEnabled, _defaultActionKeywords);
         UpdateState();
-    }
-
-    private HashSet<string> BuildCurrentKeywordSet()
-    {
-        HashSet<string> set = new(Keywords, StringComparer.Ordinal);
-        if (IsGlobal)
-            set.Add(Query.GlobalPluginWildcard);
-        return set;
     }
 
     /// <summary>
@@ -253,10 +246,7 @@ public partial class ActionKeywordsViewModel : ObservableObject
             return false;
         }
 
-        List<string> newActionKeywords = [];
-        if (IsGlobal)
-            newActionKeywords.Add(Query.GlobalPluginWildcard);
-        newActionKeywords.AddRange(Keywords);
+        List<string> newActionKeywords = [.. Keywords];
 
         List<string> oldActionKeywords = _plugin.ActionKeywords;
         List<string> added = [.. newActionKeywords.Except(oldActionKeywords, StringComparer.Ordinal)];
@@ -277,6 +267,9 @@ public partial class ActionKeywordsViewModel : ObservableObject
 
         foreach (string actionKeyword in added)
             _pluginManager.AddActionKeyword(_plugin.ID, actionKeyword);
+
+        if (_plugin.GlobalQueryEnabled != IsGlobal)
+            _pluginManager.SetGlobalQueryEnabled(_plugin.ID, IsGlobal);
 
         return true;
     }

@@ -591,8 +591,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     return;
                 }
 
-                string homeKeyword = homePlugin.ActionKeywords.FirstOrDefault(static k => k != PluginSDK.Query.GlobalPluginWildcard)
-                    ?? string.Empty;
+                string homeKeyword = homePlugin.ActionKeywords.FirstOrDefault() ?? string.Empty;
                 query = new Query
                 {
                     OriginalQuery = homeKeyword,

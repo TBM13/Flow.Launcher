@@ -32,7 +32,8 @@ public class HotkeyManagerTests
         Author = "Test",
         Version = "1.0.0",
         Description = "Test",
-        ActionKeywords = ["*"],
+        ActionKeywords = [],
+        GlobalQueryEnabled = true,
         IcoPath = "test.png",
         Plugin = plugin,
         Disabled = disabled

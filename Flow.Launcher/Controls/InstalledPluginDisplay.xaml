@@ -47,10 +47,31 @@
                             Margin="0 -4.5 0 -4.5"
                             HorizontalAlignment="Right"
                             Command="{Binding SetActionKeywordsCommand}"
-                            Content="{Binding ActionKeywordsText}"
                             DockPanel.Dock="Right"
                             FontWeight="Bold"
-                            ToolTip="Change Action Keywords" />
+                            ToolTip="Change Action Keywords">
+                            <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                                <pluginsdk:FontIcon
+                                    FontSize="13"
+                                    Glyph="&#xe774;"
+                                    Visibility="{Binding IsGlobalQueryEnabled, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <pluginsdk:FontIcon.Style>
+                                        <Style TargetType="pluginsdk:FontIcon">
+                                            <Setter Property="Margin" Value="0" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasSpecificActionKeywords}" Value="True">
+                                                    <Setter Property="Margin" Value="0 0 6 0" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </pluginsdk:FontIcon.Style>
+                                </pluginsdk:FontIcon>
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Text="{Binding ActionKeywordsText}"
+                                    Visibility="{Binding HasSpecificActionKeywords, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            </StackPanel>
+                        </Button>
                     </DockPanel>
 
                     <!--  Plugin hotkeys  -->

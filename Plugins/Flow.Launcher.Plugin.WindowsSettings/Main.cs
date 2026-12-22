@@ -12,7 +12,8 @@ public static class PluginMetadataDefinition
     public static readonly PluginMetadata Metadata = new()
     {
         ID = "5b1ac9a65f5a4717980d1b2a743b9855",
-        ActionKeywords = ["*", "cfg"],
+        ActionKeywords = ["cfg"],
+        GlobalQueryEnabled = true,
         Name = "Windows Settings",
         Description = "List and search Windows 11 settings.",
         Author = "TBM13",

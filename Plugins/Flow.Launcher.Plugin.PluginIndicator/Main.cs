@@ -45,10 +45,6 @@ public class Main : IPlugin
             {
                 token.ThrowIfCancellationRequested();
 
-                // Skip global keywords
-                if (keyword == PluginSDK.Query.GlobalPluginWildcard)
-                    continue;
-
                 // Filter results with search term
                 bool addSelectedCount = false;
                 int score = 0;

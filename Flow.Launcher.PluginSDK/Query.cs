@@ -6,11 +6,6 @@
 public record Query
 {
     /// <summary>
-    /// Plugins whose action keyword is this will be queried on every search.
-    /// </summary>
-    public const string GlobalPluginWildcard = "*";
-
-    /// <summary>
     /// The original query, exactly what the user typed into the search box.
     /// </summary>
     public required string OriginalQuery { get; init; }

@@ -7,15 +7,16 @@ namespace Flow.Launcher.Tests.Plugins.PluginIndicator;
 public class PluginIndicatorTests
 {
     [Fact]
-    public async Task QueryAsync_SkipsDisabledAndGlobalWildcards_AndMatchesByKeywordOrName()
+    public async Task QueryAsync_SkipsDisabled_IncludesAsteriskKeyword_AndMatchesByKeywordOrName()
     {
         FakePluginAPI plugins = new();
         FakeLauncherAPI launcher = new();
         plugins.InitializedPlugins.AddRange(
         [
             TestFactory.CreateMetadata("p1", "Process Killer", actionKeywords: ["kill"]),
-            TestFactory.CreateMetadata("p2", "Windows Settings", actionKeywords: ["*", "cfg"]),
-            TestFactory.CreateMetadata("p3", "Disabled Plugin", actionKeywords: ["dis"], disabled: true)
+            TestFactory.CreateMetadata("p2", "Windows Settings", actionKeywords: ["cfg"], globalQueryEnabled: true),
+            TestFactory.CreateMetadata("p3", "Star Plugin", actionKeywords: ["*"]),
+            TestFactory.CreateMetadata("p4", "Disabled Plugin", actionKeywords: ["dis"], disabled: true)
         ]);
 
         Main plugin = new();
@@ -23,10 +24,11 @@ public class PluginIndicatorTests
 
         CancellationToken ct = TestContext.Current.CancellationToken;
         List<Result> all = await plugin.QueryAsync(TestFactory.CreateQuery("", "?"), ct).ToListAsync(ct);
-        Assert.Equal(2, all.Count);
+        Assert.Equal(3, all.Count);
         Assert.Contains(all, r => r.Title == "kill" && !r.AddSelectedCount);
         Assert.Contains(all, r => r.Title == "cfg" && !r.AddSelectedCount);
-        Assert.DoesNotContain(all, r => r.Title is "*" or "dis");
+        Assert.Contains(all, r => r.Title == "*" && !r.AddSelectedCount);
+        Assert.DoesNotContain(all, r => r.Title == "dis");
 
         List<Result> matchedByName = await plugin.QueryAsync(TestFactory.CreateQuery("killer"), ct).ToListAsync(ct);
         Result killerResult = Assert.Single(matchedByName);

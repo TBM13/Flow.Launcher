@@ -17,6 +17,7 @@ public class PluginManagerTests
         string name,
         IPlugin plugin,
         List<string>? actionKeywords = null,
+        bool globalQueryEnabled = false,
         bool disabled = false)
     {
         return new PluginMetadata
@@ -26,7 +27,8 @@ public class PluginManagerTests
             Author = "Test",
             Version = "1.0.0",
             Description = "Test plugin",
-            ActionKeywords = actionKeywords ?? [Query.GlobalPluginWildcard],
+            ActionKeywords = actionKeywords ?? [],
+            GlobalQueryEnabled = globalQueryEnabled,
             Plugin = plugin,
             IcoPath = "test.png",
             Disabled = disabled,
@@ -213,12 +215,13 @@ public class PluginManagerTests
     [Fact]
     public async Task ActionKeywords_BuildQueryRoutingAndMutationsWorkCorrectly()
     {
-        PluginMetadata globalMeta = CreateMetadata("global", "Global", new TestPlugin(), [Query.GlobalPluginWildcard]);
+        PluginMetadata globalMeta = CreateMetadata("global", "Global", new TestPlugin(), [], globalQueryEnabled: true);
         PluginMetadata symbolMeta = CreateMetadata("sys", "Sys", new TestPlugin(), [">"]);
+        PluginMetadata wildcardMeta = CreateMetadata("star", "Star", new TestPlugin(), ["*"]);
         PluginMetadata kwMeta = CreateMetadata("kill", "Kill", new TestPlugin(), ["kill"]);
 
         PluginsSettings settings = new();
-        await using PluginManager manager = new(NullLoggerFactory.Instance, [globalMeta, symbolMeta, kwMeta]);
+        await using PluginManager manager = new(NullLoggerFactory.Instance, [globalMeta, symbolMeta, wildcardMeta, kwMeta]);
         manager.LoadPlugins(settings);
         await manager.InitializePluginsAsync();
 
@@ -233,6 +236,14 @@ public class PluginManagerTests
         Assert.Equal("shut", symbolQuery.Search);
         Assert.Single(manager.ValidPluginsForQuery(symbolQuery));
         Assert.Equal("sys", manager.ValidPluginsForQuery(symbolQuery)[0].ID);
+
+        // '*' is now a normal, un-reserved action keyword
+        Assert.True(manager.ActionKeywordRegistered("*"));
+        Assert.Same(wildcardMeta, manager.GetPluginForActionKeyword("*"));
+        Query starQuery = manager.BuildQuery("* foo", isReQuery: false);
+        Assert.Equal("*", starQuery.ActionKeyword);
+        Assert.Equal("foo", starQuery.Search);
+        Assert.Same(wildcardMeta, Assert.Single(manager.ValidPluginsForQuery(starQuery)));
 
         manager.AddActionKeyword("kill", "pk");
         Assert.True(manager.ActionKeywordRegistered("pk"));
@@ -249,6 +260,65 @@ public class PluginManagerTests
         Assert.False(manager.ActionKeywordRegistered("pk"));
         Assert.DoesNotContain("pk", kwMeta.ActionKeywords);
         Assert.DoesNotContain("pk", settings.GetPluginSettings("kill")!.ActionKeywords);
+
+        manager.SetGlobalQueryEnabled("kill", true);
+        Assert.True(kwMeta.GlobalQueryEnabled);
+        Assert.True(settings.GetPluginSettings("kill")!.GlobalQueryEnabled);
+        Assert.False(settings.GetPluginSettings("kill")!.DefaultGlobalQueryEnabled);
+        Assert.Equal(["global", "kill"], manager.ValidPluginsForQuery(globalQuery).Select(static p => p.ID));
+
+        manager.SetGlobalQueryEnabled("kill", false);
+        Assert.False(kwMeta.GlobalQueryEnabled);
+        Assert.False(settings.GetPluginSettings("kill")!.GlobalQueryEnabled);
+        Assert.Equal(["global"], manager.ValidPluginsForQuery(globalQuery).Select(static p => p.ID));
+    }
+
+    [Fact]
+    public void UpdatePluginSettings_PreservesGlobalOnlyAndFallsBackWhenBothEmpty()
+    {
+        PluginMetadata globalOnly = CreateMetadata("g", "GlobalOnly", new TestPlugin(), [], globalQueryEnabled: true);
+        PluginMetadata withDefaultKw = CreateMetadata("k", "WithKw", new TestPlugin(), ["kw"], globalQueryEnabled: false);
+        PluginMetadata nonQuery = CreateMetadata("n", "NonQuery", new TestPlugin(), [], globalQueryEnabled: false);
+
+        PluginsSettings settings = new()
+        {
+            Plugins =
+            {
+                ["g"] = new Flow.Launcher.Core.UserSettings.Plugin
+                {
+                    ID = "g",
+                    Name = "GlobalOnly",
+                    Version = "1.0.0",
+                    ActionKeywords = [],
+                    GlobalQueryEnabled = true
+                },
+                ["k"] = new Flow.Launcher.Core.UserSettings.Plugin
+                {
+                    ID = "k",
+                    Name = "WithKw",
+                    Version = "1.0.0",
+                    ActionKeywords = [],
+                    GlobalQueryEnabled = false
+                }
+            }
+        };
+
+        settings.UpdatePluginSettings([globalOnly, withDefaultKw, nonQuery]);
+
+        // Global-only with empty ActionKeywords is valid and preserved
+        Assert.True(globalOnly.GlobalQueryEnabled);
+        Assert.Empty(globalOnly.ActionKeywords);
+        Assert.True(settings.GetPluginSettings("g")!.DefaultGlobalQueryEnabled);
+
+        // Both empty and global disabled falls back to defaults
+        Assert.False(withDefaultKw.GlobalQueryEnabled);
+        Assert.Equal(["kw"], withDefaultKw.ActionKeywords);
+        Assert.Equal(["kw"], settings.GetPluginSettings("k")!.ActionKeywords);
+
+        // New plugin without settings gets defaults from metadata (default false)
+        Assert.False(nonQuery.GlobalQueryEnabled);
+        Assert.Empty(nonQuery.ActionKeywords);
+        Assert.False(settings.GetPluginSettings("n")!.GlobalQueryEnabled);
     }
 
     [Fact]

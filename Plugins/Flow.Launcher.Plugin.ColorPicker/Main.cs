@@ -21,7 +21,8 @@ public static class PluginMetadataDefinition
     public static readonly PluginMetadata Metadata = new()
     {
         ID = "c4b9e7a28d314f65a1e09c3b2f8d4e17",
-        ActionKeywords = ["*", "color"],
+        ActionKeywords = ["color"],
+        GlobalQueryEnabled = true,
         Name = "Color Picker",
         Description = "Pick colors from anywhere on screen, preview colors, and convert between color formats.",
         Author = "TBM13",

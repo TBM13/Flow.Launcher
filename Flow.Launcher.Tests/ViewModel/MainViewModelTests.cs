@@ -75,6 +75,7 @@ public class MainViewModelTests
         PluginMetadata firstPlugin = TestFactory.CreateMetadata(
             id: "p-first",
             name: "First",
+            globalQueryEnabled: true,
             plugin: new ContextMenuTestPlugin(_ =>
             [
                 new Result { Title = "FirstLow", Score = 10 },
@@ -84,6 +85,7 @@ public class MainViewModelTests
         PluginMetadata secondPlugin = TestFactory.CreateMetadata(
             id: "p-second",
             name: "Second",
+            globalQueryEnabled: true,
             plugin: new ContextMenuTestPlugin(_ => [new Result { Title = "SecondPerfect", Score = 1000 }]));
 
         var (vm, _, _, _) = await CreateViewModelAsync(firstPlugin, secondPlugin);
@@ -145,6 +147,7 @@ public class MainViewModelTests
         PluginMetadata plugin = TestFactory.CreateMetadata(
             id: "p1",
             name: "Files",
+            globalQueryEnabled: true,
             plugin: new ContextMenuTestPlugin(
                 _ => [new Result { Title = "Report.pdf", SubTitle = @"C:\Report.pdf" }],
                 _ =>
@@ -217,6 +220,7 @@ public class MainViewModelTests
         PluginMetadata plugin = TestFactory.CreateMetadata(
             id: "p1",
             name: "CopyPlugin",
+            globalQueryEnabled: true,
             plugin: new ContextMenuTestPlugin(_ => [new Result { Title = "Item", CopyText = "copied-value" }]));
 
         var (vm, settings, _, copied) = await CreateViewModelAsync(plugin);
@@ -263,11 +267,13 @@ public class MainViewModelTests
         PluginMetadata firstPlugin = TestFactory.CreateMetadata(
             id: "p-first",
             name: "First",
+            globalQueryEnabled: true,
             plugin: new ContextMenuTestPlugin(_ => [new Result { Title = "First", Score = -5 }]));
 
         PluginMetadata secondPlugin = TestFactory.CreateMetadata(
             id: "p-second",
             name: "Second",
+            globalQueryEnabled: true,
             plugin: new ContextMenuTestPlugin(_ =>
             [
                 new Result { Title = "SecondFirst", Score = 10 },
@@ -326,7 +332,8 @@ public class MainViewModelTests
         PluginMetadata keywordPlugin = TestFactory.CreateMetadata(
             id: "p-kw",
             name: "KeywordPlugin",
-            actionKeywords: ["*", "cfg"],
+            actionKeywords: ["cfg"],
+            globalQueryEnabled: true,
             plugin: new ContextMenuTestPlugin(q =>
             {
                 capturedKeywordQuery = q;
@@ -336,7 +343,8 @@ public class MainViewModelTests
         PluginMetadata globalOnlyPlugin = TestFactory.CreateMetadata(
             id: "p-global",
             name: "GlobalPlugin",
-            actionKeywords: ["*"],
+            actionKeywords: [],
+            globalQueryEnabled: true,
             plugin: new ContextMenuTestPlugin(q =>
             {
                 capturedGlobalQuery = q;

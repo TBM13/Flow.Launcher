@@ -16,7 +16,8 @@ public static class PluginMetadataDefinition
     public static readonly PluginMetadata Metadata = new()
     {
         ID = "999fc3a66fe54b7cbbba439d8e835efe",
-        ActionKeywords = ["*"],
+        ActionKeywords = [],
+        GlobalQueryEnabled = true,
         Name = "Calculator",
         Description = "Perform basic mathematical calculations and bitwise operations.",
         Author = "TBM13",

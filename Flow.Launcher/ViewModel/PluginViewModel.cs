@@ -64,7 +64,9 @@ public partial class PluginViewModel : ObservableObject, IDisposable
 
     public string Version => "Version " + PluginMetadata.Version;
     public string ActionKeywordsText => string.Join(' ', PluginMetadata.ActionKeywords);
-    public bool HasActionKeywords => PluginMetadata.ActionKeywords.Count > 0;
+    public bool HasSpecificActionKeywords => PluginMetadata.ActionKeywords.Count > 0;
+    public bool IsGlobalQueryEnabled => PluginMetadata.GlobalQueryEnabled;
+    public bool HasActionKeywords => PluginMetadata.GlobalQueryEnabled || PluginMetadata.ActionKeywords.Count > 0;
 
     public PluginViewModel(
         Logger<PluginViewModel> logger,
@@ -199,13 +201,20 @@ public partial class PluginViewModel : ObservableObject, IDisposable
     public void OnActionKeywordsTextChanged()
     {
         OnPropertyChanged(nameof(ActionKeywordsText));
+        OnPropertyChanged(nameof(HasSpecificActionKeywords));
+        OnPropertyChanged(nameof(IsGlobalQueryEnabled));
+        OnPropertyChanged(nameof(HasActionKeywords));
     }
 
     [RelayCommand]
     private void SetActionKeywords()
     {
         Window? owner = Application.Current?.Windows.OfType<Window>().FirstOrDefault(static w => w.IsActive);
-        ActionKeywords changeKeywordsWindow = new(this, _pluginManager, _pluginSettingsObj.DefaultActionKeywords)
+        ActionKeywords changeKeywordsWindow = new(
+            this,
+            _pluginManager,
+            _pluginSettingsObj.DefaultActionKeywords,
+            _pluginSettingsObj.DefaultGlobalQueryEnabled)
         {
             Owner = owner
         };

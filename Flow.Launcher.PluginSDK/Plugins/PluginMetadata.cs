@@ -15,6 +15,11 @@ public record PluginMetadata
     public required IPlugin Plugin { get; init; }
 
     /// <summary>
+    /// Whether the plugin is enabled on global queries.
+    /// </summary>
+    public bool GlobalQueryEnabled { get; set; }
+
+    /// <summary>
     /// Whether the plugin is disabled.
     /// </summary>
     public bool Disabled { get; set; }
