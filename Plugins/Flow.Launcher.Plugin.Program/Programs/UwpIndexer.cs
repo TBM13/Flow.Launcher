@@ -24,10 +24,15 @@ internal static class UwpIndexer
 
     internal static bool IsSupported => Environment.OSVersion.Version.Major >= 10;
 
-    internal static UwpProgram[] IndexAll(Settings.Settings settings, PluginInitContext? context = null)
+    internal static UwpProgram[] IndexAll(
+        Settings.Settings settings,
+        PluginInitContext? context = null,
+        CancellationToken cancellationToken = default)
     {
         if (!settings.EnableUWP || !IsSupported)
             return [];
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         string? userSid;
         using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
@@ -44,7 +49,8 @@ internal static class UwpIndexer
         [
             .. packages
                 .AsParallel()
-                .SelectMany(p => ExtractProgramsFromPackage(p, context))
+                .WithCancellation(cancellationToken)
+                .SelectMany(p => ExtractProgramsFromPackage(p, context, cancellationToken))
                 .DistinctBy(p => p.UniqueIdentifier, StringComparer.OrdinalIgnoreCase)
         ];
     }
@@ -77,8 +83,12 @@ internal static class UwpIndexer
         }
     }
 
-    private static IEnumerable<UwpProgram> ExtractProgramsFromPackage(Package package, PluginInitContext? context)
+    private static IEnumerable<UwpProgram> ExtractProgramsFromPackage(
+        Package package,
+        PluginInitContext? context,
+        CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         IReadOnlyList<AppListEntry> appEntries;
         string location;
         try
@@ -110,6 +120,7 @@ internal static class UwpIndexer
         List<UwpProgram> result = new(appEntries.Count);
         foreach (AppListEntry entry in appEntries)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
                 string userModelId = entry.AppUserModelId;

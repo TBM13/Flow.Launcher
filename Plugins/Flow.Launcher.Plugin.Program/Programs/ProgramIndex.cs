@@ -137,25 +137,30 @@ internal sealed class ProgramIndex : IAsyncDisposable
 
                 if (includeUwp)
                 {
+                    ct.ThrowIfCancellationRequested();
                     UwpProgram[] uwps = await Task.Run(
-                        () => UwpIndexer.IndexAll(_settings, _context),
+                        () => UwpIndexer.IndexAll(_settings, _context, ct),
                         ct).ConfigureAwait(false);
 
+                    ct.ThrowIfCancellationRequested();
                     _uwpCache.Programs = uwps;
                     _context.Storage.SaveCache<UwpProgramCache>(UwpCacheName, cacheDir);
                 }
 
                 if (includeWin32)
                 {
+                    ct.ThrowIfCancellationRequested();
                     UwpProgram[] currentUwps = _uwpCache.Programs;
                     Win32Program[] win32s = await Task.Run(
-                        () => Win32Indexer.IndexAll(_settings, currentUwps, _context),
+                        () => Win32Indexer.IndexAll(_settings, currentUwps, _context, ct),
                         ct).ConfigureAwait(false);
 
+                    ct.ThrowIfCancellationRequested();
                     _win32Cache.Programs = win32s;
                     _context.Storage.SaveCache<Win32ProgramCache>(Win32CacheName, cacheDir);
                 }
 
+                ct.ThrowIfCancellationRequested();
                 _settings.LastIndexTime = DateTime.Now;
                 _context.Storage.SaveSettings<Settings.Settings>();
                 RebuildActivePrograms();

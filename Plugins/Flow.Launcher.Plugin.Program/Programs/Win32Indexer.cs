@@ -48,8 +48,11 @@ internal static class Win32Indexer
     internal static Win32Program[] IndexAll(
         Settings.Settings settings,
         IReadOnlyList<UwpProgram> uwpPrograms,
-        PluginInitContext? context = null)
+        PluginInitContext? context = null,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         HashSet<string> extensions = settings.GetAllExtensions();
         Dictionary<string, (string FullPath, SourceKind Kind)> candidates = new(StringComparer.OrdinalIgnoreCase);
 
@@ -60,8 +63,10 @@ internal static class Win32Indexer
 
         foreach (string dir in customDirs)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             foreach (string filePath in EnumerateFilesInDirectory(dir, extensions, recursive: true))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 AddCandidate(candidates, filePath, SourceKind.CustomDirectory);
             }
         }
@@ -71,8 +76,10 @@ internal static class Win32Indexer
             string[] startupPaths = GetStartupPaths();
             foreach (string dir in GetStartMenuPaths())
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 foreach (string filePath in EnumerateFilesInDirectory(dir, extensions, recursive: true))
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (!startupPaths.Any(startup => PathContainsOrEquals(startup, filePath)))
                     {
                         AddCandidate(candidates, filePath, SourceKind.StartMenu);
@@ -83,7 +90,8 @@ internal static class Win32Indexer
 
         if (settings.EnableRegistrySource)
         {
-            foreach (string filePath in EnumerateAppPathsFromRegistry(extensions, context))
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (string filePath in EnumerateAppPathsFromRegistry(extensions, context, cancellationToken))
             {
                 AddCandidate(candidates, filePath, SourceKind.Registry);
             }
@@ -91,8 +99,10 @@ internal static class Win32Indexer
 
         if (settings.EnablePathSource)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             foreach (string filePath in EnumeratePathDirectories(extensions, customDirs))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 AddCandidate(candidates, filePath, SourceKind.Path);
             }
         }
@@ -114,6 +124,7 @@ internal static class Win32Indexer
 
         (Win32Program Program, SourceKind Kind)[] parsed = candidates.Values
             .AsParallel()
+            .WithCancellation(cancellationToken)
             .Select(entry => (Program: CreateFromPath(entry.FullPath, context), entry.Kind))
             .Where(x => x.Program is not null && !IsDuplicatedUwpProgram(x.Program, uwpLocations, uwpNames))
             .Select(x => (x.Program!, x.Kind))
@@ -452,7 +463,8 @@ internal static class Win32Indexer
 
     private static IEnumerable<string> EnumerateAppPathsFromRegistry(
         HashSet<string> extensions,
-        PluginInitContext? context)
+        PluginInitContext? context,
+        CancellationToken cancellationToken)
     {
         HashSet<string>.AlternateLookup<ReadOnlySpan<char>> extLookup = extensions.GetAlternateLookup<ReadOnlySpan<char>>();
         List<string> paths = [];
@@ -470,6 +482,7 @@ internal static class Win32Indexer
 
                 foreach (string subKeyName in appPathsKey.GetSubKeyNames())
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     try
                     {
                         using RegistryKey? subKey = appPathsKey.OpenSubKey(subKeyName);

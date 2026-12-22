@@ -542,24 +542,27 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
         if (Interlocked.Exchange(ref _disposed, true))
             return;
 
-        Task[] disposeTasks = [.. _entries
+        (string Name, Task Task)[] disposeEntries = [.. _entries
             .Where(e => e.State != PluginInitState.Uninitialized)
-            .Select(e => DisposePluginAsync(e.Metadata.Plugin))];
+            .Select(e => (e.Metadata.Name, DisposePluginAsync(e.Metadata.Plugin)))];
 
-        if (disposeTasks.Length == 0)
+        if (disposeEntries.Length == 0)
             return;
 
-        _logger.LogInfo($"Disposing {disposeTasks.Length} plugins");
-        Task allDisposedTask = Task.WhenAll(disposeTasks);
+        _logger.LogInfo($"Disposing {disposeEntries.Length} plugins");
+        Task allDisposedTask = Task.WhenAll(disposeEntries.Select(static e => e.Task));
         try
         {
             await allDisposedTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
-            _logger.LogWarn($"One or more plugins timed out during disposal");
+            string timedOutPlugins = string.Join(", ", disposeEntries
+                .Where(static e => !e.Task.IsCompleted)
+                .Select(static e => e.Name));
+            _logger.LogWarn($"One or more plugins timed out during disposal: {timedOutPlugins}");
             _ = allDisposedTask.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
-            foreach (Task disposeTask in disposeTasks)
+            foreach ((_, Task disposeTask) in disposeEntries)
             {
                 if (!disposeTask.IsCompleted)
                     _ = disposeTask.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
@@ -570,9 +573,9 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
             // Faulted plugin exceptions are aggregated and logged below.
         }
 
-        List<Exception> exceptions = [.. disposeTasks
-            .Where(t => t.IsFaulted && t.Exception is not null)
-            .SelectMany(t => t.Exception!.InnerExceptions)];
+        List<Exception> exceptions = [.. disposeEntries
+            .Where(static e => e.Task.IsFaulted && e.Task.Exception is not null)
+            .SelectMany(static e => e.Task.Exception!.InnerExceptions)];
 
         if (exceptions.Count > 0)
         {

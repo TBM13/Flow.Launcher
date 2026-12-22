@@ -136,7 +136,16 @@ public partial class App : Application
                 return 1;
             }
 
-            return application.Run();
+            try
+            {
+                return application.Run();
+            }
+            finally
+            {
+                // Run after WPF shuts down the dispatcher so Dispatcher.HasShutdownStarted is true
+                // and plugins checking it (or awaiting without ConfigureAwait(false)) cannot deadlock shutdown.
+                Task.Run(application.CleanUpAndFlushAsync).GetAwaiter().GetResult();
+            }
         }
         finally
         {
@@ -528,8 +537,6 @@ public partial class App : Application
     {
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         _logger?.LogInfo($"Exiting -------------------------------------------------------");
-        // Run off the WPF UI SynchronizationContext so plugins awaiting without ConfigureAwait(false) cannot deadlock shutdown
-        Task.Run(CleanUpAndFlushAsync).GetAwaiter().GetResult();
         base.OnExit(e);
     }
 
