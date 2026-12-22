@@ -6,7 +6,6 @@
     xmlns:local="clr-namespace:Flow.Launcher.Settings.Pages"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:pluginsdk="http://schemas.flowlauncher.com/pluginsdk"
-    xmlns:settings="clr-namespace:Flow.Launcher.Core.Settings;assembly=Flow.Launcher.Core"
     d:DataContext="{d:DesignInstance local:SettingsGeneralViewModel}"
     d:DesignHeight="450"
     d:DesignWidth="800"
@@ -36,70 +35,10 @@
             <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowTaskbarWhenOpened}" />
         </pluginsdk:SettingsCard>
 
-        <pluginsdk:SettingsCard Margin="0 4 0 0" Header="Search Window Location">
-            <pluginsdk:SettingsCard.HeaderIcon>
-                <pluginsdk:FontIcon Glyph="&#xe7f4;" />
-            </pluginsdk:SettingsCard.HeaderIcon>
-            <StackPanel Orientation="Horizontal">
-                <ComboBox
-                    MinWidth="220"
-                    ItemsSource="{Binding DisplayItems}"
-                    SelectedValue="{Binding Settings.Display}"
-                    SelectedValuePath="Value" />
-                <ComboBox
-                    MinWidth="100"
-                    Margin="18 0 0 0"
-                    ItemsSource="{Binding ScreenNumbers}"
-                    SelectedValue="{Binding Settings.DisplayNumber}"
-                    Visibility="{Binding Settings.Display, Converter={StaticResource VisibleWhenEquals}, ConverterParameter={x:Static settings:DisplayType.Custom}}" />
-            </StackPanel>
-        </pluginsdk:SettingsCard>
-
-        <pluginsdk:SettingsCard
-            Margin="0 4 0 0"
-            Header="Search Window Position on Monitor"
-            Visibility="{Binding Settings.Display, Converter={StaticResource CollapsedWhenEquals}, ConverterParameter={x:Static settings:DisplayType.RememberLastDisplay}}">
-            <pluginsdk:SettingsCard.HeaderIcon>
-                <pluginsdk:FontIcon Glyph="&#xe7f4;" />
-            </pluginsdk:SettingsCard.HeaderIcon>
-
-            <StackPanel Orientation="Horizontal">
-                <ComboBox
-                    MinWidth="160"
-                    ItemsSource="{Binding DisplayPositionItems}"
-                    SelectedValue="{Binding Settings.DisplayPosition}"
-                    SelectedValuePath="Value" />
-
-                <StackPanel
-                    Margin="18 0 0 0"
-                    Orientation="Horizontal"
-                    Visibility="{Binding Settings.DisplayPosition, Converter={StaticResource VisibleWhenEquals}, ConverterParameter={x:Static settings:DisplayPosition.Custom}}">
-
-                    <TextBox MinWidth="80" Text="{Binding Settings.CustomDisplayPositionLeft}" />
-                    <TextBlock Margin="10 0 10 0" Text="x" />
-                    <TextBox
-                        MinWidth="80"
-                        Text="{Binding Settings.CustomDisplayPositionTop}"
-                        TextWrapping="NoWrap" />
-                </StackPanel>
-            </StackPanel>
-        </pluginsdk:SettingsCard>
-
         <pluginsdk:SettingsCard
             Margin="0 14 0 0"
-            Description="{Binding AlwaysPreviewDescription}"
-            Header="Always Preview">
-            <pluginsdk:SettingsCard.HeaderIcon>
-                <pluginsdk:FontIcon Glyph="&#xe8a1;" />
-            </pluginsdk:SettingsCard.HeaderIcon>
-
-            <pluginsdk:ToggleSwitch IsOn="{Binding Settings.AlwaysPreview}" />
-        </pluginsdk:SettingsCard>
-
-        <pluginsdk:SettingsCard
-            Margin="0 4 0 0"
-            Description="Show/Hide previous results when Flow Launcher is reactivated."
-            Header="Last Query Style">
+            Description="Choose what happens to the previous query when Flow Launcher reopens."
+            Header="Last query behavior">
             <ComboBox
                 MinWidth="210"
                 ItemsSource="{Binding LastQueryModeItems}"

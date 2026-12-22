@@ -5,21 +5,21 @@ namespace Flow.Launcher.Core.Settings;
 
 public enum LastQueryMode
 {
-    [Description("Select last Query")]
+    [Description("Select last query")]
     Selected,
-    [Description("Empty last Query")]
+    [Description("Clear last query")]
     Empty,
-    [Description("Preserve Last Query")]
+    [Description("Preserve last query")]
     Preserved,
-    [Description("Preserve Last Action Keyword")]
+    [Description("Preserve last action keyword")]
     ActionKeywordPreserved,
-    [Description("Select Last Action Keyword")]
+    [Description("Select last action keyword")]
     ActionKeywordSelected
 }
 
 public enum ColorScheme
 {
-    [Description("System Default")]
+    [Description("System default")]
     System,
     [Description("Light")]
     Light,
@@ -29,15 +29,15 @@ public enum ColorScheme
 
 public enum DisplayType
 {
-    [Description("Remember Last Display")]
+    [Description("Remember last display")]
     RememberLastDisplay,
-    [Description("Display with Mouse Cursor")]
+    [Description("Display with mouse cursor")]
     Cursor,
-    [Description("Display with Focused Window")]
+    [Description("Display with focused window")]
     Focus,
-    [Description("Primary Display")]
+    [Description("Primary display")]
     Primary,
-    [Description("Custom Display")]
+    [Description("Custom display")]
     Custom
 }
 
@@ -45,13 +45,13 @@ public enum DisplayPosition
 {
     [Description("Center")]
     Center,
-    [Description("Center Top")]
+    [Description("Top center")]
     CenterTop,
-    [Description("Left Top")]
+    [Description("Top left")]
     LeftTop,
-    [Description("Right Top")]
+    [Description("Top right")]
     RightTop,
-    [Description("Custom Position")]
+    [Description("Custom position")]
     Custom
 }
 
@@ -156,7 +156,7 @@ public interface ISettingsAPI : INotifyPropertyChanged, INotifyPropertyChanging
 
     #region Hotkeys
     /// <summary>
-    /// Indicates whether Flow Launcher should ignore hotkeys when a fullscreen application is running.
+    /// Indicates whether Flow Launcher should ignore global hotkeys when a fullscreen application is active.
     /// </summary>
     bool IgnoreHotkeysOnFullscreen { get; set; }
 

@@ -112,8 +112,8 @@
 
         <pluginsdk:SettingsCard
             Margin="0 0 0 16"
-            Description="Disable Flow Launcher activation when a full screen application is active (Recommended for games)."
-            Header="Ignore hotkeys in fullscreen mode">
+            Description="Prevent global hotkeys from triggering while a fullscreen app is active (recommended for games)."
+            Header="Ignore global hotkeys in fullscreen mode">
             <pluginsdk:SettingsCard.HeaderIcon>
                 <pluginsdk:FontIcon Glyph="&#xe7fc;" />
             </pluginsdk:SettingsCard.HeaderIcon>
