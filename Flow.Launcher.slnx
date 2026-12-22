@@ -24,7 +24,6 @@
     <File Path="Directory.Build.props" />
     <File Path="LICENSE" />
     <File Path="README.md" />
-    <File Path="Settings.XamlStyler" />
     <File Path="SolutionAssemblyInfo.cs" />
   </Folder>
   <Project Path="Flow.Launcher.AdminHelper/Flow.Launcher.AdminHelper.csproj" Id="1bf6cb0c-6c66-4d4d-8aa3-e72bbdbd6686" />
