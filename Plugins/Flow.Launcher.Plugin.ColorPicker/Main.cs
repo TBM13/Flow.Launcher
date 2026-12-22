@@ -241,9 +241,9 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
         {
             token.ThrowIfCancellationRequested();
 
-            MatchResult match = matcher.FuzzySearchBest(query, entry.DisplayName, entry.CssName);
-            if (match.IsThresholdMet)
-                matches.Add((entry, match.Score));
+            int score = matcher.FuzzySearchBest(query, entry.DisplayName, entry.CssName);
+            if (score > 0)
+                matches.Add((entry, score));
         }
 
         matches.Sort(static (a, b) =>

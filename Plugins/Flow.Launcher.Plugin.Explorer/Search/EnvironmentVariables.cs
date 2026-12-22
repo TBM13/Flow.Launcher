@@ -122,10 +122,10 @@ public static class EnvironmentVariables
 
         foreach (var p in envPaths)
         {
-            MatchResult match = matcher.FuzzySearch(search, p.Key);
-            if (match.IsThresholdMet)
+            int score = matcher.FuzzySearch(search, p.Key);
+            if (score > 0)
             {
-                results.Add(resultManager.CreateFolderResult($"%{p.Key}%", p.Value, p.Value, match.Score, addSelectedCount: true));
+                results.Add(resultManager.CreateFolderResult($"%{p.Key}%", p.Value, p.Value, score, addSelectedCount: true));
             }
         }
 

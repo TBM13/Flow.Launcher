@@ -50,11 +50,10 @@ public class Main : IPlugin
                 int score = 0;
                 if (!string.IsNullOrWhiteSpace(query.Search))
                 {
-                    MatchResult match = _context.StringMatcher.FuzzySearchBest(query.Search, keyword, plugin.Name);
-                    if (!match.IsThresholdMet)
+                    score = _context.StringMatcher.FuzzySearchBest(query.Search, keyword, plugin.Name);
+                    if (score <= 0)
                         continue;
 
-                    score = match.Score;
                     addSelectedCount = true;
                 }
 

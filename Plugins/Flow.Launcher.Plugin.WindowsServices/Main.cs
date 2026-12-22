@@ -112,18 +112,18 @@ public sealed class Main : IPlugin, IContextMenu
             }
             else
             {
-                MatchResult nameMatch = matcher.FuzzySearchBest(search, svc.DisplayName, svc.ServiceName);
-                if (nameMatch.IsThresholdMet)
+                int nameScore = matcher.FuzzySearchBest(search, svc.DisplayName, svc.ServiceName);
+                if (nameScore > 0)
                 {
-                    score = nameMatch.Score + 1000;
+                    score = nameScore + 1000;
                     matched = true;
                 }
                 else
                 {
-                    MatchResult metaMatch = matcher.FuzzySearchBest(search, svc.FormattedState, svc.FormattedStartType);
-                    if (metaMatch.IsThresholdMet)
+                    int metaScore = matcher.FuzzySearchBest(search, svc.FormattedState, svc.FormattedStartType);
+                    if (metaScore > 0)
                     {
-                        score = metaMatch.Score;
+                        score = metaScore;
                         matched = true;
                     }
                 }

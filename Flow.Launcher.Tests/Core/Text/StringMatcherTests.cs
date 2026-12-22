@@ -1,12 +1,12 @@
 using Flow.Launcher.Core.Text;
-using Flow.Launcher.PluginSDK.API;
 
 namespace Flow.Launcher.Tests.Core.Text;
 
 public class StringMatcherTests
 {
-    private static StringMatcher CreateMatcher(SearchPrecision precision = SearchPrecision.Regular) =>
-        new(precision);
+    private const int ScoreThreshold = 50;
+
+    private readonly StringMatcher _matcher = new();
 
     [Theory]
     [InlineData("conectividad", "Servicio de administración de conectividad móvil")]
@@ -23,13 +23,11 @@ public class StringMatcherTests
     [InlineData("Microsoft Store", "Microsoft Store")]
     [InlineData("ms", "Microsoft Store")]
     [InlineData("ms store", "Microsoft Store")]
-    public void FuzzySearch_ReportedScenarios_MatchAtRegularPrecision(string query, string candidate)
+    public void FuzzySearch_ReportedScenarios_Match(string query, string candidate)
     {
-        StringMatcher matcher = CreateMatcher(SearchPrecision.Regular);
-        MatchResult result = matcher.FuzzySearch(query, candidate);
+        int score = _matcher.FuzzySearch(query, candidate);
 
-        Assert.True(result.IsThresholdMet);
-        Assert.True(result.Score >= (int)SearchPrecision.Regular);
+        Assert.True(score >= ScoreThreshold);
     }
 
     [Theory]
@@ -38,17 +36,14 @@ public class StringMatcherTests
     [InlineData("Store", "System Tools Or Registry Editor - Store")]
     public void FuzzySearch_GreedySubsequenceTrap_StillFindsWholeWordLater(string query, string candidate)
     {
-        StringMatcher matcher = CreateMatcher(SearchPrecision.Regular);
-        MatchResult result = matcher.FuzzySearch(query, candidate);
+        int score = _matcher.FuzzySearch(query, candidate);
 
-        Assert.True(result.IsThresholdMet);
-        Assert.True(result.Score >= (int)SearchPrecision.Regular);
+        Assert.True(score >= ScoreThreshold);
     }
 
     [Fact]
     public void FuzzySearch_StoreRankingOrder_IsMonotonic()
     {
-        StringMatcher matcher = CreateMatcher(SearchPrecision.Regular);
         string[] ordered =
         [
             "Store",
@@ -61,9 +56,9 @@ public class StringMatcherTests
 
         int[] scores = ordered.Select(c =>
         {
-            MatchResult r = matcher.FuzzySearch("Store", c);
-            Assert.True(r.IsThresholdMet, $"Expected '{c}' to match 'Store'");
-            return r.Score;
+            int score = _matcher.FuzzySearch("Store", c);
+            Assert.True(score > 0, $"Expected '{c}' to match 'Store'");
+            return score;
         }).ToArray();
 
         for (int i = 0; i < scores.Length - 1; i++)
@@ -77,27 +72,25 @@ public class StringMatcherTests
     [Fact]
     public void FuzzySearch_WordPositionAndAcronymRanking_AreCorrect()
     {
-        StringMatcher matcher = CreateMatcher(SearchPrecision.Regular);
+        int worldFirst = _matcher.FuzzySearch("world", "world hello");
+        int worldSecond = _matcher.FuzzySearch("world", "hello world");
+        Assert.True(worldFirst > 0 && worldSecond > 0);
+        Assert.True(worldFirst > worldSecond);
 
-        MatchResult worldFirst = matcher.FuzzySearch("world", "world hello");
-        MatchResult worldSecond = matcher.FuzzySearch("world", "hello world");
-        Assert.True(worldFirst.IsThresholdMet && worldSecond.IsThresholdMet);
-        Assert.True(worldFirst.Score > worldSecond.Score);
+        int exactVsc = _matcher.FuzzySearch("vsc", "VSC");
+        int prefixVscode = _matcher.FuzzySearch("vsc", "vscode");
+        Assert.True(exactVsc > 0 && prefixVscode > 0);
+        Assert.True(exactVsc > prefixVscode);
 
-        MatchResult exactVsc = matcher.FuzzySearch("vsc", "VSC");
-        MatchResult prefixVscode = matcher.FuzzySearch("vsc", "vscode");
-        Assert.True(exactVsc.IsThresholdMet && prefixVscode.IsThresholdMet);
-        Assert.True(exactVsc.Score > prefixVscode.Score);
+        int inOrderService = _matcher.FuzzySearch("servicio conectividad", "Servicio de administración de conectividad móvil");
+        int outOfOrderService = _matcher.FuzzySearch("conectividad servicio", "Servicio de administración de conectividad móvil");
+        Assert.True(inOrderService > 0 && outOfOrderService > 0);
+        Assert.True(inOrderService > outOfOrderService);
 
-        MatchResult inOrderService = matcher.FuzzySearch("servicio conectividad", "Servicio de administración de conectividad móvil");
-        MatchResult outOfOrderService = matcher.FuzzySearch("conectividad servicio", "Servicio de administración de conectividad móvil");
-        Assert.True(inOrderService.IsThresholdMet && outOfOrderService.IsThresholdMet);
-        Assert.True(inOrderService.Score > outOfOrderService.Score);
-
-        MatchResult inOrderStore = matcher.FuzzySearch("microsoft store", "Microsoft Store");
-        MatchResult outOfOrderStore = matcher.FuzzySearch("store microsoft", "Microsoft Store");
-        Assert.True(inOrderStore.IsThresholdMet && outOfOrderStore.IsThresholdMet);
-        Assert.True(inOrderStore.Score > outOfOrderStore.Score);
+        int inOrderStore = _matcher.FuzzySearch("microsoft store", "Microsoft Store");
+        int outOfOrderStore = _matcher.FuzzySearch("store microsoft", "Microsoft Store");
+        Assert.True(inOrderStore > 0 && outOfOrderStore > 0);
+        Assert.True(inOrderStore > outOfOrderStore);
     }
 
     [Theory]
@@ -111,13 +104,11 @@ public class StringMatcherTests
     [InlineData("ntpd", "Notepad")]
     [InlineData("chrm", "Chrome")]
     [InlineData("microsoft e", "Microsoft Edge")]
-    public void FuzzySearch_AcronymCamelCaseSpacedAndAbbreviation_MatchAtRegular(string query, string candidate)
+    public void FuzzySearch_AcronymCamelCaseSpacedAndAbbreviation_Match(string query, string candidate)
     {
-        StringMatcher matcher = CreateMatcher(SearchPrecision.Regular);
-        MatchResult result = matcher.FuzzySearch(query, candidate);
+        int score = _matcher.FuzzySearch(query, candidate);
 
-        Assert.True(result.IsThresholdMet);
-        Assert.True(result.Score >= (int)SearchPrecision.Regular);
+        Assert.True(score >= ScoreThreshold);
     }
 
     [Theory]
@@ -130,113 +121,76 @@ public class StringMatcherTests
     [InlineData("", "Microsoft Store")]
     [InlineData("Store", "")]
     [InlineData("   ", "Microsoft Store")]
-    public void FuzzySearch_FalsePositivesAndEmpty_DoNotMatchAtRegular(string query, string candidate)
+    public void FuzzySearch_FalsePositivesAndEmpty_DoNotMatch(string query, string candidate)
     {
-        StringMatcher matcher = CreateMatcher(SearchPrecision.Regular);
-        MatchResult result = matcher.FuzzySearch(query, candidate);
+        int score = _matcher.FuzzySearch(query, candidate);
 
-        Assert.False(result.IsThresholdMet);
-        Assert.Equal(0, result.Score);
+        Assert.Equal(0, score);
     }
 
     [Fact]
     public void FuzzySearch_SingleCharWordStartVsMidWord_BehavesCorrectly()
     {
-        StringMatcher matcher = CreateMatcher(SearchPrecision.Regular);
+        int wordStart = _matcher.FuzzySearch("s", "Microsoft Store");
+        int midWord = _matcher.FuzzySearch("s", "Microsoft");
 
-        MatchResult wordStart = matcher.FuzzySearch("s", "Microsoft Store");
-        MatchResult midWord = matcher.FuzzySearch("s", "Microsoft");
-
-        Assert.True(wordStart.IsThresholdMet);
-        Assert.False(midWord.IsThresholdMet);
-    }
-
-    [Fact]
-    public void FuzzySearch_PrecisionNoneAndLow_RespectThresholdAndRejectNonMatches()
-    {
-        StringMatcher noneMatcher = CreateMatcher(SearchPrecision.None);
-        StringMatcher lowMatcher = CreateMatcher(SearchPrecision.Low);
-
-        // Unrelated strings must NEVER match even with SearchPrecision.None
-        MatchResult unrelatedNone = noneMatcher.FuzzySearch("xyz", "Microsoft Store");
-        Assert.False(unrelatedNone.IsThresholdMet);
-        Assert.Equal(0, unrelatedNone.Score);
-
-        MatchResult unrelatedLow = lowMatcher.FuzzySearch("xyz", "Microsoft Store");
-        Assert.False(unrelatedLow.IsThresholdMet);
-        Assert.Equal(0, unrelatedLow.Score);
-
-        // Weak subsequence match passes Low and None, but not Regular
-        MatchResult weakLow = lowMatcher.FuzzySearch("Store", "System Tools And Registry Viewer");
-        MatchResult weakNone = noneMatcher.FuzzySearch("Store", "System Tools And Registry Viewer");
-        Assert.True(weakLow.IsThresholdMet);
-        Assert.True(weakNone.IsThresholdMet);
-        Assert.True(weakNone.Score > 0);
+        Assert.True(wordStart > 0);
+        Assert.Equal(0, midWord);
     }
 
     [Fact]
     public void FuzzySearchBest_Overloads_ReturnHighestScoringCandidate()
     {
-        StringMatcher matcher = CreateMatcher(SearchPrecision.Regular);
+        int best2 = _matcher.FuzzySearchBest("Store", "System Tools And Registry", "Microsoft Store");
+        Assert.True(best2 > 0);
+        Assert.Equal(_matcher.FuzzySearch("Store", "Microsoft Store"), best2);
 
-        MatchResult best2 = matcher.FuzzySearchBest("Store", "System Tools And Registry", "Microsoft Store");
-        Assert.True(best2.IsThresholdMet);
-        Assert.Equal(matcher.FuzzySearch("Store", "Microsoft Store").Score, best2.Score);
+        int best3 = _matcher.FuzzySearchBest("Store", "System Tools And Registry", "Restore", "Store App");
+        Assert.True(best3 > 0);
+        Assert.Equal(_matcher.FuzzySearch("Store", "Store App"), best3);
 
-        MatchResult best3 = matcher.FuzzySearchBest("Store", "System Tools And Registry", "Restore", "Store App");
-        Assert.True(best3.IsThresholdMet);
-        Assert.Equal(matcher.FuzzySearch("Store", "Store App").Score, best3.Score);
-
-        MatchResult bestArr = matcher.FuzzySearchBest("conectividad", ["", "   ", "mcmsvc", "Servicio de administración de conectividad móvil"]);
-        Assert.True(bestArr.IsThresholdMet);
-        Assert.Equal(matcher.FuzzySearch("conectividad", "Servicio de administración de conectividad móvil").Score, bestArr.Score);
+        int bestArr = _matcher.FuzzySearchBest("conectividad", ["", "   ", "mcmsvc", "Servicio de administración de conectividad móvil"]);
+        Assert.True(bestArr > 0);
+        Assert.Equal(_matcher.FuzzySearch("conectividad", "Servicio de administración de conectividad móvil"), bestArr);
     }
 
     [Fact]
     public void FuzzySearch_LongStringsAndManyTokens_DoNotThrowOrReject()
     {
-        StringMatcher matcher = CreateMatcher(SearchPrecision.Regular);
-
         string longPrefix = string.Join(' ', Enumerable.Range(0, 120).Select(i => $"token{i}"));
         string longCandidate = $"{longPrefix} Conectividad Móvil";
 
         Assert.True(longCandidate.Length > 512);
 
-        MatchResult result = matcher.FuzzySearch("conectividad movil", longCandidate);
-        Assert.True(result.IsThresholdMet);
-        Assert.True(result.Score >= (int)SearchPrecision.Regular);
+        int score = _matcher.FuzzySearch("conectividad movil", longCandidate);
+        Assert.True(score >= ScoreThreshold);
     }
 
     [Fact]
     public void FuzzySearch_ThreadQueryCache_StaysConsistentAcrossChangingAndLongQueries()
     {
-        StringMatcher matcher = CreateMatcher(SearchPrecision.Regular);
+        int first = _matcher.FuzzySearch("store", "Microsoft Store");
+        int second = _matcher.FuzzySearch("store", "Store App");
+        int third = _matcher.FuzzySearch("settings", "Display Settings");
+        int fourth = _matcher.FuzzySearch("store", "Microsoft Store");
 
-        MatchResult first = matcher.FuzzySearch("store", "Microsoft Store");
-        MatchResult second = matcher.FuzzySearch("store", "Store App");
-        MatchResult third = matcher.FuzzySearch("settings", "Display Settings");
-        MatchResult fourth = matcher.FuzzySearch("store", "Microsoft Store");
-
-        Assert.True(first.IsThresholdMet);
-        Assert.True(second.IsThresholdMet);
-        Assert.True(third.IsThresholdMet);
+        Assert.True(first > 0);
+        Assert.True(second > 0);
+        Assert.True(third > 0);
         Assert.Equal(first, fourth);
 
         string longQuery = string.Join(' ', Enumerable.Range(0, 20).Select(i => $"word{i}"));
         Assert.True(longQuery.Length > 64);
-        MatchResult longMatch = matcher.FuzzySearch(longQuery, longQuery);
-        Assert.True(longMatch.IsThresholdMet);
-        Assert.Equal(165, longMatch.Score);
+        int longMatch = _matcher.FuzzySearch(longQuery, longQuery);
+        Assert.Equal(165, longMatch);
     }
 
     [Fact]
     public void FuzzySearch_MultiTokenPass2Fallback_DoesNotOverlapClaimedSpan()
     {
-        StringMatcher matcher = CreateMatcher(SearchPrecision.Regular);
-
         // "abc" only appears inside "xyzabc", while "xyzabc" is claimed in Pass 1 (longer token first).
         // "abc" must not reuse the already-claimed characters of "xyzabc".
-        MatchResult result = matcher.FuzzySearch("abc xyzabc", "xyzabc");
-        Assert.False(result.IsThresholdMet);
+        int score = _matcher.FuzzySearch("abc xyzabc", "xyzabc");
+        Assert.Equal(0, score);
     }
 }

@@ -77,13 +77,11 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
             int score = 0;
             if (hasSearchTerm)
             {
-                MatchResult match = _context.StringMatcher.FuzzySearchBest(
+                score = _context.StringMatcher.FuzzySearchBest(
                     searchTerm, pr.WindowTitle, pr.Path, processNameIdTitle);
 
-                if (!match.IsThresholdMet)
+                if (score <= 0)
                     continue;
-
-                score = match.Score;
             }
 
             // Add score to prioritize processes with visible windows

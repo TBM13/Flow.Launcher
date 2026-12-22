@@ -48,9 +48,6 @@ internal sealed partial class FakeSettingsAPI : ObservableObject, ISettingsAPI
     public partial bool AlwaysPreview { get; set; }
 
     [ObservableProperty]
-    public partial SearchPrecision QuerySearchPrecision { get; set; } = SearchPrecision.Regular;
-
-    [ObservableProperty]
     public partial LastQueryMode LastQueryMode { get; set; } = LastQueryMode.Empty;
 
     [ObservableProperty]

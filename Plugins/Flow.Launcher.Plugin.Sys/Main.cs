@@ -214,9 +214,9 @@ public class Main : IPlugin
         {
             token.ThrowIfCancellationRequested();
 
-            MatchResult match = _context.StringMatcher.FuzzySearchBest(query.Search, c.Title, c.SubTitle);
-            if (match.IsThresholdMet)
-                yield return c with { Score = match.Score, AddSelectedCount = true };
+            int score = _context.StringMatcher.FuzzySearchBest(query.Search, c.Title, c.SubTitle);
+            if (score > 0)
+                yield return c with { Score = score, AddSelectedCount = true };
         }
     }
 }

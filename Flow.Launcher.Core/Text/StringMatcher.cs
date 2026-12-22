@@ -1,36 +1,25 @@
 ﻿using System.Buffers;
 using System.Globalization;
 using System.Text;
-using Flow.Launcher.Core.Settings;
 using Flow.Launcher.PluginSDK.API;
 
 namespace Flow.Launcher.Core.Text;
 
-public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
+public class StringMatcher : IStringMatcher
 {
-    public StringMatcher(ISettingsAPI settings)
-        : this(() => settings.QuerySearchPrecision)
-    {
-    }
-
-    public StringMatcher(SearchPrecision precision)
-        : this(() => precision)
-    {
-    }
-
     private const int StackCharLimit = 512;
     private const int StackTokenLimit = 128;
     private const int MaxDpOperations = 16384;
     private const int NegInf = int.MinValue / 4;
     private const int MaxPossibleScore = 165;
+    private const int ScoreThreshold = 50;
+    private const int MinTokenScoreThreshold = 35;
     private const byte BoundaryKindMask = 0x7F;
     private const byte IsAcronymFlag = 0x80;
 
     private const char LatinTableStart = '\u0080';
     private const char LatinTableEnd = '\u024F';
     private static readonly char[] LatinFoldTable = BuildLatinFoldTable();
-
-    private readonly Func<SearchPrecision> _getPrecision = getPrecision;
 
     private enum BoundaryKind : byte
     {
@@ -108,87 +97,84 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
             : cache.Update(trimmedQuery);
     }
 
-    public MatchResult FuzzySearch(ReadOnlySpan<char> query, ReadOnlySpan<char> candidate)
+    public int FuzzySearch(ReadOnlySpan<char> query, ReadOnlySpan<char> candidate)
     {
         query = query.Trim();
         candidate = candidate.Trim();
         if (query.IsEmpty || candidate.IsEmpty)
-            return default;
+            return 0;
 
         NormalizedQuery normalizedQuery = GetOrNormalizeQuery(query);
-        return FuzzySearchNormalized(in normalizedQuery, candidate, (int)_getPrecision());
+        return FuzzySearchNormalized(in normalizedQuery, candidate);
     }
 
-    public MatchResult FuzzySearchBest(ReadOnlySpan<char> query, ReadOnlySpan<char> c1, ReadOnlySpan<char> c2)
+    public int FuzzySearchBest(ReadOnlySpan<char> query, ReadOnlySpan<char> c1, ReadOnlySpan<char> c2)
     {
         query = query.Trim();
         if (query.IsEmpty)
-            return default;
+            return 0;
 
         NormalizedQuery normalizedQuery = GetOrNormalizeQuery(query);
         if (normalizedQuery.Chars.IsEmpty)
-            return default;
+            return 0;
 
-        int threshold = (int)_getPrecision();
-        MatchResult res1 = FuzzySearchNormalized(in normalizedQuery, c1.Trim(), threshold);
-        if (res1.Score >= MaxPossibleScore)
+        int res1 = FuzzySearchNormalized(in normalizedQuery, c1.Trim());
+        if (res1 >= MaxPossibleScore)
             return res1;
 
-        MatchResult res2 = FuzzySearchNormalized(in normalizedQuery, c2.Trim(), threshold);
-        return res1.Score >= res2.Score ? res1 : res2;
+        int res2 = FuzzySearchNormalized(in normalizedQuery, c2.Trim());
+        return Math.Max(res1, res2);
     }
 
-    public MatchResult FuzzySearchBest(
+    public int FuzzySearchBest(
         ReadOnlySpan<char> query, ReadOnlySpan<char> c1, ReadOnlySpan<char> c2, ReadOnlySpan<char> c3)
     {
         query = query.Trim();
         if (query.IsEmpty)
-            return default;
+            return 0;
 
         NormalizedQuery normalizedQuery = GetOrNormalizeQuery(query);
         if (normalizedQuery.Chars.IsEmpty)
-            return default;
+            return 0;
 
-        int threshold = (int)_getPrecision();
-        MatchResult best = FuzzySearchNormalized(in normalizedQuery, c1.Trim(), threshold);
-        if (best.Score >= MaxPossibleScore)
+        int best = FuzzySearchNormalized(in normalizedQuery, c1.Trim());
+        if (best >= MaxPossibleScore)
             return best;
 
-        MatchResult res2 = FuzzySearchNormalized(in normalizedQuery, c2.Trim(), threshold);
-        if (res2.Score > best.Score)
+        int res2 = FuzzySearchNormalized(in normalizedQuery, c2.Trim());
+        if (res2 > best)
         {
             best = res2;
-            if (best.Score >= MaxPossibleScore)
+            if (best >= MaxPossibleScore)
                 return best;
         }
 
-        MatchResult res3 = FuzzySearchNormalized(in normalizedQuery, c3.Trim(), threshold);
-        return best.Score >= res3.Score ? best : res3;
+        int res3 = FuzzySearchNormalized(in normalizedQuery, c3.Trim());
+        return Math.Max(best, res3);
     }
 
-    public MatchResult FuzzySearchBest(ReadOnlySpan<char> query, string[] candidates)
+    public int FuzzySearchBest(ReadOnlySpan<char> query, string[] candidates)
     {
         query = query.Trim();
         if (query.IsEmpty || candidates.Length == 0)
-            return default;
+            return 0;
 
         NormalizedQuery normalizedQuery = GetOrNormalizeQuery(query);
         if (normalizedQuery.Chars.IsEmpty)
-            return default;
+            return 0;
 
-        int threshold = (int)_getPrecision();
-        MatchResult best = default;
+        int best = 0;
         foreach (string candidate in candidates)
         {
             ReadOnlySpan<char> trimmed = candidate.AsSpan().Trim();
             if (trimmed.IsEmpty)
                 continue;
 
-            MatchResult res = FuzzySearchNormalized(in normalizedQuery, trimmed, threshold);
-            if (res.Score > best.Score)
+            int res = FuzzySearchNormalized(in normalizedQuery, trimmed);
+            if (res > best)
             {
                 best = res;
-                if (best.Score >= MaxPossibleScore)
+                if (best >= MaxPossibleScore)
                     return best;
             }
         }
@@ -212,17 +198,17 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
         return false;
     }
 
-    private static MatchResult FuzzySearchNormalized(in NormalizedQuery query, ReadOnlySpan<char> candidate, int threshold)
+    private static int FuzzySearchNormalized(in NormalizedQuery query, ReadOnlySpan<char> candidate)
     {
         if (query.Chars.IsEmpty || query.TokenRanges.IsEmpty || candidate.Length < query.NonSpaceCount)
-            return default;
+            return 0;
 
         // Fast zero-allocation subsequence pre-filter: every scoring path requires each query token
         // to appear as a folded subsequence of the candidate (checked longest-token-first).
         if (query.TokenRanges.Length == 1)
         {
             if (!ContainsSubsequenceFolded(candidate, query.Chars))
-                return default;
+                return 0;
         }
         else
         {
@@ -230,7 +216,7 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
             {
                 ReadOnlySpan<char> token = query.Chars[query.TokenRanges[query.TokenOrder[i]]];
                 if (!ContainsSubsequenceFolded(candidate, token))
-                    return default;
+                    return 0;
             }
         }
 
@@ -253,17 +239,16 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
                 out int candNonSpaceCount);
 
             if (candLen == 0 || query.NonSpaceCount > candNonSpaceCount)
-                return default;
+                return 0;
 
             ReadOnlySpan<char> candChars = candCharsBuf[..candLen];
             ReadOnlySpan<byte> candBoundaries = boundariesBuf[..candLen];
 
             int bestScore = query.TokenRanges.Length == 1
                 ? ScoreSingleToken(query.Chars, query.NonSpaceCount, candChars, candBoundaries)
-                : ScoreMultiToken(in query, candChars, candBoundaries, threshold);
+                : ScoreMultiToken(in query, candChars, candBoundaries);
 
-            bool thresholdMet = bestScore > 0 && bestScore >= threshold;
-            return new MatchResult(thresholdMet ? bestScore : 0, thresholdMet);
+            return bestScore >= ScoreThreshold ? bestScore : 0;
         }
         finally
         {
@@ -299,8 +284,7 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
     private static int ScoreMultiToken(
         in NormalizedQuery query,
         ReadOnlySpan<char> cand,
-        ReadOnlySpan<byte> boundaries,
-        int threshold)
+        ReadOnlySpan<byte> boundaries)
     {
         int phraseScore = ScoreContiguousMatch(query.Chars, cand, boundaries, default, out _, out _);
         if (phraseScore >= 150)
@@ -310,15 +294,14 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
             ? 0
             : AcronymMatch(query.Chars, query.NonSpaceCount, cand, boundaries, default, default, out _);
 
-        int multiScore = ScorePerToken(in query, cand, boundaries, threshold);
+        int multiScore = ScorePerToken(in query, cand, boundaries);
         return Math.Max(phraseScore, Math.Max(acronymScore, multiScore));
     }
 
     private static int ScorePerToken(
         in NormalizedQuery query,
         ReadOnlySpan<char> cand,
-        ReadOnlySpan<byte> boundaries,
-        int threshold)
+        ReadOnlySpan<byte> boundaries)
     {
         int tokenCount = query.TokenRanges.Length;
         ReadOnlySpan<int> order = query.TokenOrder;
@@ -375,10 +358,8 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
             {
                 int tIndex = order[idx];
                 ReadOnlySpan<char> token = query.Chars[query.TokenRanges[tIndex]];
-                int minPass1 = token.Length == 1 ? threshold : Math.Max(threshold, 50);
-
                 int score = ScoreContiguousMatch(token, cand, boundaries, used, out int start, out int end);
-                if (score > 0 && score >= minPass1)
+                if (score >= ScoreThreshold)
                 {
                     tokenScores[tIndex] = score;
                     tokenStarts[tIndex] = start;
@@ -413,8 +394,8 @@ public class StringMatcher(Func<SearchPrecision> getPrecision) : IStringMatcher
 
                         ReadOnlySpan<char> token = query.Chars[query.TokenRanges[tIndex]];
                         int minTokenThreshold = token.Length == 1
-                            ? threshold
-                            : Math.Min(threshold, 35);
+                            ? ScoreThreshold
+                            : MinTokenScoreThreshold;
 
                         int bestTokenScore = tokenScores[tIndex];
                         int bestStart = fallbackStarts[tIndex];

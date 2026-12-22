@@ -108,18 +108,16 @@ public sealed partial class Win32Program : IProgram, IEquatable<Win32Program>
                 ? ExecutableName
                 : default;
 
-            MatchResult match = matcher.FuzzySearchBest(query, displayName, desc, exe);
+            score = matcher.FuzzySearchBest(query, displayName, desc, exe);
             if (useLocalized)
             {
-                MatchResult nameMatch = matcher.FuzzySearch(query, Name);
-                if (nameMatch.Score > match.Score || (!match.IsThresholdMet && nameMatch.IsThresholdMet))
-                    match = nameMatch;
+                int nameScore = matcher.FuzzySearch(query, Name);
+                if (nameScore > score)
+                    score = nameScore;
             }
 
-            if (!match.IsThresholdMet || match.Score <= 0)
+            if (score <= 0)
                 return null;
-
-            score = match.Score;
         }
 
         string title = showDescription ? $"{displayName}: {Description}" : displayName;

@@ -8,7 +8,7 @@ namespace Flow.Launcher.Tests.Plugins.WindowsDevices;
 
 public class WindowsDevicesSearchTests
 {
-    private readonly StringMatcher _matcher = new(SearchPrecision.Regular);
+    private readonly StringMatcher _matcher = new();
     private readonly Main _plugin = new();
     private readonly Main.DeviceViewSnapshot _snapshot;
 

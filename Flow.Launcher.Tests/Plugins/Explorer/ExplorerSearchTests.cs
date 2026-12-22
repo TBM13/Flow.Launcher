@@ -12,7 +12,7 @@ public sealed class ExplorerSearchTests : IDisposable
 {
     private readonly TempDirectory _tempDir = new("FlowExplorerSearchTests");
     private string _rootDir => _tempDir.Path;
-    private readonly StringMatcher _matcher = new(SearchPrecision.Regular);
+    private readonly StringMatcher _matcher = new();
 
     public ExplorerSearchTests()
     {

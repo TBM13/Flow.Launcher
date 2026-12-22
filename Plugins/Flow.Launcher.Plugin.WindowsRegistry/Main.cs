@@ -270,14 +270,14 @@ public sealed class Main : IPlugin, ISettingProvider
         {
             token.ThrowIfCancellationRequested();
 
-            MatchResult match = _matcher.FuzzySearchBest(search, hive.FullName, hive.ShortName);
-            if (match.IsThresholdMet)
+            int score = _matcher.FuzzySearchBest(search, hive.FullName, hive.ShortName);
+            if (score > 0)
             {
                 yield return CreateKeyResult(
                     hive.FullName,
                     hive.FullName,
                     isRecursive: false,
-                    score: match.Score,
+                    score: score,
                     addSelectedCount: true);
             }
         }
@@ -432,14 +432,14 @@ public sealed class Main : IPlugin, ISettingProvider
         {
             token.ThrowIfCancellationRequested();
 
-            MatchResult match = _matcher.FuzzySearch(searchTerm, subKeyName);
-            if (match.IsThresholdMet)
+            int score = _matcher.FuzzySearch(searchTerm, subKeyName);
+            if (score > 0)
             {
                 yield return CreateKeyResult(
                     subKeyName,
                     $"{parentPath}\\{subKeyName}",
                     isRecursive,
-                    match.Score,
+                    score,
                     addSelectedCount: true);
             }
         }
@@ -449,14 +449,14 @@ public sealed class Main : IPlugin, ISettingProvider
             token.ThrowIfCancellationRequested();
 
             string displayName = GetDisplayValueName(valueName);
-            MatchResult match = _matcher.FuzzySearch(searchTerm, displayName);
-            if (match.IsThresholdMet)
+            int score = _matcher.FuzzySearch(searchTerm, displayName);
+            if (score > 0)
             {
                 yield return CreateValueResult(
                     key,
                     valueName,
                     isRecursive,
-                    match.Score,
+                    score,
                     addSelectedCount: true);
             }
         }

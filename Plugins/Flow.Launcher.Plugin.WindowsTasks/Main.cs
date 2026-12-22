@@ -256,18 +256,18 @@ public class Main : IPlugin, IContextMenu
         {
             token.ThrowIfCancellationRequested();
 
-            MatchResult match = matcher.FuzzySearch(searchTerm, subFolder.Name);
-            if (match.IsThresholdMet)
-                yield return CreateResult(subFolder, isRecursive, match.Score, addSelectedCount: true, actionKeyword, navigate);
+            int score = matcher.FuzzySearch(searchTerm, subFolder.Name);
+            if (score > 0)
+                yield return CreateResult(subFolder, isRecursive, score, addSelectedCount: true, actionKeyword, navigate);
         }
 
         foreach (TaskEntry task in folder.Tasks)
         {
             token.ThrowIfCancellationRequested();
 
-            MatchResult match = matcher.FuzzySearch(searchTerm, task.Name);
-            if (match.IsThresholdMet)
-                yield return CreateResult(task, isRecursive, match.Score, addSelectedCount: true);
+            int score = matcher.FuzzySearch(searchTerm, task.Name);
+            if (score > 0)
+                yield return CreateResult(task, isRecursive, score, addSelectedCount: true);
         }
     }
 

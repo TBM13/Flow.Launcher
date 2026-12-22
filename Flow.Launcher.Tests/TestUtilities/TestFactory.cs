@@ -72,7 +72,7 @@ internal static class TestFactory
         Hotkeys = hotkeys ?? new FakeHotkeyAPI(),
         Plugins = plugins ?? new FakePluginAPI(),
         ImageLoader = imageLoader ?? new FakeImageLoader(),
-        StringMatcher = stringMatcher ?? new StringMatcher(SearchPrecision.Regular)
+        StringMatcher = stringMatcher ?? new StringMatcher()
     };
 
     public static PluginContextServices CreateContextServices(
@@ -91,7 +91,7 @@ internal static class TestFactory
             hotkeys ?? new FakeHotkeyAPI(),
             plugins ?? new FakePluginAPI(),
             imageLoader ?? new FakeImageLoader(),
-            stringMatcher ?? new StringMatcher(SearchPrecision.Regular));
+            stringMatcher ?? new StringMatcher());
 
     public sealed class StubPlugin : IPlugin
     {

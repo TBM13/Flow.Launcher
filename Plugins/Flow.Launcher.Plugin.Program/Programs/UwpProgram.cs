@@ -39,14 +39,12 @@ public sealed partial class UwpProgram : IProgram, IEquatable<UwpProgram>
         if (!query.IsEmpty)
         {
             IStringMatcher matcher = context.StringMatcher;
-            MatchResult match = showDescription
+            score = showDescription
                 ? matcher.FuzzySearchBest(query, DisplayName, Description)
                 : matcher.FuzzySearch(query, DisplayName);
 
-            if (!match.IsThresholdMet || match.Score <= 0)
+            if (score <= 0)
                 return null;
-
-            score = match.Score;
         }
 
         string title = showDescription ? $"{DisplayName}: {Description}" : DisplayName;

@@ -540,9 +540,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
             viewModels = [];
             foreach (Result result in _contextMenuItems)
             {
-                MatchResult match = _stringMatcher.FuzzySearchBest(query, result.Title, result.SubTitle);
-                if (match.IsThresholdMet)
-                    viewModels.Add(new ResultViewModel(_imageLoader, result, score: match.Score));
+                int score = _stringMatcher.FuzzySearchBest(query, result.Title, result.SubTitle);
+                if (score > 0)
+                    viewModels.Add(new ResultViewModel(_imageLoader, result, score: score));
             }
 
             viewModels = [.. viewModels.OrderByDescending(r => r.Score)];

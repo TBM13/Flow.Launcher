@@ -7,7 +7,7 @@ namespace Flow.Launcher.Tests.Plugins.WindowsTasks;
 
 public class WindowsTasksSearchTests
 {
-    private readonly StringMatcher _matcher = new(SearchPrecision.Regular);
+    private readonly StringMatcher _matcher = new();
     private readonly Main.TaskSnapshot _snapshot = BuildTestSnapshot();
 
     private static Main.TaskSnapshot BuildTestSnapshot()

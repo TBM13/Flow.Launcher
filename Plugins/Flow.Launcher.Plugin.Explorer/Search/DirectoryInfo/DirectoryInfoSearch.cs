@@ -94,11 +94,9 @@ public static class DirectoryInfoSearch
                     int score = 0;
                     if (searchTerm is not null && matcher is not null)
                     {
-                        MatchResult match = matcher.FuzzySearch(searchTerm, entry.FileName);
-                        if (!match.IsThresholdMet)
+                        score = matcher.FuzzySearch(searchTerm, entry.FileName);
+                        if (score <= 0)
                             return null;
-
-                        score = match.Score;
                     }
 
                     return new SearchResult

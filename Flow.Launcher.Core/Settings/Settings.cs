@@ -2,7 +2,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Flow.Launcher.Core.Storage;
 using Flow.Launcher.Core.UserSettings;
-using Flow.Launcher.PluginSDK.API;
 
 namespace Flow.Launcher.Core.Settings;
 
@@ -52,10 +51,6 @@ internal partial class Settings : ObservableObject, ISettingsAPI
 
     [ObservableProperty]
     public partial bool AlwaysPreview { get; set; } = false;
-
-    [JsonConverter(typeof(JsonStringEnumConverter<SearchPrecision>))]
-    [ObservableProperty]
-    public partial SearchPrecision QuerySearchPrecision { get; set; } = SearchPrecision.Regular;
 
     [JsonConverter(typeof(JsonStringEnumConverter<LastQueryMode>))]
     [ObservableProperty]

@@ -108,18 +108,6 @@
         </pluginsdk:SettingsCard>
 
         <pluginsdk:SettingsCard
-            Margin="0 14 0 0"
-            Description="Changes minimum match score required for results."
-            Header="Query Search Precision">
-
-            <ComboBox
-                MaxWidth="200"
-                ItemsSource="{Binding SearchPrecisionItems}"
-                SelectedValue="{Binding Settings.QuerySearchPrecision}"
-                SelectedValuePath="Value" />
-        </pluginsdk:SettingsCard>
-
-        <pluginsdk:SettingsCard
             Margin="0 4 0 0"
             Description="Show/Hide previous results when Flow Launcher is reactivated."
             Header="Last Query Style">

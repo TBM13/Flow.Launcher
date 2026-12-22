@@ -50,7 +50,7 @@ public class MainViewModelTests
     {
         FakeSettingsAPI settings = new();
         FakeImageLoader imageLoader = new();
-        StringMatcher matcher = new(settings);
+        StringMatcher matcher = new();
         TestFactory.InMemoryStorage<UserSelectedRecord> storage = new();
         List<string> copied = [];
 

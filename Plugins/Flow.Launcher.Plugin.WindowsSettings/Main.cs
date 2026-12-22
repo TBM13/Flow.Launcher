@@ -183,9 +183,9 @@ public sealed class Main : IPlugin
         {
             token.ThrowIfCancellationRequested();
 
-            MatchResult match = _matcher.FuzzySearchBest(searchString, entry.SearchNames);
-            if (match.IsThresholdMet)
-                yield return entry.Result with { Score = match.Score, AddSelectedCount = true };
+            int score = _matcher.FuzzySearchBest(searchString, entry.SearchNames);
+            if (score > 0)
+                yield return entry.Result with { Score = score, AddSelectedCount = true };
         }
     }
 

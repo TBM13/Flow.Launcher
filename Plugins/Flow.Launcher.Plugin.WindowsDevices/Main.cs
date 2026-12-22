@@ -89,9 +89,9 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
             foreach (DeviceEntry entry in snapshot.AllDevices)
             {
                 token.ThrowIfCancellationRequested();
-                MatchResult match = MatchDevice(matcher, query.Search, entry);
-                if (match.IsThresholdMet)
-                    yield return entry.Result with { Score = match.Score, AddSelectedCount = true };
+                int score = MatchDevice(matcher, query.Search, entry);
+                if (score > 0)
+                    yield return entry.Result with { Score = score, AddSelectedCount = true };
             }
             yield break;
         }
@@ -124,9 +124,9 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
             foreach (DeviceEntry entry in selectedCategory.Devices)
             {
                 token.ThrowIfCancellationRequested();
-                MatchResult match = MatchDevice(matcher, search, entry);
-                if (match.IsThresholdMet)
-                    yield return entry.Result with { Score = match.Score, AddSelectedCount = true };
+                int score = MatchDevice(matcher, search, entry);
+                if (score > 0)
+                    yield return entry.Result with { Score = score, AddSelectedCount = true };
             }
 
             yield break;
@@ -135,13 +135,13 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
         foreach (CategoryEntry category in snapshot.Categories)
         {
             token.ThrowIfCancellationRequested();
-            MatchResult match = matcher.FuzzySearch(search, category.ClassInfo.Name);
-            if (match.IsThresholdMet)
+            int score = matcher.FuzzySearch(search, category.ClassInfo.Name);
+            if (score > 0)
             {
                 yield return CreateCategoryResult(
                     category,
                     query.ActionKeyword,
-                    score: match.Score,
+                    score: score,
                     addSelectedCount: true);
             }
         }
@@ -149,21 +149,21 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
         foreach (DeviceEntry entry in snapshot.AllDevices)
         {
             token.ThrowIfCancellationRequested();
-            MatchResult match = MatchDevice(matcher, search, entry);
-            if (match.IsThresholdMet)
-                yield return entry.Result with { Score = match.Score, AddSelectedCount = true };
+            int score = MatchDevice(matcher, search, entry);
+            if (score > 0)
+                yield return entry.Result with { Score = score, AddSelectedCount = true };
         }
     }
 
-    private static MatchResult MatchDevice(IStringMatcher matcher, string search, DeviceEntry entry)
+    private static int MatchDevice(IStringMatcher matcher, string search, DeviceEntry entry)
     {
-        MatchResult nameMatch = matcher.FuzzySearch(search, entry.Device.Name);
-        if (nameMatch.IsThresholdMet)
-            return nameMatch;
+        int nameScore = matcher.FuzzySearch(search, entry.Device.Name);
+        if (nameScore > 0)
+            return nameScore;
 
         return entry.SecondarySearchTerms.Length > 0
             ? matcher.FuzzySearchBest(search, entry.SecondarySearchTerms)
-            : default;
+            : 0;
     }
 
     private static string ResolveCategory(

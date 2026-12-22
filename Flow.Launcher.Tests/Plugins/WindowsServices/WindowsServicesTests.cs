@@ -56,7 +56,7 @@ public class WindowsServicesTests
     {
         Main plugin = new();
         await plugin.InitAsync(TestFactory.CreateInitContext());
-        StringMatcher matcher = new(SearchPrecision.Regular);
+        StringMatcher matcher = new();
 
         ServiceInfo svc1 = MakeService("wuauserv", "Windows Update", ServiceState.Running, pid: 4321);
         ServiceInfo svc2 = MakeService("WSearch", "Windows Search", ServiceState.Stopped, pid: 0, startType: ServiceStartType.Manual);

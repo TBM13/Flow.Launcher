@@ -1,6 +1,5 @@
 ﻿using System.ComponentModel;
 using Flow.Launcher.Core.UserSettings;
-using Flow.Launcher.PluginSDK.API;
 
 namespace Flow.Launcher.Core.Settings;
 
@@ -127,10 +126,6 @@ public interface ISettingsAPI : INotifyPropertyChanged, INotifyPropertyChanging
     /// </summary>
     bool AlwaysPreview { get; set; }
 
-    /// <summary>
-    /// Indicates how identical the query and the result should be for the result to be shown.
-    /// </summary>
-    SearchPrecision QuerySearchPrecision { get; set; }
     /// <summary>
     /// Indicates what should happen to the last query and its results when Flow Launcher is shown.
     /// </summary>

@@ -1,7 +1,6 @@
 ﻿using Flow.Launcher.Core.Hotkeys;
 using Flow.Launcher.Core.Settings;
 using Flow.Launcher.Interop.Hardware;
-using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Logging;
 using Flow.Launcher.PluginSDK.UI;
@@ -36,8 +35,6 @@ public class SettingsGeneralViewModel(
     public IReadOnlyList<LocalizedEnumItem<DisplayType>> DisplayItems => EnumLocalization<DisplayType>.Items;
 
     public IReadOnlyList<LocalizedEnumItem<DisplayPosition>> DisplayPositionItems => EnumLocalization<DisplayPosition>.Items;
-
-    public IReadOnlyList<LocalizedEnumItem<SearchPrecision>> SearchPrecisionItems => EnumLocalization<SearchPrecision>.Items;
 
     public IReadOnlyList<LocalizedEnumItem<LastQueryMode>> LastQueryModeItems => EnumLocalization<LastQueryMode>.Items;
 
