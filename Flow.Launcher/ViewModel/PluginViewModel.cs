@@ -62,20 +62,6 @@ public partial class PluginViewModel : ObservableObject, IDisposable
         }
     }
 
-    public bool PluginHomeState
-    {
-        get => !PluginMetadata.HomeDisabled;
-        set
-        {
-            if (PluginMetadata.HomeDisabled == !value)
-                return;
-
-            PluginMetadata.HomeDisabled = !value;
-            _pluginSettingsObj.HomeDisabled = !value;
-            OnPropertyChanged();
-        }
-    }
-
     public int Priority
     {
         get => PluginMetadata.Priority;

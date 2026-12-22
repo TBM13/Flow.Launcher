@@ -46,7 +46,7 @@ public class Main : IPlugin
         Query query,
         [EnumeratorCancellation] CancellationToken token)
     {
-        if (query.IsHomeQuery || query.Search.Length < 2)
+        if (query.Search.Length < 2)
             yield break;
 
         Value? value = null;

@@ -22,7 +22,7 @@ public class PluginIndicatorTests
         await plugin.InitAsync(TestFactory.CreateInitContext(launcher: launcher, plugins: plugins));
 
         CancellationToken ct = TestContext.Current.CancellationToken;
-        List<Result> all = await plugin.QueryAsync(TestFactory.CreateHomeQuery(), ct).ToListAsync(ct);
+        List<Result> all = await plugin.QueryAsync(TestFactory.CreateQuery("", "?"), ct).ToListAsync(ct);
         Assert.Equal(2, all.Count);
         Assert.Contains(all, r => r.Title == "kill" && !r.AddSelectedCount);
         Assert.Contains(all, r => r.Title == "cfg" && !r.AddSelectedCount);

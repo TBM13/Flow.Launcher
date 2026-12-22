@@ -347,7 +347,6 @@ public class ColorPickerTests
         OriginalQuery = string.IsNullOrEmpty(actionKeyword) ? search : $"{actionKeyword} {search}".TrimEnd(),
         Search = search,
         ActionKeyword = actionKeyword,
-        IsHomeQuery = string.IsNullOrEmpty(actionKeyword) && string.IsNullOrEmpty(search),
         IsReQuery = false
     };
 

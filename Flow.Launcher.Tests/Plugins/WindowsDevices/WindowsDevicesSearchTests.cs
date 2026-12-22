@@ -69,7 +69,6 @@ public class WindowsDevicesSearchTests
         OriginalQuery = string.IsNullOrEmpty(actionKeyword) ? search : $"{actionKeyword} {search}".TrimEnd(),
         Search = search,
         ActionKeyword = actionKeyword,
-        IsHomeQuery = false,
         IsReQuery = false
     };
 

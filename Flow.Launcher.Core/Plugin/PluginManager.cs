@@ -148,7 +148,7 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
             catch (Exception e)
             {
                 _logger.LogError(e, $"Fail to Init plugin: {metadata.Name}");
-                if (metadata.Disabled && metadata.HomeDisabled)
+                if (metadata.Disabled)
                 {
                     // If this plugin is already disabled, do not show error message again
                     // Or else it will be shown every time
@@ -157,13 +157,9 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
                 else
                 {
                     metadata.Disabled = true;
-                    metadata.HomeDisabled = true;
 
                     if (_settings?.GetPluginSettings(metadata.ID) is { } pluginSettings)
-                    {
                         pluginSettings.Disabled = true;
-                        pluginSettings.HomeDisabled = true;
-                    }
 
                     _logger.LogDebug($"Disable plugin <{metadata.Name}> because init failed");
                 }
@@ -287,9 +283,6 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
 
         if (entry.State != PluginInitState.Initialized)
         {
-            if (query.IsHomeQuery)
-                yield break;
-
             yield return new Result
             {
                 Title = $"{metadata.Name}: This plugin is still initializing...",
@@ -321,8 +314,7 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
 
         if (queryException is not null)
         {
-            if (HandleQueryException(metadata, query, queryException) is { } errorResult)
-                yield return errorResult;
+            yield return HandleQueryException(metadata, queryException);
             yield break;
         }
 
@@ -352,8 +344,7 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
 
                 if (queryException is not null)
                 {
-                    if (HandleQueryException(metadata, query, queryException) is { } errorResult)
-                        yield return errorResult;
+                    yield return HandleQueryException(metadata, queryException);
                     yield break;
                 }
 
@@ -379,14 +370,8 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
         }
     }
 
-    private Result? HandleQueryException(PluginMetadata metadata, Query query, Exception e)
+    private Result HandleQueryException(PluginMetadata metadata, Exception e)
     {
-        if (query.IsHomeQuery)
-        {
-            _logger.LogError(e, $"Failed to query home for plugin: {metadata.Name}");
-            return null;
-        }
-
         _logger.LogError(e, $"Failed to query plugin: {metadata.Name}");
         return new Result
         {
@@ -395,6 +380,9 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
             Action = _ => throw new FlowPluginException(metadata, e)
         };
     }
+
+    public PluginMetadata? GetPluginById(string id)
+        => _pluginsById.TryGetValue(id, out PluginEntry? entry) ? entry.Metadata : null;
 
     public string? GenerateMagicQuery()
     {

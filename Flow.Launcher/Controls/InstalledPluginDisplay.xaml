@@ -43,11 +43,6 @@
 
                 <pluginsdk:ToggleSwitch
                     Margin="0 0 8 0"
-                    IsOn="{Binding PluginHomeState}"
-                    Visibility="{Binding DataContext.IsHomeOnOffMode, RelativeSource={RelativeSource AncestorType=pages:SettingsPlugins}, Converter={StaticResource BoolToVisibilityConverter}}" />
-
-                <pluginsdk:ToggleSwitch
-                    Margin="0 0 8 0"
                     IsOn="{Binding PluginState}"
                     Visibility="{Binding DataContext.IsOnOffMode, RelativeSource={RelativeSource AncestorType=pages:SettingsPlugins}, Converter={StaticResource BoolToVisibilityConverter}}" />
             </StackPanel>

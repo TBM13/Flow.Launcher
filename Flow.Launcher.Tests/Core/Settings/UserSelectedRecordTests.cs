@@ -14,7 +14,6 @@ public class UserSelectedRecordTests
             OriginalQuery = "cfg Display",
             Search = "Display",
             ActionKeyword = "cfg",
-            IsHomeQuery = false,
             IsReQuery = false
         };
         Query query1DifferentCase = query1 with { Search = "display" };
@@ -39,7 +38,6 @@ public class UserSelectedRecordTests
             OriginalQuery = "calc",
             Search = "calc",
             ActionKeyword = string.Empty,
-            IsHomeQuery = false,
             IsReQuery = false
         };
 
@@ -62,7 +60,6 @@ public class UserSelectedRecordTests
             OriginalQuery = "app",
             Search = "app",
             ActionKeyword = string.Empty,
-            IsHomeQuery = false,
             IsReQuery = false
         };
 

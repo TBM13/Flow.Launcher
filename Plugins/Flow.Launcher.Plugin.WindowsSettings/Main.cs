@@ -104,8 +104,8 @@ public sealed class Main : IPlugin
         Query query,
         [EnumeratorCancellation] CancellationToken token)
     {
-        // On empty queries, show all the root setting pages
-        if (query.IsHomeQuery || (query.ActionKeyword.Length > 0 && string.IsNullOrWhiteSpace(query.Search)))
+        // On empty action-keyword queries, show all the root setting pages
+        if (query.ActionKeyword.Length > 0 && string.IsNullOrWhiteSpace(query.Search))
         {
             foreach (Result root in _rootSettings)
             {

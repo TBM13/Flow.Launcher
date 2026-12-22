@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Plugins;
@@ -49,10 +49,10 @@ public class Main : IPlugin
                 if (keyword == PluginSDK.Query.GlobalPluginWildcard)
                     continue;
 
-                // If not a home query, filter results with search term
+                // Filter results with search term
                 bool addSelectedCount = false;
                 int score = 0;
-                if (!query.IsHomeQuery && !string.IsNullOrWhiteSpace(query.Search))
+                if (!string.IsNullOrWhiteSpace(query.Search))
                 {
                     MatchResult match = _context.StringMatcher.FuzzySearchBest(query.Search, keyword, plugin.Name);
                     if (!match.IsThresholdMet)

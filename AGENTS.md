@@ -56,7 +56,7 @@ This is a modernized, Windows-only WPF fork of Flow Launcher targeting `.NET 11`
 - Tests use **xUnit v3** with analyzer `xUnit1051` enabled: pass `TestContext.Current.CancellationToken` to methods accepting a `CancellationToken` (including `.ToListAsync(ct)` from .NET 11's built-in `System.Linq.AsyncEnumerable`).
 - Reuse shared test utilities in `Flow.Launcher.Tests/TestUtilities/`:
   - `FakePluginAPIs.cs` (`FakeLauncherAPI`, `FakeNotificationAPI`, `FakeClipboardAPI`, `FakeStorageAPI`, `FakeHotkeyAPI`, `FakePluginAPI`), `FakeImageLoader`, `FakeSettingsAPI`.
-  - `TestFactory` (`CreateQuery`, `CreateHomeQuery`, `CreateMetadata`, `CreateInitContext`, `CreateContextServices`, `StubPlugin`, `InMemoryStorage<T>`).
+  - `TestFactory` (`CreateQuery`, `CreateMetadata`, `CreateInitContext`, `CreateContextServices`, `StubPlugin`, `InMemoryStorage<T>`).
   - `TempDirectory` for isolated filesystem tests and `StaThreadHelper` for WPF STA tests.
 - `ActionContext.ResultPosition` is `required`; construct as `new ActionContext { ResultPosition = default }`.
 - Verify with Debug (`dotnet test Flow.Launcher.slnx`) and zero warnings by default. Only also run Release (`-c Release`) when changing `AdminHelper`, `Interop`/unsafe code, `#if DEBUG` paths, or substantial/timing-sensitive refactors.

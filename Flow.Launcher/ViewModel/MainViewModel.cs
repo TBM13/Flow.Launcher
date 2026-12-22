@@ -32,6 +32,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly Action<string> _copyToClipboard;
 
     private Query? _lastQuery;
+    private bool _lastQueryWasHome;
 
     private readonly IStorage<UserSelectedRecord> _userSelectedRecordStorage;
     private readonly UserSelectedRecord _userSelectedRecord;
@@ -572,31 +573,52 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 return;
 
             Query? previousQuery = _lastQuery;
-            Query query = _pluginManager.BuildQuery(QueryText, isReQuery);
-            _lastQuery = query;
+            bool previousWasHome = _lastQueryWasHome;
+            bool isHomeQuery = string.IsNullOrWhiteSpace(QueryText);
 
-            _logger.LogDebug($"Start query with text: <{QueryText}> & ActionKeyword <{query.ActionKeyword}> and query <{query.OriginalQuery}>");
-
-            IReadOnlyList<PluginMetadata> plugins;
-            if (query.IsHomeQuery)
+            Query query;
+            List<PluginMetadata> activePlugins;
+            if (isHomeQuery)
             {
-                plugins = _settings.ShowHomePage
-                    ? _pluginManager.GetAllInitializedPlugins(includeFailed: false)
-                    : [];
+                if (string.IsNullOrEmpty(_settings.HomeQueryPluginID)
+                    || _pluginManager.GetPluginById(_settings.HomeQueryPluginID) is not { Disabled: false } homePlugin)
+                {
+                    _lastQuery = _pluginManager.BuildQuery(string.Empty, isReQuery);
+                    _lastQueryWasHome = true;
+                    _ = UpdatePluginIconAsync(isHomeQuery: true, [], token);
+                    _results.Clear();
+                    return;
+                }
+
+                string homeKeyword = homePlugin.ActionKeywords.FirstOrDefault(static k => k != PluginSDK.Query.GlobalPluginWildcard)
+                    ?? string.Empty;
+                query = new Query
+                {
+                    OriginalQuery = homeKeyword,
+                    Search = string.Empty,
+                    ActionKeyword = homeKeyword,
+                    IsReQuery = isReQuery
+                };
+                activePlugins = [homePlugin];
             }
             else
             {
-                plugins = _pluginManager.ValidPluginsForQuery(query);
+                query = _pluginManager.BuildQuery(QueryText, isReQuery);
+                IReadOnlyList<PluginMetadata> plugins = _pluginManager.ValidPluginsForQuery(query);
+                activePlugins = new List<PluginMetadata>(plugins.Count);
+                foreach (PluginMetadata plugin in plugins)
+                {
+                    if (!plugin.Disabled)
+                        activePlugins.Add(plugin);
+                }
             }
 
-            List<PluginMetadata> activePlugins = new(plugins.Count);
-            foreach (PluginMetadata plugin in plugins)
-            {
-                if (query.IsHomeQuery ? !plugin.HomeDisabled : !plugin.Disabled)
-                    activePlugins.Add(plugin);
-            }
+            _lastQuery = query;
+            _lastQueryWasHome = isHomeQuery;
 
-            _ = UpdatePluginIconAsync(query, activePlugins, token);
+            _logger.LogDebug($"Start query with text: <{QueryText}> & ActionKeyword <{query.ActionKeyword}> and query <{query.OriginalQuery}>");
+
+            _ = UpdatePluginIconAsync(isHomeQuery, activePlugins, token);
             _logger.LogDebug($"Valid <{activePlugins.Count}> plugins: {string.Join(" ", activePlugins.Select(x => $"<{x.Name}>"))}");
 
             if (activePlugins.Count == 0)
@@ -606,7 +628,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             }
 
             bool queryModeChanged = previousQuery is not null
-                && (previousQuery.IsHomeQuery != query.IsHomeQuery
+                && (previousWasHome != isHomeQuery
                     || !string.Equals(previousQuery.ActionKeyword, query.ActionKeyword, StringComparison.Ordinal));
 
             Lock collectedLock = new();
@@ -774,9 +796,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task UpdatePluginIconAsync(Query query, IReadOnlyList<PluginMetadata> plugins, CancellationToken token)
+    private async Task UpdatePluginIconAsync(bool isHomeQuery, IReadOnlyList<PluginMetadata> plugins, CancellationToken token)
     {
-        if (query.IsHomeQuery || plugins.Count != 1)
+        if (isHomeQuery || plugins.Count != 1)
         {
             _lastPluginIconPath = null;
             PluginIconSource = null;

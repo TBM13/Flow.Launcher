@@ -48,7 +48,7 @@ internal partial class Settings : ObservableObject, ISettingsAPI
 
     #region Query & Results
     [ObservableProperty]
-    public partial bool ShowHomePage { get; set; } = false;
+    public partial string HomeQueryPluginID { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial bool AlwaysPreview { get; set; } = false;

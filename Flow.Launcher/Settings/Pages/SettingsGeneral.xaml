@@ -129,16 +129,5 @@
                 SelectedValue="{Binding Settings.LastQueryMode}"
                 SelectedValuePath="Value" />
         </pluginsdk:SettingsCard>
-
-        <pluginsdk:SettingsCard
-            Margin="0 14 0 0"
-            Description="Show home page results when query text is empty."
-            Header="Home Page">
-            <pluginsdk:SettingsCard.HeaderIcon>
-                <pluginsdk:FontIcon Glyph="&#xE80F;" />
-            </pluginsdk:SettingsCard.HeaderIcon>
-
-            <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowHomePage}" />
-        </pluginsdk:SettingsCard>
     </StackPanel>
 </UserControl>

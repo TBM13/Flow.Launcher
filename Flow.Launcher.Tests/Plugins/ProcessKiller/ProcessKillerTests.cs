@@ -34,9 +34,6 @@ public class ProcessKillerTests
 
         CancellationToken ct = TestContext.Current.CancellationToken;
 
-        // Home query returns empty
-        Assert.Empty(plugin.ExecuteQuery(TestFactory.CreateHomeQuery(), processes, ct));
-
         // Searching "chrome" matches both chrome instances + synthetic "Kill all instances" (score 2000)
         List<Result> chromeResults = [.. plugin.ExecuteQuery(TestFactory.CreateQuery("chrome", "kill"), processes, ct)];
         Assert.Equal(3, chromeResults.Count);

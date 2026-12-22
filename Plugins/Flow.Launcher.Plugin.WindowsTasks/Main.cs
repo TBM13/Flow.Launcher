@@ -95,9 +95,6 @@ public class Main : IPlugin, IContextMenu
         Query query,
         [EnumeratorCancellation] CancellationToken token)
     {
-        if (query.IsHomeQuery)
-            yield break;
-
         // TODO: Support global searches
         // TODO: Figure out how to edit tasks since it requires admin privileges
 

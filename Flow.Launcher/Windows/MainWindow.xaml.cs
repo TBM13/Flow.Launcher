@@ -195,7 +195,7 @@ public partial class MainWindow : Window
         {
             switch (e.PropertyName)
             {
-                case nameof(ISettingsAPI.ShowHomePage):
+                case nameof(ISettingsAPI.HomeQueryPluginID):
                     if (!_vm.ContextMenuSelected && string.IsNullOrEmpty(_vm.QueryText))
                     {
                         _vm.QueryResults();
@@ -289,7 +289,7 @@ public partial class MainWindow : Window
             _vm.Show();
 
         // Initialize query state
-        if (_settings.ShowHomePage && string.IsNullOrEmpty(_vm.QueryText))
+        if (!string.IsNullOrEmpty(_settings.HomeQueryPluginID) && string.IsNullOrEmpty(_vm.QueryText))
         {
             _vm.QueryResults();
         }

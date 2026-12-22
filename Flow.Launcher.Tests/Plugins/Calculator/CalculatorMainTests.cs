@@ -14,8 +14,8 @@ public class CalculatorMainTests
 
         CancellationToken ct = TestContext.Current.CancellationToken;
 
-        // Home query and 1-char queries are skipped
-        Assert.Empty(await plugin.QueryAsync(TestFactory.CreateHomeQuery(), ct).ToListAsync(ct));
+        // Empty and 1-char queries are skipped
+        Assert.Empty(await plugin.QueryAsync(TestFactory.CreateQuery(""), ct).ToListAsync(ct));
         Assert.Empty(await plugin.QueryAsync(TestFactory.CreateQuery("5"), ct).ToListAsync(ct));
 
         // Integer result shows hex in subtitle

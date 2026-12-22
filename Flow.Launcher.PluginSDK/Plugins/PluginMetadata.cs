@@ -18,10 +18,6 @@ public record PluginMetadata
     /// Whether the plugin is disabled.
     /// </summary>
     public bool Disabled { get; set; }
-    /// <summary>
-    /// Whether the plugin is disabled in home query.
-    /// </summary>
-    public bool HomeDisabled { get; set; }
 
     /// <summary>
     /// Plugin icon path.

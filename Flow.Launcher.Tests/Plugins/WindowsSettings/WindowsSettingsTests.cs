@@ -14,17 +14,15 @@ public class WindowsSettingsTests
     }
 
     [Fact]
-    public async Task QueryAsync_HomeAndEmptyKeyword_ReturnRootSettingPages()
+    public async Task QueryAsync_EmptyKeyword_ReturnsRootSettingPages()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         Main plugin = await CreateInitializedPluginAsync();
 
-        List<Result> homeResults = await plugin.QueryAsync(TestFactory.CreateHomeQuery(), ct).ToListAsync(ct);
         List<Result> emptyCfgResults = await plugin.QueryAsync(TestFactory.CreateQuery("", actionKeyword: "cfg"), ct).ToListAsync(ct);
 
-        Assert.NotEmpty(homeResults);
-        Assert.Equal(homeResults.Count, emptyCfgResults.Count);
-        Assert.Contains(homeResults, r => r.Title == "System");
+        Assert.NotEmpty(emptyCfgResults);
+        Assert.Contains(emptyCfgResults, r => r.Title == "System");
     }
 
     [Fact]

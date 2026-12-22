@@ -44,9 +44,6 @@ public sealed class Main : IPlugin, IContextMenu
         Query query,
         [EnumeratorCancellation] CancellationToken token)
     {
-        if (query.IsHomeQuery)
-            yield break;
-
         bool isGlobalQuery = query.ActionKeyword.Length == 0;
         if (isGlobalQuery && string.IsNullOrWhiteSpace(query.Search))
             yield break;
@@ -73,9 +70,6 @@ public sealed class Main : IPlugin, IContextMenu
         IStringMatcher matcher,
         CancellationToken token = default)
     {
-        if (query.IsHomeQuery)
-            yield break;
-
         bool isGlobalQuery = query.ActionKeyword.Length == 0;
         if (isGlobalQuery && string.IsNullOrWhiteSpace(query.Search))
             yield break;

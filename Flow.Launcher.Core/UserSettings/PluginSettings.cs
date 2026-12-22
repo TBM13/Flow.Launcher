@@ -44,7 +44,6 @@ public class PluginsSettings
 
                 metadata.Disabled = settings.Disabled;
                 metadata.Priority = settings.Priority;
-                metadata.HomeDisabled = settings.HomeDisabled;
             }
             else
             {
@@ -57,7 +56,6 @@ public class PluginsSettings
                     DefaultActionKeywords = defaultKeywords, // metadata provides default values
                     ActionKeywords = [.. defaultKeywords], // use default value
                     Disabled = metadata.Disabled,
-                    HomeDisabled = metadata.HomeDisabled,
                     Priority = metadata.Priority
                 };
                 metadata.ActionKeywords = [.. defaultKeywords];
@@ -87,5 +85,4 @@ public class Plugin
     /// Used only to save the state of the plugin in settings
     /// </summary>
     public bool Disabled { get; set; }
-    public bool HomeDisabled { get; set; }
 }

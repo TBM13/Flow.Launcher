@@ -132,9 +132,6 @@ public class Main : ISettingProvider, IPlugin, IContextMenu, IMagicQueryProvider
         Query query,
         [EnumeratorCancellation] CancellationToken token)
     {
-        if (query.IsHomeQuery)
-            yield break;
-
         await foreach (Result result in _searchManager.SearchAsync(query, token).ConfigureAwait(false))
             yield return result;
     }

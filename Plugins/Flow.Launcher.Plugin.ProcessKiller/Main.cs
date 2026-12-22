@@ -49,10 +49,6 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
         Query query,
         [EnumeratorCancellation] CancellationToken token)
     {
-        // We do not participate on the home query
-        if (query.IsHomeQuery)
-            yield break;
-
         List<ProcessInfo>? killableProcesses = ProcessUtils.GetKillableProcesses(_settings, _context.Logger, forceRefresh: query.IsReQuery);
         if (killableProcesses is null)
             yield break;
@@ -66,9 +62,6 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
         IReadOnlyList<ProcessInfo> killableProcesses,
         CancellationToken token = default)
     {
-        if (query.IsHomeQuery)
-            yield break;
-
         string searchTerm = query.Search;
         bool hasSearchTerm = !string.IsNullOrWhiteSpace(searchTerm);
         int matchedCount = 0;

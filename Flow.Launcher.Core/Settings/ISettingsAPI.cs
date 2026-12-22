@@ -119,9 +119,9 @@ public interface ISettingsAPI : INotifyPropertyChanged, INotifyPropertyChanging
 
     #region Query & Results
     /// <summary>
-    /// If true, plugins will be able to provide results when the query is empty.
+    /// Plugin ID to query when the search bar is empty, or empty string to disable home queries.
     /// </summary>
-    bool ShowHomePage { get; set; }
+    string HomeQueryPluginID { get; set; }
     /// <summary>
     /// Indicates whether the preview panel is automatically shown.
     /// </summary>

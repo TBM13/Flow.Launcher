@@ -315,4 +315,67 @@ public class MainViewModelTests
         await vm.OpenResultAsync();
         Assert.True(storage.Data.GetSelectedCount(openResult, executedQuery) > 0);
     }
+
+    [Fact]
+    public async Task QueryResultsAsync_EmptyQuery_RoutesOnlyToConfiguredHomeQueryPlugin()
+    {
+        Query? capturedKeywordQuery = null;
+        Query? capturedGlobalQuery = null;
+
+        PluginMetadata keywordPlugin = TestFactory.CreateMetadata(
+            id: "p-kw",
+            name: "KeywordPlugin",
+            actionKeywords: ["*", "cfg"],
+            plugin: new ContextMenuTestPlugin(q =>
+            {
+                capturedKeywordQuery = q;
+                return [new Result { Title = "Root Page" }];
+            }));
+
+        PluginMetadata globalOnlyPlugin = TestFactory.CreateMetadata(
+            id: "p-global",
+            name: "GlobalPlugin",
+            actionKeywords: ["*"],
+            plugin: new ContextMenuTestPlugin(q =>
+            {
+                capturedGlobalQuery = q;
+                return [new Result { Title = "Global Result" }];
+            }));
+
+        var (vm, settings, _, _) = await CreateViewModelAsync(keywordPlugin, globalOnlyPlugin);
+        using var scope = vm;
+
+        // No home query plugin selected -> empty results
+        vm.QueryText = string.Empty;
+        await vm.QueryResultsAsync();
+        Assert.Empty(vm.SelectedResults.Results);
+        Assert.Null(capturedKeywordQuery);
+        Assert.Null(capturedGlobalQuery);
+
+        // Plugin with non-global keyword -> queried as if triggered with that keyword only
+        settings.HomeQueryPluginID = keywordPlugin.ID;
+        await vm.QueryResultsAsync();
+        Assert.NotNull(capturedKeywordQuery);
+        Assert.Equal("cfg", capturedKeywordQuery.ActionKeyword);
+        Assert.Equal("cfg", capturedKeywordQuery.OriginalQuery);
+        Assert.Equal(string.Empty, capturedKeywordQuery.Search);
+        Assert.Equal("Root Page", Assert.Single(vm.SelectedResults.Results).Result.Title);
+        Assert.Null(capturedGlobalQuery);
+
+        // Disabled home query plugin -> empty results
+        keywordPlugin.Disabled = true;
+        capturedKeywordQuery = null;
+        await vm.QueryResultsAsync();
+        Assert.Empty(vm.SelectedResults.Results);
+        Assert.Null(capturedKeywordQuery);
+
+        // Global-only plugin -> queried with empty action keyword and search
+        settings.HomeQueryPluginID = globalOnlyPlugin.ID;
+        await vm.QueryResultsAsync();
+        Assert.NotNull(capturedGlobalQuery);
+        Assert.Equal(string.Empty, capturedGlobalQuery.ActionKeyword);
+        Assert.Equal(string.Empty, capturedGlobalQuery.OriginalQuery);
+        Assert.Equal(string.Empty, capturedGlobalQuery.Search);
+        Assert.Equal("Global Result", Assert.Single(vm.SelectedResults.Results).Result.Title);
+    }
 }

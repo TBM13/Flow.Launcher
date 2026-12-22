@@ -16,7 +16,6 @@ internal static class TestFactory
     public static Query CreateQuery(
         string search,
         string actionKeyword = "",
-        bool isHomeQuery = false,
         bool isReQuery = false)
     {
         string originalQuery = string.IsNullOrEmpty(actionKeyword)
@@ -28,19 +27,9 @@ internal static class TestFactory
             OriginalQuery = originalQuery,
             Search = search,
             ActionKeyword = actionKeyword,
-            IsHomeQuery = isHomeQuery,
             IsReQuery = isReQuery
         };
     }
-
-    public static Query CreateHomeQuery(bool isReQuery = false) => new()
-    {
-        OriginalQuery = string.Empty,
-        Search = string.Empty,
-        ActionKeyword = string.Empty,
-        IsHomeQuery = true,
-        IsReQuery = isReQuery
-    };
 
     public static PluginMetadata CreateMetadata(
         string id = "test-plugin",
@@ -48,7 +37,6 @@ internal static class TestFactory
         IPlugin? plugin = null,
         List<string>? actionKeywords = null,
         bool disabled = false,
-        bool homeDisabled = false,
         int priority = 0,
         string icoPath = "test.png") => new()
     {
@@ -61,7 +49,6 @@ internal static class TestFactory
         IcoPath = icoPath,
         Plugin = plugin ?? new StubPlugin(),
         Disabled = disabled,
-        HomeDisabled = homeDisabled,
         Priority = priority
     };
 

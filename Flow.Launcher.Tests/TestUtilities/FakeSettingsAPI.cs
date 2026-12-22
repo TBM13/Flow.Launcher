@@ -42,7 +42,7 @@ internal sealed partial class FakeSettingsAPI : ObservableObject, ISettingsAPI
     public partial bool HideOnLostFocus { get; set; } = true;
 
     [ObservableProperty]
-    public partial bool ShowHomePage { get; set; }
+    public partial string HomeQueryPluginID { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial bool AlwaysPreview { get; set; }

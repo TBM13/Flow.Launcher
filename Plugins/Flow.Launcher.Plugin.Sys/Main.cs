@@ -198,10 +198,6 @@ public class Main : IPlugin
         Query query,
         [EnumeratorCancellation] CancellationToken token)
     {
-        // We do not participate on the home query
-        if (query.IsHomeQuery)
-            yield break;
-
         // If there is no search term, return all commands
         if (string.IsNullOrWhiteSpace(query.Search))
         {

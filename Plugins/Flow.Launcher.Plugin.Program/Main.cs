@@ -117,9 +117,6 @@ public sealed class Main : IPlugin, ISettingProvider, IContextMenu, IHotkeysProv
         Query query,
         [EnumeratorCancellation] CancellationToken token)
     {
-        if (query.IsHomeQuery)
-            yield break;
-
         foreach (Result result in _index.Query(query.Search, token))
             yield return result;
     }

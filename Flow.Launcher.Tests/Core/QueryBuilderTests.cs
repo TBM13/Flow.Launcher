@@ -26,11 +26,10 @@ public class QueryBuilderTests
     [Theory]
     [InlineData("")]
     [InlineData("   \t  ")]
-    public void Build_EmptyOrWhitespace_ReturnsHomeQuery(string raw)
+    public void Build_EmptyOrWhitespace_ReturnsEmptyQuery(string raw)
     {
         Query q = QueryBuilder.Build(raw, isRequery: true, CreateNonGlobalMap(("kill", false)));
 
-        Assert.True(q.IsHomeQuery);
         Assert.True(q.IsReQuery);
         Assert.Equal(string.Empty, q.OriginalQuery);
         Assert.Equal(string.Empty, q.ActionKeyword);
@@ -43,7 +42,6 @@ public class QueryBuilderTests
         var map = CreateNonGlobalMap(("kill", false), ("svc", false));
 
         Query withSearch = QueryBuilder.Build("  kill   chrome tabs  ", isRequery: false, map);
-        Assert.False(withSearch.IsHomeQuery);
         Assert.Equal("kill", withSearch.ActionKeyword);
         Assert.Equal("chrome tabs", withSearch.Search);
         Assert.Equal("  kill   chrome tabs  ", withSearch.OriginalQuery);

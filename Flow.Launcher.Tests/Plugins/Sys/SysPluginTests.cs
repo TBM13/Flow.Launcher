@@ -15,9 +15,6 @@ public class SysPluginTests
 
         CancellationToken ct = TestContext.Current.CancellationToken;
 
-        // Home query yields nothing
-        Assert.Empty(await plugin.QueryAsync(TestFactory.CreateHomeQuery(), ct).ToListAsync(ct));
-
         // Empty query returns sorted commands
         List<Result> all = await plugin.QueryAsync(TestFactory.CreateQuery("", ">"), ct).ToListAsync(ct);
         Assert.NotEmpty(all);

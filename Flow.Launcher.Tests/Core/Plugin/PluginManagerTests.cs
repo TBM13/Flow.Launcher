@@ -60,9 +60,7 @@ public class PluginManagerTests
 
         Assert.False(goodMeta.Disabled);
         Assert.True(badMeta.Disabled);
-        Assert.True(badMeta.HomeDisabled);
         Assert.True(settings.GetPluginSettings("bad")!.Disabled);
-        Assert.True(settings.GetPluginSettings("bad")!.HomeDisabled);
     }
 
     [Fact]
@@ -108,7 +106,7 @@ public class PluginManagerTests
     }
 
     [Fact]
-    public async Task QueryForPluginAsync_BeforeInitialization_ReturnsPlaceholderForNormalQueryOnly()
+    public async Task QueryForPluginAsync_BeforeInitialization_ReturnsPlaceholder()
     {
         TestPlugin plugin = new();
         PluginMetadata meta = CreateMetadata("p1", "Pending Plugin", plugin);
@@ -121,13 +119,6 @@ public class PluginManagerTests
 
         Assert.Single(normalResults);
         Assert.Equal("Pending Plugin: This plugin is still initializing...", normalResults[0].Title);
-
-        Query homeQuery = manager.BuildQuery(string.Empty, isReQuery: false);
-        List<Result> homeResults = await CollectAsync(
-            manager.QueryForPluginAsync(meta, homeQuery, TestContext.Current.CancellationToken),
-            TestContext.Current.CancellationToken);
-
-        Assert.Empty(homeResults);
     }
 
     [Fact]
@@ -188,14 +179,6 @@ public class PluginManagerTests
         Assert.Equal(2, normalResults.Count);
         Assert.Equal("Partial", normalResults[0].Title);
         Assert.Equal("Error Plugin: Failed to respond!", normalResults[1].Title);
-
-        Query homeQuery = manager.BuildQuery(string.Empty, isReQuery: false);
-        List<Result> homeResults = await CollectAsync(
-            manager.QueryForPluginAsync(meta, homeQuery, TestContext.Current.CancellationToken),
-            TestContext.Current.CancellationToken);
-
-        Assert.Single(homeResults);
-        Assert.Equal("Partial", homeResults[0].Title);
     }
 
     [Fact]

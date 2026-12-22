@@ -10,7 +10,7 @@ public static class QueryBuilder
     {
         ReadOnlySpan<char> trimmedQuery = originalQuery.AsSpan().Trim();
 
-        // Home query
+        // Empty query
         if (trimmedQuery.IsEmpty)
         {
             return new Query()
@@ -19,7 +19,6 @@ public static class QueryBuilder
                 Search = string.Empty,
                 ActionKeyword = string.Empty,
                 IsReQuery = isRequery,
-                IsHomeQuery = true,
             };
         }
 
@@ -64,7 +63,6 @@ public static class QueryBuilder
             Search = search,
             ActionKeyword = actionKeyword,
             IsReQuery = isRequery,
-            IsHomeQuery = false,
         };
     }
 

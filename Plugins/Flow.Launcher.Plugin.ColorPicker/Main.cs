@@ -86,9 +86,6 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
         Query query,
         [EnumeratorCancellation] CancellationToken token)
     {
-        if (query.IsHomeQuery)
-            yield break;
-
         string search = query.Search.Trim();
 
         // On global queries, only match strict color literals (e.g. #093efc, rgb(1, 7, 85), hsl(...))

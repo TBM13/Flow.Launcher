@@ -95,9 +95,6 @@ public sealed class Main : IPlugin, ISettingProvider
         Query query,
         [EnumeratorCancellation] CancellationToken token)
     {
-        if (query.IsHomeQuery)
-            yield break;
-
         foreach (Result result in ExecuteQuery(query, token))
             yield return result;
     }

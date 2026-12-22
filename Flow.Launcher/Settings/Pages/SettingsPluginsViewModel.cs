@@ -18,9 +18,12 @@ public enum PluginDisplayMode
     [Description("Enabled")]
     OnOff,
     [Description("Priority")]
-    Priority,
-    [Description("Home Page")]
-    HomeOnOff
+    Priority
+}
+
+public sealed record HomeQueryPluginOption(string Id, string Name)
+{
+    public override string ToString() => Name;
 }
 
 public partial class SettingsPluginsViewModel(
@@ -28,8 +31,33 @@ public partial class SettingsPluginsViewModel(
     PluginManager pluginManager, HotkeyManager hotkeyManager, INotificationAPI notifications) : BaseSettingsPageViewModel, IDisposable
 {
     private IReadOnlyList<PluginViewModel>? _plugins;
+    private IReadOnlyList<HomeQueryPluginOption>? _homeQueryPluginOptions;
 
     public override string Title => "Plugins";
+
+    public IReadOnlyList<HomeQueryPluginOption> HomeQueryPluginOptions => _homeQueryPluginOptions ??=
+    [
+        new(string.Empty, "None"),
+        .. pluginManager.GetAllLoadedPlugins()
+            .Where(static p => p.ActionKeywords.Count > 0)
+            .OrderBy(static p => p.Name)
+            .Select(static p => new HomeQueryPluginOption(p.ID, p.Name))
+    ];
+
+    public string SelectedHomeQueryPluginId
+    {
+        get => HomeQueryPluginOptions.Any(o => o.Id == settings.HomeQueryPluginID)
+            ? settings.HomeQueryPluginID
+            : string.Empty;
+        set
+        {
+            if (settings.HomeQueryPluginID == value)
+                return;
+
+            settings.HomeQueryPluginID = value;
+            OnPropertyChanged();
+        }
+    }
 
     public IReadOnlyList<PluginViewModel> Plugins => _plugins ??= [.. pluginManager.GetAllLoadedPlugins()
         .OrderBy(static p => p.Name)
@@ -46,21 +74,19 @@ public partial class SettingsPluginsViewModel(
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOnOffMode))]
     [NotifyPropertyChangedFor(nameof(IsPriorityMode))]
-    [NotifyPropertyChangedFor(nameof(IsHomeOnOffMode))]
     public partial PluginDisplayMode SelectedDisplayMode { get; set; }
 
     public IReadOnlyList<LocalizedEnumItem<PluginDisplayMode>> DisplayModeItems => EnumLocalization<PluginDisplayMode>.Items;
 
     public bool IsOnOffMode => SelectedDisplayMode == PluginDisplayMode.OnOff;
     public bool IsPriorityMode => SelectedDisplayMode == PluginDisplayMode.Priority;
-    public bool IsHomeOnOffMode => SelectedDisplayMode == PluginDisplayMode.HomeOnOff;
 
     [RelayCommand]
     private static void OpenHelper(Button button)
     {
         MessageBox.Show(
             Window.GetWindow(button),
-            "Priority:\nGreater the number, the higher the result will be ranked. Try setting it as 5. If you want the results to be lower than any other plugin's, provide a negative number.\n\nHome Page:\nEnable the plugin home page state if you like to show the plugin results when query is empty.",
+            "Priority:\nGreater the number, the higher the result will be ranked. Try setting it as 5. If you want the results to be lower than any other plugin's, provide a negative number.",
             "Advanced Settings",
             MessageBoxButton.OK,
             MessageBoxImage.Information);

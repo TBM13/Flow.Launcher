@@ -21,14 +21,9 @@ public record Query
     public required string Search { get; init; }
 
     /// <summary>
-    /// The action keyword. This is empty if the query is a home or global query.
+    /// The action keyword. This is empty if the query is a global query.
     /// </summary>
     public required string ActionKeyword { get; init; }
-
-    /// <summary>
-    /// If true, this query is a home query (i.e. the user has not typed anything into the search box).
-    /// </summary>
-    public required bool IsHomeQuery { get; init; }
 
     /// <summary>
     /// If true, a re-query has been requested (e.g. the user pressed Ctrl+R).
