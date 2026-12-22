@@ -233,7 +233,7 @@ public partial class PluginViewModel : ObservableObject, IDisposable
     private void SetActionKeywords()
     {
         Window? owner = Application.Current?.Windows.OfType<Window>().FirstOrDefault(static w => w.IsActive);
-        ActionKeywords changeKeywordsWindow = new(this, _pluginManager)
+        ActionKeywords changeKeywordsWindow = new(this, _pluginManager, _pluginSettingsObj.DefaultActionKeywords)
         {
             Owner = owner
         };

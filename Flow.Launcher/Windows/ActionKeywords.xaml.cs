@@ -1,82 +1,66 @@
 ﻿using System.Windows;
+using System.Windows.Input;
 using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.Interop;
-using Flow.Launcher.PluginSDK;
-using Flow.Launcher.PluginSDK.Plugins;
 using Flow.Launcher.ViewModel;
 
 namespace Flow.Launcher.Windows;
 
 public partial class ActionKeywords
 {
-    private readonly PluginMetadata _plugin;
     private readonly PluginViewModel _pluginViewModel;
-    private readonly PluginManager _pluginManager;
+    private readonly ActionKeywordsViewModel _viewModel;
 
-    public ActionKeywords(PluginViewModel pluginViewModel, PluginManager pluginManager)
+    public ActionKeywords(
+        PluginViewModel pluginViewModel,
+        PluginManager pluginManager,
+        IReadOnlyList<string> defaultActionKeywords)
     {
         InitializeComponent();
         WindowHelper.CloakUntilRendered(this);
-        _plugin = pluginViewModel.PluginMetadata;
+
         _pluginViewModel = pluginViewModel;
-        _pluginManager = pluginManager;
+        _viewModel = new ActionKeywordsViewModel(
+            pluginViewModel.PluginMetadata,
+            pluginViewModel.Image,
+            pluginManager,
+            defaultActionKeywords);
+        DataContext = _viewModel;
     }
 
     private void ActionKeyword_OnLoaded(object sender, RoutedEventArgs e)
     {
-        tbOldActionKeyword.Text = string.Join(' ', _plugin.ActionKeywords);
-        tbAction.Text = tbOldActionKeyword.Text;
-        tbAction.SelectAll();
-        tbAction.Focus();
+        NewKeywordBox.Focus();
     }
 
-    private void BtnCancel_OnClick(object sender, RoutedEventArgs e)
+    private void NewKeywordBox_OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || string.IsNullOrWhiteSpace(_viewModel.NewKeywordText))
+            return;
+
+        // Add the keyword chip instead of submitting the dialog; pressing Enter again with an empty box saves.
+        e.Handled = true;
+        if (_viewModel.AddKeywordCommand.CanExecute(null))
+        {
+            _viewModel.AddKeywordCommand.Execute(null);
+            NewKeywordBox.Focus();
+        }
+    }
+
+    private void CancelButton_OnClick(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         Close();
     }
 
-    private void btnDone_OnClick(object sender, RoutedEventArgs _)
+    private void SaveButton_OnClick(object sender, RoutedEventArgs e)
     {
-        var oldActionKeywords = _plugin.ActionKeywords;
-
-        List<string> newActionKeywords = [.. tbAction.Text
-            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-            .Distinct(StringComparer.Ordinal)];
-
-        if (newActionKeywords.Count == 0)
-            newActionKeywords.Add(Query.GlobalPluginWildcard);
-
-        List<string> addedActionKeywords = [.. newActionKeywords.Except(oldActionKeywords)];
-        List<string> removedActionKeywords = [.. oldActionKeywords.Except(newActionKeywords)];
-
-        if (addedActionKeywords.Any(_pluginManager.ActionKeywordRegistered))
+        if (!_viewModel.TrySave())
         {
-            MessageBox.Show(this, "This new Action Keyword is already assigned to another plugin, please choose a different one");
+            NewKeywordBox.Focus();
             return;
         }
 
-        if (addedActionKeywords.Count == 0 && removedActionKeywords.Count == 0)
-        {
-            MessageBox.Show(this, "This new Action Keyword is the same as old, please choose a different one");
-            return;
-        }
-
-        ReplaceActionKeyword(_plugin.ID, removedActionKeywords, addedActionKeywords);
-    }
-
-    private void ReplaceActionKeyword(string id, IReadOnlyList<string> removedActionKeywords, IReadOnlyList<string> addedActionKeywords)
-    {
-        foreach (var actionKeyword in removedActionKeywords)
-        {
-            _pluginManager.RemoveActionKeyword(id, actionKeyword);
-        }
-        foreach (var actionKeyword in addedActionKeywords)
-        {
-            _pluginManager.AddActionKeyword(id, actionKeyword);
-        }
-
-        // Update action keywords text and close window
         _pluginViewModel.OnActionKeywordsTextChanged();
         Close();
     }

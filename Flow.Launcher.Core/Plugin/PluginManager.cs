@@ -487,11 +487,18 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
         }
     }
 
+    public PluginMetadata? GetPluginForActionKeyword(string actionKeyword)
+    {
+        if (actionKeyword == Query.GlobalPluginWildcard)
+            return null;
+
+        return _nonGlobalPlugins.GetValueOrDefault(actionKeyword);
+    }
+
     public bool ActionKeywordRegistered(string actionKeyword)
     {
         // This method only checks non-global action keywords (not '*')
-        return actionKeyword != Query.GlobalPluginWildcard
-            && _nonGlobalPlugins.ContainsKey(actionKeyword);
+        return GetPluginForActionKeyword(actionKeyword) is not null;
     }
 
     /// <summary>
