@@ -11,11 +11,6 @@ public class PluginsSettings
     public Dictionary<string, Plugin> Plugins { get; set; } = [];
 
     /// <summary>
-    /// Plugin IDs in priority order (first = highest priority).
-    /// </summary>
-    public List<string> PluginOrder { get; set; } = [];
-
-    /// <summary>
     /// Update plugin settings with metadata.
     /// FL will get default values from metadata first and then load settings to metadata
     /// </summary>
@@ -54,6 +49,7 @@ public class PluginsSettings
                 }
 
                 metadata.Disabled = settings.Disabled;
+                metadata.Priority = settings.Priority;
             }
             else
             {
@@ -67,7 +63,8 @@ public class PluginsSettings
                     ActionKeywords = [.. defaultKeywords], // use default value
                     DefaultGlobalQueryEnabled = defaultGlobalQueryEnabled,
                     GlobalQueryEnabled = defaultGlobalQueryEnabled,
-                    Disabled = metadata.Disabled
+                    Disabled = metadata.Disabled,
+                    Priority = metadata.Priority
                 };
                 metadata.ActionKeywords = [.. defaultKeywords];
                 metadata.GlobalQueryEnabled = defaultGlobalQueryEnabled;
@@ -95,6 +92,8 @@ public class Plugin
     public bool DefaultGlobalQueryEnabled { get; set; }
 
     public bool GlobalQueryEnabled { get; set; }
+
+    public int Priority { get; set; }
 
     /// <summary>
     /// Used only to save the state of the plugin in settings

@@ -1,5 +1,4 @@
-﻿using System.Collections.ObjectModel;
-using Flow.Launcher.Core.Hotkeys;
+﻿using Flow.Launcher.Core.Hotkeys;
 using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.Core.Settings;
 using Flow.Launcher.PluginSDK.API;
@@ -17,7 +16,7 @@ public partial class SettingsPluginsViewModel(
     ILoggerFactory loggerFactory, ISettingsAPI settings, IImageLoader imageLoader,
     PluginManager pluginManager, HotkeyManager hotkeyManager, INotificationAPI notifications) : BaseSettingsPageViewModel, IDisposable
 {
-    private ObservableCollection<PluginViewModel>? _plugins;
+    private IReadOnlyList<PluginViewModel>? _plugins;
     private IReadOnlyList<HomeQueryPluginOption>? _homeQueryPluginOptions;
 
     public override string Title => "Plugins";
@@ -46,9 +45,10 @@ public partial class SettingsPluginsViewModel(
         }
     }
 
-    public ObservableCollection<PluginViewModel> Plugins => _plugins ??=
+    public IReadOnlyList<PluginViewModel> Plugins => _plugins ??=
     [
-        .. pluginManager.GetOrderedPlugins()
+        .. pluginManager.GetAllLoadedPlugins()
+            .OrderBy(static p => p.Name)
             .Select(plugin => new PluginViewModel(
                 new(loggerFactory),
                 imageLoader,
@@ -59,20 +59,6 @@ public partial class SettingsPluginsViewModel(
                 settings.PluginSettings.GetPluginSettings(plugin.ID)
                     ?? throw new InvalidOperationException($"Settings not found for plugin '{plugin.ID}'")))
     ];
-
-    public void MovePlugin(int oldIndex, int newIndex)
-    {
-        ObservableCollection<PluginViewModel> plugins = Plugins;
-        if (oldIndex == newIndex
-            || oldIndex < 0 || oldIndex >= plugins.Count
-            || newIndex < 0 || newIndex >= plugins.Count)
-        {
-            return;
-        }
-
-        plugins.Move(oldIndex, newIndex);
-        pluginManager.SetPluginOrder([.. plugins.Select(static p => p.PluginMetadata.ID)]);
-    }
 
     public void Dispose()
     {

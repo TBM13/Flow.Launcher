@@ -121,6 +121,11 @@ public class PluginViewModelTests
         Assert.True(vm.IsGlobalQueryEnabled);
         Assert.Equal(string.Empty, vm.ActionKeywordsText);
 
+        Assert.Equal(0, vm.Priority);
+        vm.Priority = 3;
+        Assert.Equal(3, plugin.Priority);
+        Assert.Equal(3, pluginSettings.Priority);
+
         vm.PluginState = false;
         Assert.True(plugin.Disabled);
         Assert.True(pluginSettings.Disabled);

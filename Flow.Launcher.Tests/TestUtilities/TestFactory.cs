@@ -38,6 +38,7 @@ internal static class TestFactory
         List<string>? actionKeywords = null,
         bool globalQueryEnabled = false,
         bool disabled = false,
+        int priority = 0,
         string icoPath = "test.png") => new()
     {
         ID = id,
@@ -49,7 +50,8 @@ internal static class TestFactory
         GlobalQueryEnabled = globalQueryEnabled,
         IcoPath = icoPath,
         Plugin = plugin ?? new StubPlugin(),
-        Disabled = disabled
+        Disabled = disabled,
+        Priority = priority
     };
 
     public static PluginInitContext CreateInitContext(

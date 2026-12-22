@@ -31,47 +31,75 @@
             <pluginsdk:SettingsCard Padding="0" ContentAlignment="Vertical">
                 <StackPanel>
                     <!--  Action keyword setting  -->
-                    <DockPanel Margin="70 13.5 18 13.5" Visibility="{Binding HasActionKeywords, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <Border
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultSolidBrush}"
+                        BorderThickness="0 0 0 1"
+                        Visibility="{Binding HasActionKeywords, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <DockPanel Margin="70 13.5 18 13.5">
+                            <pluginsdk:FontIcon
+                                Margin="0 0 9 0"
+                                VerticalAlignment="Center"
+                                DockPanel.Dock="Left"
+                                Glyph="&#xe819;" />
+                            <TextBlock
+                                Margin="0 0 9 0"
+                                VerticalAlignment="Center"
+                                DockPanel.Dock="Left"
+                                Text="Action keyword" />
+                            <Button
+                                MinWidth="110"
+                                Margin="0 -4.5 0 -4.5"
+                                HorizontalAlignment="Right"
+                                Command="{Binding SetActionKeywordsCommand}"
+                                DockPanel.Dock="Right"
+                                FontWeight="Bold"
+                                ToolTip="Change Action Keywords">
+                                <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                                    <pluginsdk:FontIcon
+                                        FontSize="13"
+                                        Glyph="&#xe774;"
+                                        Visibility="{Binding IsGlobalQueryEnabled, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <pluginsdk:FontIcon.Style>
+                                            <Style TargetType="pluginsdk:FontIcon">
+                                                <Setter Property="Margin" Value="0" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasSpecificActionKeywords}" Value="True">
+                                                        <Setter Property="Margin" Value="0 0 6 0" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </pluginsdk:FontIcon.Style>
+                                    </pluginsdk:FontIcon>
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        Text="{Binding ActionKeywordsText}"
+                                        Visibility="{Binding HasSpecificActionKeywords, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                </StackPanel>
+                            </Button>
+                        </DockPanel>
+                    </Border>
+
+                    <!--  Priority setting  -->
+                    <DockPanel Margin="70 13.5 18 13.5">
                         <pluginsdk:FontIcon
                             Margin="0 0 9 0"
                             VerticalAlignment="Center"
                             DockPanel.Dock="Left"
-                            Glyph="&#xe819;" />
+                            Glyph="&#xe8cb;" />
                         <TextBlock
                             Margin="0 0 9 0"
                             VerticalAlignment="Center"
                             DockPanel.Dock="Left"
-                            Text="Action keyword" />
-                        <Button
-                            MinWidth="100"
+                            Text="Priority" />
+                        <pluginsdk:NumberBox
+                            Width="110"
                             Margin="0 -4.5 0 -4.5"
                             HorizontalAlignment="Right"
-                            Command="{Binding SetActionKeywordsCommand}"
                             DockPanel.Dock="Right"
-                            FontWeight="Bold"
-                            ToolTip="Change Action Keywords">
-                            <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
-                                <pluginsdk:FontIcon
-                                    FontSize="13"
-                                    Glyph="&#xe774;"
-                                    Visibility="{Binding IsGlobalQueryEnabled, Converter={StaticResource BoolToVisibilityConverter}}">
-                                    <pluginsdk:FontIcon.Style>
-                                        <Style TargetType="pluginsdk:FontIcon">
-                                            <Setter Property="Margin" Value="0" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasSpecificActionKeywords}" Value="True">
-                                                    <Setter Property="Margin" Value="0 0 6 0" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </pluginsdk:FontIcon.Style>
-                                </pluginsdk:FontIcon>
-                                <TextBlock
-                                    VerticalAlignment="Center"
-                                    Text="{Binding ActionKeywordsText}"
-                                    Visibility="{Binding HasSpecificActionKeywords, Converter={StaticResource BoolToVisibilityConverter}}" />
-                            </StackPanel>
-                        </Button>
+                            Maximum="999"
+                            Minimum="-999"
+                            ToolTip="Higher values appear first in global search results and are checked first by Magic Query."
+                            Value="{Binding Priority, Mode=TwoWay}" />
                     </DockPanel>
 
                     <!--  Plugin hotkeys  -->

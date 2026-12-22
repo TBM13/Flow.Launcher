@@ -51,11 +51,11 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
     private readonly PluginEntry[] _entries;
     private readonly FrozenDictionary<string, PluginEntry> _pluginsById;
     private readonly Lock _keywordsLock = new();
+    private readonly Lock _priorityLock = new();
 
     private PluginsSettings? _settings;
     private ILauncherAPI? _launcher;
     private volatile PluginEntry[] _magicQueryEntries = [];
-    private volatile PluginMetadata[] _orderedPlugins = [];
     private volatile FrozenDictionary<string, int> _pluginRanks = FrozenDictionary<string, int>.Empty;
     private volatile FrozenDictionary<string, PluginMetadata> _nonGlobalPlugins = FrozenDictionary<string, PluginMetadata>.Empty;
     private volatile PluginMetadata[] _globalPlugins = [];
@@ -87,7 +87,7 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
         }
 
         _pluginsById = entries.ToFrozenDictionary(StringComparer.Ordinal);
-        ApplyPluginOrder([]);
+        RebuildPriorityCaches();
         RebuildActionKeywordCaches();
     }
 
@@ -99,7 +99,8 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
         _settings = settings;
         _initializedPlugins = [];
         settings.UpdatePluginSettings(_plugins);
-        ApplyPluginOrder(settings.PluginOrder);
+        lock (_priorityLock)
+            RebuildPriorityCaches();
 
         foreach (PluginEntry entry in _entries)
         {
@@ -113,49 +114,57 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
     }
 
     /// <summary>
-    /// Updates the strict plugin priority order (first ID = highest priority) and persists it to settings.
-    /// Unknown or duplicate IDs are ignored; any omitted loaded plugins are appended in default order.
+    /// Updates a plugin's priority (higher value = higher priority) and rebuilds ranking caches.
     /// </summary>
-    public void SetPluginOrder(IReadOnlyList<string> orderedPluginIds)
+    public void SetPluginPriority(string id, int priority)
     {
-        ApplyPluginOrder(orderedPluginIds);
+        if (!_pluginsById.TryGetValue(id, out PluginEntry? entry))
+            throw new KeyNotFoundException($"Plugin with ID '{id}' was not found.");
+
+        lock (_priorityLock)
+        {
+            entry.Metadata.Priority = priority;
+
+            if (_settings?.GetPluginSettings(id) is { } pluginSettings)
+                pluginSettings.Priority = priority;
+
+            RebuildPriorityCaches();
+        }
     }
 
-    private void ApplyPluginOrder(IReadOnlyList<string> orderedPluginIds)
+    private void RebuildPriorityCaches()
     {
-        List<PluginMetadata> ordered = new(_plugins.Length);
+        // LINQ OrderByDescending is stable, so plugins with the same priority keep registration order.
+        PluginMetadata[] sorted = [.. _plugins.OrderByDescending(static p => p.Priority)];
+
         Dictionary<string, int> ranks = new(_plugins.Length, StringComparer.Ordinal);
+        int currentRank = -1;
+        int previousPriority = 0;
 
-        foreach (string id in orderedPluginIds)
+        for (int i = 0; i < sorted.Length; i++)
         {
-            if (_pluginsById.TryGetValue(id, out PluginEntry? entry) && ranks.TryAdd(id, ordered.Count))
-                ordered.Add(entry.Metadata);
-        }
+            PluginMetadata plugin = sorted[i];
+            if (i == 0 || plugin.Priority != previousPriority)
+            {
+                currentRank++;
+                previousPriority = plugin.Priority;
+            }
 
-        foreach (PluginMetadata plugin in _plugins)
-        {
-            if (ranks.TryAdd(plugin.ID, ordered.Count))
-                ordered.Add(plugin);
+            ranks[plugin.ID] = currentRank;
         }
 
         PluginEntry[] magicEntries =
         [
-            .. ordered
+            .. sorted
                 .Where(static p => p.Plugin is IMagicQueryProvider)
                 .Select(p => _pluginsById[p.ID])
         ];
 
-        _orderedPlugins = [.. ordered];
         _pluginRanks = ranks.ToFrozenDictionary(StringComparer.Ordinal);
         _magicQueryEntries = magicEntries;
-
-        if (_settings is not null)
-            _settings.PluginOrder = [.. ordered.Select(static p => p.ID)];
     }
 
     public FrozenDictionary<string, int> GetPluginRanks() => _pluginRanks;
-
-    public IReadOnlyList<PluginMetadata> GetOrderedPlugins() => _orderedPlugins;
 
     /// <summary>
     /// Initializes all loaded plugins asynchronously in parallel.

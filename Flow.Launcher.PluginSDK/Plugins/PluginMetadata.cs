@@ -25,6 +25,11 @@ public record PluginMetadata
     public bool Disabled { get; set; }
 
     /// <summary>
+    /// Priority of the plugin. Higher values appear first in global search results and are checked first by Magic Query.
+    /// </summary>
+    public int Priority { get; set; }
+
+    /// <summary>
     /// Plugin icon path.
     /// </summary>
     public string? IcoPath { get; init; }
