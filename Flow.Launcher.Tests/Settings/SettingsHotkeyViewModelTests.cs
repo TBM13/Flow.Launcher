@@ -10,11 +10,11 @@ namespace Flow.Launcher.Tests.Settings;
 
 public class SettingsHotkeyViewModelTests
 {
-    private static HotkeyManager CreateManager()
+    private static (HotkeyManager Manager, FakeSettingsAPI Settings) CreateManager()
     {
         FakeSettingsAPI settings = new();
         Logger<HotkeyManager> logger = new(NullLoggerFactory.Instance);
-        return new HotkeyManager(logger, settings, new FakeGlobalHotkeyService());
+        return (new HotkeyManager(logger, settings, new FakeGlobalHotkeyService()), settings);
     }
 
     private sealed class FakeGlobalHotkeyService : IGlobalHotkeyService
@@ -34,8 +34,11 @@ public class SettingsHotkeyViewModelTests
     [Fact]
     public void Constructor_IncludesEveryCoreHotkeyExactlyOnce()
     {
-        using HotkeyManager manager = CreateManager();
-        SettingsHotkeyViewModel vm = new(manager);
+        (HotkeyManager manager, FakeSettingsAPI settings) = CreateManager();
+        using HotkeyManager _ = manager;
+        SettingsHotkeyViewModel vm = new(manager, settings);
+
+        Assert.Same(settings, vm.Settings);
 
         string[] expectedGlobalIds = [.. manager.GetCoreGlobalHotkeys().Select(h => h.Id)];
         string[] actualGlobalIds = [.. vm.GlobalHotkeys.SelectMany(GetIds)];
@@ -51,8 +54,9 @@ public class SettingsHotkeyViewModelTests
     [Fact]
     public void Constructor_GroupsRelatedAppHotkeysInOrder()
     {
-        using HotkeyManager manager = CreateManager();
-        SettingsHotkeyViewModel vm = new(manager);
+        (HotkeyManager manager, FakeSettingsAPI settings) = CreateManager();
+        using HotkeyManager _ = manager;
+        SettingsHotkeyViewModel vm = new(manager, settings);
 
         Assert.Equal(12, vm.AppHotkeys.Count);
 

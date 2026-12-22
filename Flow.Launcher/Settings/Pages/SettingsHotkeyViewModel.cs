@@ -1,5 +1,6 @@
 ﻿using System.Windows.Input;
 using Flow.Launcher.Core.Hotkeys;
+using Flow.Launcher.Core.Settings;
 using Flow.Launcher.PluginSDK.Hotkeys;
 
 namespace Flow.Launcher.Settings.Pages;
@@ -91,11 +92,14 @@ public class SettingsHotkeyViewModel : BaseSettingsPageViewModel
 
     public override string Title => "Hotkeys";
 
+    public ISettingsAPI Settings { get; }
+
     public IReadOnlyList<HotkeySettingItem> GlobalHotkeys { get; }
     public IReadOnlyList<HotkeySettingItem> AppHotkeys { get; }
 
-    public SettingsHotkeyViewModel(HotkeyManager hotkeyManager)
+    public SettingsHotkeyViewModel(HotkeyManager hotkeyManager, ISettingsAPI settings)
     {
+        Settings = settings;
         GlobalHotkeys = [.. hotkeyManager.GetCoreGlobalHotkeys().Select(CreateSingleItem)];
         AppHotkeys = BuildGroupedItems(hotkeyManager.GetCoreAppHotkeys(), AppHotkeyGroups);
     }
