@@ -12,6 +12,7 @@ public partial class ResultViewModel : ObservableObject
 {
     private readonly IImageLoader _imageLoader;
     private readonly bool _isGlyph;
+    private readonly bool _isOverlayGlyph;
     private int _imageLoadStarted;
     private int _previewImageLoadStarted;
 
@@ -24,7 +25,11 @@ public partial class ResultViewModel : ObservableObject
     public Visibility ShowIcon => Result.Icon is not null
         || (!string.IsNullOrEmpty(Result.IconOrGlyph) && !_isGlyph)
         ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility ShowOverlayImage => !string.IsNullOrEmpty(Result.OverlayImagePath)
+    public Visibility ShowIconArea => ShowIcon == Visibility.Visible || ShowGlyph == Visibility.Visible
+        ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ShowOverlayImage => !string.IsNullOrEmpty(Result.OverlayImageOrGlyph) && !_isOverlayGlyph
+        ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ShowOverlayGlyph => _isOverlayGlyph
         ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ShowPreviewImage => !string.IsNullOrEmpty(Result.Preview.PreviewImagePath)
         ? Visibility.Visible : ShowIcon;
@@ -74,6 +79,7 @@ public partial class ResultViewModel : ObservableObject
         PluginID = pluginId;
         Score = score ?? result.Score;
         _isGlyph = result.Icon is null && GlyphUtils.IsGlyph(result.IconOrGlyph);
+        _isOverlayGlyph = GlyphUtils.IsGlyph(result.OverlayImageOrGlyph);
 
         Image = Result.Icon ?? Icons.LoadingPlaceholder;
         PreviewImage = Result.Icon ?? Icons.LoadingPlaceholder;
@@ -94,7 +100,7 @@ public partial class ResultViewModel : ObservableObject
             if (loadMain && loadOverlay)
             {
                 ValueTask<ImageSource> mainTask = _imageLoader.LoadAsync(Result.IconOrGlyph!, false);
-                ValueTask<ImageSource> overlayTask = _imageLoader.LoadAsync(Result.OverlayImagePath!, false);
+                ValueTask<ImageSource> overlayTask = _imageLoader.LoadAsync(Result.OverlayImageOrGlyph!, false);
 
                 if (mainTask.IsCompletedSuccessfully && overlayTask.IsCompletedSuccessfully)
                 {
@@ -127,7 +133,7 @@ public partial class ResultViewModel : ObservableObject
             }
             else
             {
-                OverlayImage = await _imageLoader.LoadAsync(Result.OverlayImagePath!, false);
+                OverlayImage = await _imageLoader.LoadAsync(Result.OverlayImageOrGlyph!, false);
             }
         }
         catch

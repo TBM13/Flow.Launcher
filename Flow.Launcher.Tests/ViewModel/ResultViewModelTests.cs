@@ -35,20 +35,37 @@ public class ResultViewModelTests
             SubTitle = "",
             ToolTip = "Custom tip",
             IconOrGlyph = @"C:\app.exe",
-            OverlayImagePath = @"C:\overlay.png",
+            OverlayImageOrGlyph = @"C:\overlay.png",
             Preview = new Result.PreviewInfo { Description = "Custom desc" }
         });
 
         Assert.Equal(Visibility.Collapsed, pathVm.ShowGlyph);
         Assert.Equal(Visibility.Visible, pathVm.ShowIcon);
+        Assert.Equal(Visibility.Visible, pathVm.ShowIconArea);
         Assert.Equal(Visibility.Visible, pathVm.ShowOverlayImage);
+        Assert.Equal(Visibility.Collapsed, pathVm.ShowOverlayGlyph);
         Assert.Equal(Visibility.Visible, pathVm.ShowPreviewImage);
         Assert.Equal(Visibility.Collapsed, pathVm.ShowSubTitle);
         Assert.Equal("Custom tip", pathVm.ToolTip);
         Assert.Equal("Custom desc", pathVm.PreviewDescription);
 
+        // Glyph overlay on top of a glyph result does not load an overlay image
+        ResultViewModel glyphOverlayVm = new(loader, new Result
+        {
+            Title = "Pinned text",
+            IconOrGlyph = "\uE8C8",
+            OverlayImageOrGlyph = "\uE718"
+        });
+
+        Assert.Equal(Visibility.Visible, glyphOverlayVm.ShowGlyph);
+        Assert.Equal(Visibility.Collapsed, glyphOverlayVm.ShowIcon);
+        Assert.Equal(Visibility.Visible, glyphOverlayVm.ShowIconArea);
+        Assert.Equal(Visibility.Collapsed, glyphOverlayVm.ShowOverlayImage);
+        Assert.Equal(Visibility.Visible, glyphOverlayVm.ShowOverlayGlyph);
+
         // Empty subtitle omits trailing blank lines in default ToolTip
         ResultViewModel titleOnlyVm = new(loader, new Result { Title = "Calculator" });
+        Assert.Equal(Visibility.Collapsed, titleOnlyVm.ShowIconArea);
         Assert.Equal("Calculator", titleOnlyVm.ToolTip);
     }
 
@@ -67,7 +84,7 @@ public class ResultViewModelTests
         {
             Title = "Test",
             IconOrGlyph = "main.png",
-            OverlayImagePath = "overlay.png"
+            OverlayImageOrGlyph = "overlay.png"
         });
 
         await vm.LoadImageAsync();
@@ -102,7 +119,7 @@ public class ResultViewModelTests
         {
             Title = "Partial",
             IconOrGlyph = "main.png",
-            OverlayImagePath = "bad-overlay.png"
+            OverlayImageOrGlyph = "bad-overlay.png"
         });
 
         await partialVm.LoadImageAsync();

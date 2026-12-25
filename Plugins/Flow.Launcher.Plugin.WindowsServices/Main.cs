@@ -219,7 +219,7 @@ public sealed class Main : IPlugin, IContextMenu
             Title = svc.DisplayName,
             SubTitle = GetResultSubTitle(svc),
             IconOrGlyph = svc.IconPath ?? PluginMetadataDefinition.Metadata.IcoPath,
-            OverlayImagePath = svc.IsRunning ? RunningOverlayIcon : null,
+            OverlayImageOrGlyph = svc.IsRunning ? RunningOverlayIcon : null,
             AutocompleteText = (true, svc.ServiceName),
             CopyText = svc.ServiceName,
             RecordKey = svc.ServiceName,

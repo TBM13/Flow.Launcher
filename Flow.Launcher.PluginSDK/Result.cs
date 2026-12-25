@@ -63,9 +63,10 @@ public record Result
     public ImageSource? Icon { get; set; }
 
     /// <summary>
-    /// The path to an overlay image rendered on the bottom-left of the result's icon.
+    /// The path to an overlay image, or a Segoe Fluent glyph (e.g. "\uE718"),
+    /// rendered on the bottom-left of the result's icon or glyph.
     /// </summary>
-    public string? OverlayImagePath { get; set; }
+    public string? OverlayImageOrGlyph { get; set; }
 
     /// <summary>
     /// The action that will be executed when the result is selected.

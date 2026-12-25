@@ -360,7 +360,7 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
             SubTitle = GetDeviceSubTitle(device),
             AutocompleteText = (true, $"{device.Class.Name}/{device.Name}"),
             IconOrGlyph = device.IconPath,
-            OverlayImagePath = overlayIcon,
+            OverlayImageOrGlyph = overlayIcon,
             CopyText = device.Name,
             ToolTip = GetDeviceToolTip(device),
             RecordKey = device.InstanceId,
