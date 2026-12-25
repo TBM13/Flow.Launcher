@@ -148,4 +148,11 @@ public class Main : ISettingProvider, IPlugin, IContextMenu, IMagicQueryProvider
 
         return path;
     }
+
+    public ValueTask DisposeAsync()
+    {
+        _viewModel?.Detach();
+        _viewModel = null!;
+        return ValueTask.CompletedTask;
+    }
 }

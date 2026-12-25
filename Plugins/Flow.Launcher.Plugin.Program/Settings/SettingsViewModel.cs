@@ -146,6 +146,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         _settings.DisabledProgramSources.CollectionChanged += OnDisabledProgramSourcesChanged;
     }
 
+    internal void Detach()
+    {
+        _index.IndexStateChanged -= OnIndexStateChanged;
+        _settings.DisabledProgramSources.CollectionChanged -= OnDisabledProgramSourcesChanged;
+    }
+
     [RelayCommand(CanExecute = nameof(CanReindex))]
     private async Task ReindexAsync()
     {

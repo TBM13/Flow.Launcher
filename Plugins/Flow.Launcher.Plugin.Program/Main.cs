@@ -151,8 +151,15 @@ public sealed class Main : IPlugin, ISettingProvider, IContextMenu, IHotkeysProv
         return new SettingsControl(_viewModel);
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
-        return _index is not null ? _index.DisposeAsync() : ValueTask.CompletedTask;
+        _viewModel?.Detach();
+        _viewModel = null!;
+
+        if (_index is { } index)
+        {
+            _index = null!;
+            await index.DisposeAsync().ConfigureAwait(false);
+        }
     }
 }

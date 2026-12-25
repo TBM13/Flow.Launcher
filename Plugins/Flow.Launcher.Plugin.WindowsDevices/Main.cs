@@ -459,6 +459,13 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
     {
         _notificationRegistration?.Dispose();
         _notificationRegistration = null;
+
+        lock (_cacheLock)
+        {
+            _cache = null;
+            _cacheDirty = true;
+        }
+
         return ValueTask.CompletedTask;
     }
 

@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System.ComponentModel;
+using System.Globalization;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Flow.Launcher.PluginSDK.Plugins;
@@ -12,28 +13,31 @@ public partial class SettingsViewModel : ObservableObject
     public SettingsViewModel(Settings settings)
     {
         Settings = settings;
+        Settings.PropertyChanged += OnSettingsPropertyChanged;
+    }
 
-        Settings.PropertyChanged += (_, e) =>
+    private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
         {
-            switch (e.PropertyName)
-            {
-                case nameof(Settings.ShowCreatedDateInPreviewPanel):
-                case nameof(Settings.ShowModifiedDateInPreviewPanel):
-                    OnPropertyChanged(nameof(ShowPreviewPanelDateTimeChoices));
-                    OnPropertyChanged(nameof(PreviewPanelDateTimeChoicesVisibility));
-                    break;
+            case nameof(Settings.ShowCreatedDateInPreviewPanel):
+            case nameof(Settings.ShowModifiedDateInPreviewPanel):
+                OnPropertyChanged(nameof(ShowPreviewPanelDateTimeChoices));
+                OnPropertyChanged(nameof(PreviewPanelDateTimeChoicesVisibility));
+                break;
 
-                case nameof(Settings.PreviewPanelDateFormat):
-                    OnPropertyChanged(nameof(PreviewPanelDateFormatDemo));
-                    break;
-                case nameof(Settings.PreviewPanelTimeFormat):
-                    OnPropertyChanged(nameof(PreviewPanelTimeFormatDemo));
-                    break;
+            case nameof(Settings.PreviewPanelDateFormat):
+                OnPropertyChanged(nameof(PreviewPanelDateFormatDemo));
+                break;
+            case nameof(Settings.PreviewPanelTimeFormat):
+                OnPropertyChanged(nameof(PreviewPanelTimeFormatDemo));
+                break;
+        }
+    }
 
-                default:
-                    break;
-            }
-        };
+    public void Detach()
+    {
+        Settings.PropertyChanged -= OnSettingsPropertyChanged;
     }
 
     #region Preview Panel

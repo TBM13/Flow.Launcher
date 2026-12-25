@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Flow.Launcher.Plugin.ColorPicker.Core;
 
@@ -46,11 +47,18 @@ public partial class SettingsViewModel : ObservableObject
         _saveSettings = saveSettings;
         _onSettingsChanged = onSettingsChanged;
 
-        Settings.PropertyChanged += (_, _) =>
-        {
-            _saveSettings();
-            _onSettingsChanged();
-        };
+        Settings.PropertyChanged += OnSettingsPropertyChanged;
+    }
+
+    private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        _saveSettings();
+        _onSettingsChanged();
+    }
+
+    public void Detach()
+    {
+        Settings.PropertyChanged -= OnSettingsPropertyChanged;
     }
 
     public void ClearHistory()

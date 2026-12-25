@@ -378,6 +378,9 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
 
     public async ValueTask DisposeAsync()
     {
+        _settingsViewModel?.Detach();
+        _settingsViewModel = null;
+
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is null || dispatcher.CheckAccess())
         {
