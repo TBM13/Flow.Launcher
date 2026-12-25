@@ -32,6 +32,7 @@ This is a modernized, Windows-only WPF fork of Flow Launcher targeting `.NET 11`
 - Do not introduce static global service locators. Use constructor injection via `Microsoft.Extensions.DependencyInjection` / `IHost` in `App.xaml.cs`.
 
 ## PluginSDK & Plugin Conventions
+- All plugins are built-in and compiled together in this monorepo (no external/third-party plugins). **Do not preserve PluginSDK API backwards compatibility** — prefer renaming, extending, or replacing existing properties, methods, and interfaces directly and updating all built-in call sites in the same change rather than adding parallel/duplicate APIs.
 - Plugins implement `IPlugin` (and optionally `IContextMenu`, `ISettingProvider`, `IHotkeysProvider`, `IMagicQueryProvider`) and expose a static `PluginMetadataDefinition.Metadata`.
 - Queries stream via `IAsyncEnumerable<Result> QueryAsync(Query query, CancellationToken token)`.
 - `PluginInitContext` provides grouped host APIs directly on the context:
