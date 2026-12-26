@@ -23,6 +23,8 @@ public sealed class LauncherService(
 
     public bool IsMainWindowVisible => mainVM.MainWindowVisibilityStatus;
 
+    public bool IsPluginActiveInCurrentQuery(string pluginId) => mainVM.IsPluginActiveInCurrentQuery(pluginId);
+
     public void ShowMainWindow() => mainVM.Show();
 
     public void HideMainWindow() => mainVM.Hide();

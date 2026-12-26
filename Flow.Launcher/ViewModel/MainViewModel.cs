@@ -34,6 +34,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private Query? _lastQuery;
     private bool _lastQueryWasHome;
+    private volatile string[] _lastActivePluginIds = [];
 
     private readonly IStorage<UserSelectedRecord> _userSelectedRecordStorage;
     private readonly UserSelectedRecord _userSelectedRecord;
@@ -586,6 +587,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 {
                     _lastQuery = _pluginManager.BuildQuery(string.Empty, isReQuery);
                     _lastQueryWasHome = true;
+                    _lastActivePluginIds = [];
                     _ = UpdatePluginIconAsync(isHomeQuery: true, [], token);
                     _results.Clear();
                     return;
@@ -615,6 +617,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
             _lastQuery = query;
             _lastQueryWasHome = isHomeQuery;
+            _lastActivePluginIds = [.. activePlugins.Select(static p => p.ID)];
 
             _logger.LogDebug($"Start query with text: <{QueryText}> & ActionKeyword <{query.ActionKeyword}> and query <{query.OriginalQuery}>");
 
@@ -899,6 +902,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         long total = (long)result.Score + selectedCount;
         return (int)Math.Clamp(total, int.MinValue, Result.MaxScore);
+    }
+
+    public bool IsPluginActiveInCurrentQuery(string pluginId)
+    {
+        string[] active = _lastActivePluginIds;
+        for (int i = 0; i < active.Length; i++)
+        {
+            if (string.Equals(active[i], pluginId, StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
     }
 
     public bool ContextMenuSelected => SelectedResults == _contextMenu;

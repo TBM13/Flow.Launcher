@@ -11,6 +11,11 @@ public interface ILauncherAPI
     bool IsMainWindowVisible { get; }
 
     /// <summary>
+    /// Returns whether the specified plugin is participating in Flow Launcher's current query.
+    /// </summary>
+    bool IsPluginActiveInCurrentQuery(string pluginId);
+
+    /// <summary>
     /// Shows the main launcher window.
     /// </summary>
     void ShowMainWindow();
