@@ -56,39 +56,6 @@ public class SettingsHotkeyViewModel : BaseSettingsPageViewModel
     [
         new(
             [
-                new(DefaultHotkeys.SelectPreviousResultId, "Previous"),
-                new(DefaultHotkeys.SelectNextResultId, "Next")
-            ],
-            "Navigate results",
-            "Move selection up or down in the results list.",
-            "\xe8cb"),
-        new(
-            [
-                new(DefaultHotkeys.SelectPreviousPageId, "Previous"),
-                new(DefaultHotkeys.SelectNextPageId, "Next")
-            ],
-            "Navigate pages",
-            "Jump one page up or down in the results list.",
-            "\xe8cb"),
-        new(
-            [
-                new(DefaultHotkeys.SelectFirstResultId, "First"),
-                new(DefaultHotkeys.SelectLastResultId, "Last")
-            ],
-            "Jump to edge",
-            "Select the first or last result.",
-            "\xe8cb"),
-        new(
-            [
-                new(DefaultHotkeys.HideContextMenuId, "Close"),
-                new(DefaultHotkeys.ShowContextMenuId, "Open"),
-                new(DefaultHotkeys.ShowExtendedContextMenuId, "Extended")
-            ],
-            "Result context menu",
-            "Close, open, or open the extended context menu for the selected result.",
-            "\xede3"),
-        new(
-            [
                 new(DefaultHotkeys.DecreaseWindowWidthId, "Decrease"),
                 new(DefaultHotkeys.IncreaseWindowWidthId, "Increase")
             ],
@@ -111,13 +78,43 @@ public class SettingsHotkeyViewModel : BaseSettingsPageViewModel
 
     public IReadOnlyList<HotkeySettingItem> GlobalHotkeys { get; }
     public IReadOnlyList<HotkeySettingItem> AppHotkeys { get; }
+    public IReadOnlyList<HotkeySettingItem> NavigationHotkeys { get; }
 
     public SettingsHotkeyViewModel(HotkeyManager hotkeyManager, ISettingsAPI settings)
     {
         Settings = settings;
         GlobalHotkeys = [.. hotkeyManager.GetCoreGlobalHotkeys().Select(CreateSingleItem)];
-        AppHotkeys = BuildGroupedItems(hotkeyManager.GetCoreAppHotkeys(), AppHotkeyGroups);
+
+        IReadOnlyList<AppHotkeyInfo> allCoreAppHotkeys = hotkeyManager.GetCoreAppHotkeys();
+        List<AppHotkeyInfo> appHotkeys = [];
+        List<AppHotkeyInfo> navigationHotkeys = [];
+
+        foreach (AppHotkeyInfo info in allCoreAppHotkeys)
+        {
+            if (info.NavigationAction is not null)
+                navigationHotkeys.Add(info);
+            else
+                appHotkeys.Add(info);
+        }
+
+        AppHotkeys = BuildGroupedItems(appHotkeys, AppHotkeyGroups);
+        NavigationHotkeys = [.. navigationHotkeys.Select(CreateNavigationItem)];
     }
+
+    private static HotkeySettingItem CreateNavigationItem(AppHotkeyInfo info) => new(
+        info.Name,
+        info.Description,
+        GetIconGlyph(info.Id),
+        [
+            new HotkeyControlItem(
+                info.FixedHotkey,
+                $"{info.Name}\n\nBuilt-in navigation key ({info.FixedHotkey.ToDisplayString()}). Always active and cannot be changed.",
+                "Built-in"),
+            new HotkeyControlItem(
+                info,
+                "Extra",
+                hasLeadingSeparator: true)
+        ]);
 
     private static IReadOnlyList<HotkeySettingItem> BuildGroupedItems(
         IReadOnlyList<AppHotkeyInfo> hotkeys,

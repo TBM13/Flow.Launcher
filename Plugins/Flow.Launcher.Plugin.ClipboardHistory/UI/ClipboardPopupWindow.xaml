@@ -48,8 +48,7 @@
             MinWidth="160"
             Closed="ItemContextMenu_Closed"
             FontSize="14"
-            Opened="ItemContextMenu_Opened"
-            PreviewKeyDown="ItemContextMenu_PreviewKeyDown" />
+            Opened="ItemContextMenu_Opened" />
 
         <!--  Subtle icon action button in header & cards  -->
         <Style x:Key="PopupIconButtonStyle" TargetType="{x:Type Button}">

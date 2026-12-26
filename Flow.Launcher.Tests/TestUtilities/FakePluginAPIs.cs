@@ -117,6 +117,9 @@ internal sealed class FakeHotkeyAPI : IHotkeyAPI
 
     public Hotkey GetHotkey(string hotkeyId)
         => AssignedHotkeys.TryGetValue(hotkeyId, out Hotkey hk) ? hk : default;
+
+    public bool TryResolveNavigation(Hotkey pressed, out NavigationAction action, out bool isFixed)
+        => NavigationHotkeys.TryMatch(pressed, GetHotkey, out action, out isFixed);
 }
 
 internal sealed class FakePluginAPI : IPluginAPI

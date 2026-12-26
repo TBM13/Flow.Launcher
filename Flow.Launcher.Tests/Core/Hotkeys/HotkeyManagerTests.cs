@@ -82,11 +82,28 @@ public class HotkeyManagerTests
     [InlineData(Key.A, ModifierKeys.Control, false)]
     [InlineData(Key.Z, ModifierKeys.Control, false)]
     [InlineData(Key.Back, ModifierKeys.Control, false)]
+    [InlineData(Key.Left, ModifierKeys.Control, false)]
+    [InlineData(Key.Right, ModifierKeys.Control, false)]
+    [InlineData(Key.Left, ModifierKeys.Shift, false)]
+    [InlineData(Key.Home, ModifierKeys.Shift, false)]
+    [InlineData(Key.End, ModifierKeys.Shift, false)]
+    [InlineData(Key.Left, ModifierKeys.Control | ModifierKeys.Shift, false)]
+    [InlineData(Key.Right, ModifierKeys.Control | ModifierKeys.Shift, false)]
     [InlineData(Key.None, ModifierKeys.Control, false)]
     [InlineData(Key.F1, ModifierKeys.None, true)]
     [InlineData(Key.Tab, ModifierKeys.None, true)]
-    [InlineData(Key.Return, ModifierKeys.None, true)]
-    [InlineData(Key.Right, ModifierKeys.Shift, true)]
+    [InlineData(Key.Tab, ModifierKeys.Shift, true)]
+    [InlineData(Key.Return, ModifierKeys.None, false)]
+    [InlineData(Key.Escape, ModifierKeys.None, false)]
+    [InlineData(Key.Down, ModifierKeys.None, false)]
+    [InlineData(Key.Up, ModifierKeys.None, false)]
+    [InlineData(Key.Left, ModifierKeys.None, false)]
+    [InlineData(Key.Right, ModifierKeys.None, false)]
+    [InlineData(Key.Right, ModifierKeys.Shift, false)]
+    [InlineData(Key.Home, ModifierKeys.None, false)]
+    [InlineData(Key.End, ModifierKeys.None, false)]
+    [InlineData(Key.PageUp, ModifierKeys.None, false)]
+    [InlineData(Key.PageDown, ModifierKeys.None, false)]
     [InlineData(Key.Return, ModifierKeys.Control, true)]
     [InlineData(Key.C, ModifierKeys.Control | ModifierKeys.Shift, true)]
     [InlineData(Key.K, ModifierKeys.Alt, true)]
@@ -140,8 +157,63 @@ public class HotkeyManagerTests
         Assert.NotNull(reason);
         Assert.True(manager.GetHotkeyInformation(DefaultHotkeys.ToggleFlowLauncherId).Hotkey.IsValid);
 
-        Assert.False(manager.UpdateHotkey(DefaultHotkeys.OpenResultId, default, out _));
-        Assert.False(manager.UpdateHotkey(DefaultHotkeys.EscapeId, default, out _));
+        // Navigation extra hotkeys default to None and can be cleared without disabling built-in keys
+        Hotkey ctrlM = new(Key.M, ModifierKeys.Control);
+        Assert.True(manager.UpdateHotkey(DefaultHotkeys.OpenResultId, ctrlM, out _));
+        Assert.True(manager.UpdateHotkey(DefaultHotkeys.OpenResultId, default, out _));
+        Assert.Equal(default, manager.GetHotkeyInformation(DefaultHotkeys.OpenResultId).Hotkey);
+        Assert.True(manager.TryResolveNavigation(new Hotkey(Key.Return), out NavigationAction action, out bool isFixed));
+        Assert.Equal(NavigationAction.Confirm, action);
+        Assert.True(isFixed);
+    }
+
+    [Fact]
+    public void NavigationHotkeys_BuiltInAlwaysWorksAlongsideOptionalExtraHotkey()
+    {
+        FakeSettingsAPI settings = new();
+        using var manager = CreateManager(settings).Manager;
+
+        int nextCalls = 0;
+        manager.BindCoreAppHotkey(DefaultHotkeys.SelectNextResultId, onTriggered: () => nextCalls++);
+        static ActionContext CreateCtx() => new() { ResultPosition = default };
+
+        // Built-in Down works by default and extra hotkey starts unset
+        Assert.Equal(default, manager.GetHotkeyInformation(DefaultHotkeys.SelectNextResultId).Hotkey);
+        Assert.True(manager.TryHandleKeyDown(new Hotkey(Key.Down), null, null, CreateCtx, () => { }));
+        Assert.Equal(1, nextCalls);
+
+        // Assign Ctrl+J as extra hotkey: both Down and Ctrl+J trigger the action
+        Hotkey ctrlJ = new(Key.J, ModifierKeys.Control);
+        Assert.True(manager.UpdateHotkey(DefaultHotkeys.SelectNextResultId, ctrlJ, out _));
+        Assert.True(manager.TryHandleKeyDown(new Hotkey(Key.Down), null, null, CreateCtx, () => { }));
+        Assert.True(manager.TryHandleKeyDown(ctrlJ, null, null, CreateCtx, () => { }));
+        Assert.Equal(3, nextCalls);
+
+        // TryResolveNavigation distinguishes built-in vs extra
+        Assert.True(manager.TryResolveNavigation(new Hotkey(Key.Down), out NavigationAction fixedAction, out bool isFixed1));
+        Assert.Equal(NavigationAction.SelectNext, fixedAction);
+        Assert.True(isFixed1);
+
+        Assert.True(manager.TryResolveNavigation(ctrlJ, out NavigationAction extraAction, out bool isFixed2));
+        Assert.Equal(NavigationAction.SelectNext, extraAction);
+        Assert.False(isFixed2);
+
+        // Built-in primary keys cannot be stolen by another hotkey (including Shift+Right on Global)
+        Assert.False(manager.IsHotkeyAvailable(DefaultHotkeys.TogglePreviewId, new Hotkey(Key.Down), out _));
+        Assert.False(manager.IsHotkeyAvailable(DefaultHotkeys.MagicQueryId, new Hotkey(Key.Right, ModifierKeys.Shift), out _));
+    }
+
+    [Fact]
+    public void LegacySavedPrimaryNavigationHotkey_IsIgnoredCleanlyWithoutConflict()
+    {
+        FakeSettingsAPI settings = new();
+        settings.Hotkeys[DefaultHotkeys.SelectNextResultId] = "Down";
+        settings.Hotkeys[DefaultHotkeys.SelectPreviousResultId] = "Control+K";
+
+        using var manager = CreateManager(settings).Manager;
+
+        Assert.Equal(default, manager.GetHotkeyInformation(DefaultHotkeys.SelectNextResultId).Hotkey);
+        Assert.Equal(new Hotkey(Key.K, ModifierKeys.Control), manager.GetHotkeyInformation(DefaultHotkeys.SelectPreviousResultId).Hotkey);
     }
 
     [Fact]
@@ -262,16 +334,22 @@ public class HotkeyManagerTests
         manager.BindCoreAppHotkey(
             DefaultHotkeys.ShowContextMenuId,
             onTriggered: () => executed++,
-            canExecute: () => allow);
+            canExecute: pressed => allow || pressed != new Hotkey(Key.Right));
 
         static ActionContext CreateCtx() => new() { ResultPosition = default };
 
         Assert.False(manager.TryHandleKeyDown(new Hotkey(Key.Right), null, null, CreateCtx, () => { }));
         Assert.Equal(0, executed);
 
+        // Extra hotkey bypasses bare-Right caret guard
+        Hotkey ctrlO = new(Key.O, ModifierKeys.Control);
+        Assert.True(manager.UpdateHotkey(DefaultHotkeys.ShowContextMenuId, ctrlO, out _));
+        Assert.True(manager.TryHandleKeyDown(ctrlO, null, null, CreateCtx, () => { }));
+        Assert.Equal(1, executed);
+
         allow = true;
         Assert.True(manager.TryHandleKeyDown(new Hotkey(Key.Right), null, null, CreateCtx, () => { }));
-        Assert.Equal(1, executed);
+        Assert.Equal(2, executed);
     }
 
     [Fact]

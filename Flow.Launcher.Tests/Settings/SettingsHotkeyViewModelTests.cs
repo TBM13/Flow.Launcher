@@ -46,28 +46,21 @@ public class SettingsHotkeyViewModelTests
         Assert.All(vm.GlobalHotkeys, item => Assert.False(item.IsGrouped));
 
         HashSet<string> expectedAppIds = [.. manager.GetCoreAppHotkeys().Select(h => h.Id)];
-        List<string> actualAppIds = [.. vm.AppHotkeys.SelectMany(GetIds)];
+        List<string> actualAppIds = [.. vm.AppHotkeys.Concat(vm.NavigationHotkeys).SelectMany(GetIds)];
         Assert.Equal(expectedAppIds.Count, actualAppIds.Count);
         Assert.Equal(expectedAppIds, actualAppIds.ToHashSet(StringComparer.Ordinal));
     }
 
     [Fact]
-    public void Constructor_GroupsRelatedAppHotkeysInOrder()
+    public void Constructor_GroupsAppHotkeysAndBuildsNavigationRowsWithBuiltInAndExtraControls()
     {
         (HotkeyManager manager, FakeSettingsAPI settings) = CreateManager();
         using HotkeyManager _ = manager;
         SettingsHotkeyViewModel vm = new(manager, settings);
 
-        Assert.Equal(12, vm.AppHotkeys.Count);
+        Assert.Equal(6, vm.AppHotkeys.Count);
+        Assert.Equal(11, vm.NavigationHotkeys.Count);
 
-        AssertGroup(vm.AppHotkeys, (DefaultHotkeys.SelectPreviousResultId, "Previous"), (DefaultHotkeys.SelectNextResultId, "Next"));
-        AssertGroup(vm.AppHotkeys, (DefaultHotkeys.SelectPreviousPageId, "Previous"), (DefaultHotkeys.SelectNextPageId, "Next"));
-        AssertGroup(vm.AppHotkeys, (DefaultHotkeys.SelectFirstResultId, "First"), (DefaultHotkeys.SelectLastResultId, "Last"));
-        AssertGroup(
-            vm.AppHotkeys,
-            (DefaultHotkeys.HideContextMenuId, "Close"),
-            (DefaultHotkeys.ShowContextMenuId, "Open"),
-            (DefaultHotkeys.ShowExtendedContextMenuId, "Extended"));
         AssertGroup(vm.AppHotkeys, (DefaultHotkeys.DecreaseWindowWidthId, "Decrease"), (DefaultHotkeys.IncreaseWindowWidthId, "Increase"));
         AssertGroup(vm.AppHotkeys, (DefaultHotkeys.DecreaseMaxResultsId, "Decrease"), (DefaultHotkeys.IncreaseMaxResultsId, "Increase"));
 
@@ -80,6 +73,19 @@ public class SettingsHotkeyViewModelTests
         Assert.False(copyRow.Controls[0].HasLeadingSeparator);
         Assert.Equal("Plain text", copyRow.Controls[1].Label);
         Assert.True(copyRow.Controls[1].HasLeadingSeparator);
+
+        foreach (HotkeySettingItem navRow in vm.NavigationHotkeys)
+        {
+            Assert.True(navRow.IsGrouped);
+            Assert.Equal(2, navRow.Controls.Count);
+            Assert.Null(navRow.Controls[0].HotkeyInfo);
+            Assert.True(navRow.Controls[0].StaticHotkey?.IsValid);
+            Assert.Equal("Built-in", navRow.Controls[0].Label);
+            Assert.False(navRow.Controls[0].HasLeadingSeparator);
+            Assert.NotNull(navRow.Controls[1].HotkeyInfo);
+            Assert.Equal("Extra", navRow.Controls[1].Label);
+            Assert.True(navRow.Controls[1].HasLeadingSeparator);
+        }
     }
 
     private static IEnumerable<string> GetIds(HotkeySettingItem item)

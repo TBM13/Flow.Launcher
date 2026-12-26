@@ -7,6 +7,7 @@ using Flow.Launcher.Tests.TestUtilities;
 
 namespace Flow.Launcher.Tests.Interop;
 
+[Collection(WpfUiCollection.Name)]
 public class WindowHelperTests
 {
     [Fact]

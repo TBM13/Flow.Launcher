@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -25,7 +24,7 @@ public static class ResultContextMenuHelper
             typeof(ResultContextMenuHelper),
             new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
 
-    private static readonly Style s_menuItemFocusVisualStyle = CreateMenuItemFocusVisualStyle();
+    internal static Style MenuItemFocusVisualStyle { get; } = CreateMenuItemFocusVisualStyle();
 
     public static bool GetShowKeyboardFocusVisual(DependencyObject obj)
         => (bool)obj.GetValue(ShowKeyboardFocusVisualProperty);
@@ -203,7 +202,7 @@ public static class ResultContextMenuHelper
             Header = item.Header.Contains('_') ? item.Header.Replace("_", "__") : item.Header,
             IsEnabled = item.IsEnabled,
             Icon = CreateIcon(item, iconFontFamily),
-            FocusVisualStyle = s_menuItemFocusVisualStyle
+            FocusVisualStyle = MenuItemFocusVisualStyle
         };
 
         if (item.IsBold)
@@ -269,7 +268,7 @@ public static class ResultContextMenuHelper
         return menuItem;
     }
 
-    private static void ScheduleSubmenuInitialFocus(MenuItem parentMenuItem)
+    internal static void ScheduleSubmenuInitialFocus(MenuItem parentMenuItem)
     {
         if (!GetShowKeyboardFocusVisual(parentMenuItem))
             return;
@@ -358,33 +357,23 @@ public static class ResultContextMenuHelper
         return null;
     }
 
-    public static bool FocusFirstEnabledItem(ItemsControl menu)
-    {
-        if (FindFirstEnabledItem(menu) is { } first)
-        {
-            first.Focus();
-            return true;
-        }
+    public static bool FocusFirstEnabledItem(ItemsControl menu) => FocusEdgeItem(menu, first: true);
 
-        return false;
+    public static bool FocusEdgeItem(ItemsControl menu, bool first)
+    {
+        List<MenuItem> enabledItems = GetEnabledItems(menu, out _);
+        if (enabledItems.Count == 0)
+            return false;
+
+        MenuItem target = first ? enabledItems[0] : enabledItems[^1];
+        target.BringIntoView();
+        target.Focus();
+        return true;
     }
 
     public static bool MoveFocus(ItemsControl menu, int direction)
     {
-        List<MenuItem> enabledItems = [];
-        int focusedIndex = -1;
-
-        foreach (object item in menu.Items)
-        {
-            if (item is MenuItem { IsEnabled: true } menuItem)
-            {
-                if (menuItem.IsKeyboardFocused || menuItem.IsHighlighted)
-                    focusedIndex = enabledItems.Count;
-
-                enabledItems.Add(menuItem);
-            }
-        }
-
+        List<MenuItem> enabledItems = GetEnabledItems(menu, out int focusedIndex);
         if (enabledItems.Count == 0)
             return false;
 
@@ -392,32 +381,94 @@ public static class ResultContextMenuHelper
             ? (direction >= 0 ? 0 : enabledItems.Count - 1)
             : ((focusedIndex + direction) % enabledItems.Count + enabledItems.Count) % enabledItems.Count;
 
-        enabledItems[nextIndex].Focus();
+        MenuItem target = enabledItems[nextIndex];
+        target.BringIntoView();
+        target.Focus();
         return true;
     }
 
-    public static bool InvokeFocusedItem(ItemsControl menu)
+    public static bool MoveFocusByPage(ItemsControl menu, int direction, int pageSize = FlowNavigationHelper.DefaultPageSize)
     {
-        foreach (object item in menu.Items)
-        {
-            if (item is MenuItem { IsEnabled: true } menuItem
-                && (menuItem.IsKeyboardFocused || menuItem.IsHighlighted))
-            {
-                if (menuItem.HasItems)
-                {
-                    menuItem.IsSubmenuOpen = true;
-                    FocusFirstEnabledItem(menuItem);
-                }
-                else
-                {
-                    menuItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, menuItem));
-                }
+        List<MenuItem> enabledItems = GetEnabledItems(menu, out int focusedIndex);
+        if (enabledItems.Count == 0)
+            return false;
 
-                return true;
+        int delta = direction >= 0 ? pageSize : -pageSize;
+        int nextIndex = focusedIndex < 0
+            ? (direction >= 0 ? 0 : enabledItems.Count - 1)
+            : Math.Clamp(focusedIndex + delta, 0, enabledItems.Count - 1);
+
+        MenuItem target = enabledItems[nextIndex];
+        target.BringIntoView();
+        target.Focus();
+        return true;
+    }
+
+    internal static MenuItem? GetFocusedEnabledItem(ItemsControl menu)
+    {
+        List<MenuItem> enabledItems = GetEnabledItems(menu, out int focusedIndex);
+        return focusedIndex >= 0 && focusedIndex < enabledItems.Count
+            ? enabledItems[focusedIndex]
+            : null;
+    }
+
+    internal static List<MenuItem> GetEnabledItems(ItemsControl menu, out int focusedIndex)
+    {
+        List<MenuItem> enabledItems = [];
+        focusedIndex = -1;
+
+        for (int i = 0; i < menu.Items.Count; i++)
+        {
+            MenuItem? menuItem = menu.Items[i] as MenuItem
+                ?? menu.ItemContainerGenerator.ContainerFromIndex(i) as MenuItem;
+
+            if (menuItem is not { IsEnabled: true })
+                continue;
+
+            if (menuItem.IsKeyboardFocused || menuItem.IsHighlighted)
+                focusedIndex = enabledItems.Count;
+
+            enabledItems.Add(menuItem);
+        }
+
+        return enabledItems;
+    }
+
+    public static bool InvokeFocusedItem(ItemsControl menu, ContextMenu? rootMenu = null)
+    {
+        if (GetFocusedEnabledItem(menu) is not { } menuItem)
+            return false;
+
+        if (menuItem.HasItems)
+        {
+            menuItem.IsSubmenuOpen = true;
+            ScheduleSubmenuInitialFocus(menuItem);
+            return true;
+        }
+
+        if (menuItem.IsCheckable)
+            menuItem.IsChecked = !menuItem.IsChecked;
+
+        if (rootMenu is not null)
+            rootMenu.IsOpen = false;
+
+        menuItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, menuItem));
+
+        if (menuItem.Command is { } command)
+        {
+            IInputElement? target = menuItem.CommandTarget ?? rootMenu?.PlacementTarget as IInputElement;
+            if (command is RoutedCommand routedCommand)
+            {
+                if (routedCommand.CanExecute(menuItem.CommandParameter, target))
+                    routedCommand.Execute(menuItem.CommandParameter, target);
+            }
+            else if (command.CanExecute(menuItem.CommandParameter))
+            {
+                command.Execute(menuItem.CommandParameter);
             }
         }
 
-        return false;
+        return true;
     }
 
     public static ItemsControl GetActiveMenu(ContextMenu rootMenu)
@@ -425,68 +476,6 @@ public static class ResultContextMenuHelper
            && LogicalTreeHelper.GetParent(focusedItem) is MenuItem parentMenuItem
             ? parentMenuItem
             : rootMenu;
-
-    /// <summary>
-    /// Handles Flow Launcher's configured navigation and dismissal hotkeys inside an open <see cref="ContextMenu"/>.
-    /// </summary>
-    public static bool HandlePreviewKeyDown(
-        ContextMenu menu,
-        KeyEventArgs e,
-        Func<string, Hotkey> getHotkey)
-    {
-        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (key is Key.None or Key.ImeProcessed or Key.DeadCharProcessed || key.IsModifierKey())
-            return false;
-
-        Hotkey pressed = new(key, Keyboard.Modifiers);
-        ItemsControl activeMenu = GetActiveMenu(menu);
-        bool isInSubmenu = !ReferenceEquals(activeMenu, menu);
-
-        Hotkey hideMenuKey = getHotkey(CoreHotkeyIds.HideContextMenuId);
-        if (hideMenuKey.IsValid && pressed == hideMenuKey)
-        {
-            if (isInSubmenu && pressed == new Hotkey(Key.Left))
-                return false;
-
-            e.Handled = true;
-            menu.IsOpen = false;
-            return true;
-        }
-
-        Hotkey escapeKey = getHotkey(CoreHotkeyIds.EscapeId);
-        if (escapeKey.IsValid && pressed == escapeKey && pressed != new Hotkey(Key.Escape))
-        {
-            e.Handled = true;
-            menu.IsOpen = false;
-            return true;
-        }
-
-        Hotkey nextKey = getHotkey(CoreHotkeyIds.SelectNextResultId);
-        if (nextKey.IsValid && pressed == nextKey && pressed != new Hotkey(Key.Down))
-        {
-            e.Handled = true;
-            MoveFocus(activeMenu, +1);
-            return true;
-        }
-
-        Hotkey prevKey = getHotkey(CoreHotkeyIds.SelectPreviousResultId);
-        if (prevKey.IsValid && pressed == prevKey && pressed != new Hotkey(Key.Up))
-        {
-            e.Handled = true;
-            MoveFocus(activeMenu, -1);
-            return true;
-        }
-
-        Hotkey openKey = getHotkey(CoreHotkeyIds.OpenResultId);
-        if (openKey.IsValid && pressed == openKey && pressed != new Hotkey(Key.Return) && pressed != new Hotkey(Key.Space))
-        {
-            e.Handled = true;
-            InvokeFocusedItem(activeMenu);
-            return true;
-        }
-
-        return false;
-    }
 
     internal static string GetMenuItemDisplayText(MenuItem item)
     {
@@ -534,113 +523,5 @@ public static class ResultContextMenuHelper
 
             base.OnMouseMove(e);
         }
-    }
-}
-
-/// <summary>
-/// Provides Windows Explorer-style incremental prefix type-ahead selection for <see cref="ContextMenu"/>
-/// and its submenus.
-/// </summary>
-public sealed class ContextMenuTypeAhead(long timeoutMs = 1000)
-{
-    private const CompareOptions PrefixCompareOptions = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
-
-    private string _buffer = string.Empty;
-    private long _lastInputMs;
-    private ItemsControl? _lastMenu;
-
-    public bool IsActive => _buffer.Length > 0;
-
-    public void Reset()
-    {
-        _buffer = string.Empty;
-        _lastInputMs = 0;
-        _lastMenu = null;
-    }
-
-    /// <summary>
-    /// Processes typed text against <paramref name="activeMenu"/> and returns the matching enabled
-    /// <see cref="MenuItem"/> to focus, or <see langword="null"/> if no item matches or the input was ignored.
-    /// </summary>
-    public MenuItem? HandleText(ItemsControl activeMenu, string text, long? nowMs = null)
-    {
-        if (string.IsNullOrEmpty(text) || char.IsControl(text[0]))
-            return null;
-
-        long now = nowMs ?? Environment.TickCount64;
-        bool expired = _buffer.Length == 0
-            || !ReferenceEquals(_lastMenu, activeMenu)
-            || (now - _lastInputMs) > timeoutMs;
-
-        // Ignore leading space when starting a fresh search so Space behaves normally when not mid-word
-        if (expired && string.IsNullOrWhiteSpace(text))
-            return null;
-
-        List<MenuItem> enabledItems = [];
-        int focusedIndex = -1;
-        foreach (object item in activeMenu.Items)
-        {
-            if (item is MenuItem { IsEnabled: true } menuItem)
-            {
-                if (menuItem.IsKeyboardFocused || menuItem.IsHighlighted)
-                    focusedIndex = enabledItems.Count;
-
-                enabledItems.Add(menuItem);
-            }
-        }
-
-        if (enabledItems.Count == 0)
-            return null;
-
-        CompareInfo compareInfo = CultureInfo.CurrentCulture.CompareInfo;
-        string candidateBuffer = expired ? text : _buffer + text;
-
-        // Try matching the full incremental prefix from the start of the menu
-        MenuItem? match = FindFirstPrefixMatch(enabledItems, candidateBuffer, startIndex: 0, compareInfo);
-        if (match is not null)
-        {
-            _buffer = candidateBuffer;
-            _lastInputMs = now;
-            _lastMenu = activeMenu;
-            return match;
-        }
-
-        // Classic Explorer cycling: repeating the same single character (e.g. 'c', 'c') when nothing
-        // starts with "cc" cycles to the next item starting with 'c'.
-        if (!expired
-            && _buffer.Length == 1
-            && text.Length == 1
-            && compareInfo.Compare(_buffer, text, PrefixCompareOptions) == 0)
-        {
-            int nextStart = focusedIndex >= 0 ? (focusedIndex + 1) % enabledItems.Count : 0;
-            MenuItem? cycled = FindFirstPrefixMatch(enabledItems, _buffer, nextStart, compareInfo);
-            _lastInputMs = now;
-            _lastMenu = activeMenu;
-            return cycled;
-        }
-
-        // Keep timestamp fresh even when no item matched the extended prefix
-        _buffer = candidateBuffer;
-        _lastInputMs = now;
-        _lastMenu = activeMenu;
-        return null;
-    }
-
-    private static MenuItem? FindFirstPrefixMatch(
-        List<MenuItem> items,
-        string prefix,
-        int startIndex,
-        CompareInfo compareInfo)
-    {
-        int count = items.Count;
-        for (int offset = 0; offset < count; offset++)
-        {
-            MenuItem candidate = items[(startIndex + offset) % count];
-            string displayText = ResultContextMenuHelper.GetMenuItemDisplayText(candidate);
-            if (compareInfo.IsPrefix(displayText, prefix, PrefixCompareOptions))
-                return candidate;
-        }
-
-        return null;
     }
 }

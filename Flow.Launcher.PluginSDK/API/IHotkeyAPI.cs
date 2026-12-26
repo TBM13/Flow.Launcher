@@ -26,6 +26,13 @@ public interface IHotkeyAPI
     /// <summary>
     /// Returns the currently assigned <see cref="Hotkey"/> for a registered hotkey ID
     /// (including built-in IDs from <see cref="CoreHotkeyIds"/>), or <see langword="default"/> if disabled or not found.
+    /// For built-in navigation hotkeys, this returns the user's optional extra hotkey.
     /// </summary>
     Hotkey GetHotkey(string hotkeyId);
+
+    /// <summary>
+    /// Resolves a pressed <see cref="Hotkey"/> into a built-in <see cref="NavigationAction"/>,
+    /// matching either the fixed primary key or a user-configured extra hotkey.
+    /// </summary>
+    bool TryResolveNavigation(Hotkey pressed, out NavigationAction action, out bool isFixed);
 }

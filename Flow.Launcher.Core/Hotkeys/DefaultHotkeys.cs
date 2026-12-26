@@ -78,18 +78,101 @@ public static class DefaultHotkeys
         new()
         {
             Id = OpenResultId,
-            Name = "Open selected result",
-            Description = "Execute the currently selected result.",
-            DefaultHotkey = new(mainKey: Key.Return),
-            CanBeDisabled = false
+            Name = "Confirm / Open",
+            Description = "Execute the selected result or confirm the focused item.",
+            FixedHotkey = NavigationHotkeys.GetPrimaryHotkey(NavigationAction.Confirm),
+            NavigationAction = NavigationAction.Confirm,
+            DefaultHotkey = default
         },
         new()
         {
             Id = EscapeId,
-            Name = "Close / Back",
-            Description = "Exit the context menu of a result or hide Flow Launcher.",
-            DefaultHotkey = new(mainKey: Key.Escape),
-            CanBeDisabled = false
+            Name = "Cancel",
+            Description = "Close the current menu, dropdown, preview, or hide Flow Launcher.",
+            FixedHotkey = NavigationHotkeys.GetPrimaryHotkey(NavigationAction.Cancel),
+            NavigationAction = NavigationAction.Cancel,
+            DefaultHotkey = default
+        },
+        new()
+        {
+            Id = SelectNextResultId,
+            Name = "Next item",
+            Description = "Move selection down in results, menus, dropdowns, and lists.",
+            FixedHotkey = NavigationHotkeys.GetPrimaryHotkey(NavigationAction.SelectNext),
+            NavigationAction = NavigationAction.SelectNext,
+            DefaultHotkey = default
+        },
+        new()
+        {
+            Id = SelectPreviousResultId,
+            Name = "Previous item",
+            Description = "Move selection up in results, menus, dropdowns, and lists.",
+            FixedHotkey = NavigationHotkeys.GetPrimaryHotkey(NavigationAction.SelectPrevious),
+            NavigationAction = NavigationAction.SelectPrevious,
+            DefaultHotkey = default
+        },
+        new()
+        {
+            Id = SelectNextPageId,
+            Name = "Next page",
+            Description = "Jump one page down in results, menus, dropdowns, and lists.",
+            FixedHotkey = NavigationHotkeys.GetPrimaryHotkey(NavigationAction.SelectNextPage),
+            NavigationAction = NavigationAction.SelectNextPage,
+            DefaultHotkey = default
+        },
+        new()
+        {
+            Id = SelectPreviousPageId,
+            Name = "Previous page",
+            Description = "Jump one page up in results, menus, dropdowns, and lists.",
+            FixedHotkey = NavigationHotkeys.GetPrimaryHotkey(NavigationAction.SelectPreviousPage),
+            NavigationAction = NavigationAction.SelectPreviousPage,
+            DefaultHotkey = default
+        },
+        new()
+        {
+            Id = SelectFirstResultId,
+            Name = "First item",
+            Description = "Jump to the first item in results, menus, dropdowns, and lists.",
+            FixedHotkey = NavigationHotkeys.GetPrimaryHotkey(NavigationAction.SelectFirst),
+            NavigationAction = NavigationAction.SelectFirst,
+            DefaultHotkey = default
+        },
+        new()
+        {
+            Id = SelectLastResultId,
+            Name = "Last item",
+            Description = "Jump to the last item in results, menus, dropdowns, and lists.",
+            FixedHotkey = NavigationHotkeys.GetPrimaryHotkey(NavigationAction.SelectLast),
+            NavigationAction = NavigationAction.SelectLast,
+            DefaultHotkey = default
+        },
+        new()
+        {
+            Id = ShowContextMenuId,
+            Name = "Open menu / Expand",
+            Description = "Open the context menu for the selected item or expand a submenu.",
+            FixedHotkey = NavigationHotkeys.GetPrimaryHotkey(NavigationAction.OpenContextMenu),
+            NavigationAction = NavigationAction.OpenContextMenu,
+            DefaultHotkey = default
+        },
+        new()
+        {
+            Id = ShowExtendedContextMenuId,
+            Name = "Open extended menu",
+            Description = "Open the extended context menu for the selected result.",
+            FixedHotkey = NavigationHotkeys.GetPrimaryHotkey(NavigationAction.OpenExtendedContextMenu),
+            NavigationAction = NavigationAction.OpenExtendedContextMenu,
+            DefaultHotkey = default
+        },
+        new()
+        {
+            Id = HideContextMenuId,
+            Name = "Close menu / Collapse",
+            Description = "Close the current submenu, context menu, or dropdown.",
+            FixedHotkey = NavigationHotkeys.GetPrimaryHotkey(NavigationAction.CloseContextMenu),
+            NavigationAction = NavigationAction.CloseContextMenu,
+            DefaultHotkey = default
         },
         new()
         {
@@ -104,61 +187,6 @@ public static class DefaultHotkeys
             Name = "Autocomplete",
             Description = "Fill the query box with the selected result's autocomplete text.",
             DefaultHotkey = new(mainKey: Key.Tab)
-        },
-        new()
-        {
-            Id = SelectNextResultId,
-            Name = "Next result",
-            DefaultHotkey = new(mainKey: Key.Down)
-        },
-        new()
-        {
-            Id = SelectPreviousResultId,
-            Name = "Previous result",
-            DefaultHotkey = new(mainKey: Key.Up)
-        },
-        new()
-        {
-            Id = SelectNextPageId,
-            Name = "Next page",
-            DefaultHotkey = new(mainKey: Key.PageDown)
-        },
-        new()
-        {
-            Id = SelectPreviousPageId,
-            Name = "Previous page",
-            DefaultHotkey = new(mainKey: Key.PageUp)
-        },
-        new()
-        {
-            Id = SelectFirstResultId,
-            Name = "First result",
-            DefaultHotkey = new(mainKey: Key.Home)
-        },
-        new()
-        {
-            Id = SelectLastResultId,
-            Name = "Last result",
-            DefaultHotkey = new(mainKey: Key.End)
-        },
-        new()
-        {
-            Id = ShowContextMenuId,
-            Name = "Show result context menu",
-            DefaultHotkey = new(mainKey: Key.Right)
-        },
-        new()
-        {
-            Id = ShowExtendedContextMenuId,
-            Name = "Show extended context menu",
-            Description = "Opens the extended context menu for the selected result.",
-            DefaultHotkey = new(mainKey: Key.Right, modifiers: ModifierKeys.Shift)
-        },
-        new()
-        {
-            Id = HideContextMenuId,
-            Name = "Hide result context menu",
-            DefaultHotkey = new(mainKey: Key.Left)
         },
         new()
         {

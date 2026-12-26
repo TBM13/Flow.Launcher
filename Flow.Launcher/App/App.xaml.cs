@@ -15,6 +15,7 @@ using Flow.Launcher.Core.Text;
 using Flow.Launcher.Helper;
 using Flow.Launcher.Interop;
 using Flow.Launcher.PluginSDK.API;
+using Flow.Launcher.PluginSDK.UI;
 using Flow.Launcher.Services;
 using Flow.Launcher.Settings;
 using Flow.Launcher.Settings.Pages;
@@ -376,6 +377,11 @@ public partial class App : Application
         base.OnStartup(e);
 
         SmoothScrollHelper.Initialize();
+
+        HotkeyManager hotkeyManager = Ioc.Default.GetRequiredService<HotkeyManager>();
+        FlowNavigationHelper.Initialize(
+            hotkeyManager.TryResolveNavigation,
+            static () => WindowHelper.TryGetCursorPositionPhysical(out int x, out int y) ? (x, y) : null);
 
         // Because new message box api uses MessageBoxEx window,
         // if it is created and closed before main window is created, it will cause the application to exit.

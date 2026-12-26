@@ -387,7 +387,6 @@ public sealed class ExplorerSearchTests : IDisposable
     public void ResolveShellInputGestureText_MapsOpenAndCopyVerbsLanguageIndependently()
     {
         FakeHotkeyAPI hotkeys = new();
-        hotkeys.AssignedHotkeys[CoreHotkeyIds.OpenResultId] = new Hotkey(Key.Return);
         var context = TestFactory.CreateInitContext(hotkeys: hotkeys);
         var resultManager = new ResultManager(new Plugin.Explorer.Settings(), context);
 
@@ -399,9 +398,9 @@ public sealed class ExplorerSearchTests : IDisposable
         Assert.Null(resultManager.ResolveShellInputGestureText("properties", null));
         Assert.Null(resultManager.ResolveShellInputGestureText(null, null));
 
-        // Reflects custom user rebinding of OpenResult dynamically
+        // Built-in Enter remains the displayed primary gesture even when an extra OpenResult shortcut is configured
         hotkeys.AssignedHotkeys[CoreHotkeyIds.OpenResultId] = new Hotkey(Key.O, ModifierKeys.Control);
-        Assert.Equal("Ctrl+O", resultManager.ResolveShellInputGestureText("open", null));
+        Assert.Equal("Enter", resultManager.ResolveShellInputGestureText("open", null));
     }
 
     [Fact]

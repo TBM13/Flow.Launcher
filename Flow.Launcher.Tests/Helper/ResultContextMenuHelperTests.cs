@@ -12,6 +12,7 @@ using Flow.Launcher.Tests.TestUtilities;
 
 namespace Flow.Launcher.Tests.Helper;
 
+[Collection(WpfUiCollection.Name)]
 public class ResultContextMenuHelperTests
 {
     [Fact]
@@ -420,36 +421,36 @@ public class ResultContextMenuHelperTests
                 ],
                 static _ => { });
 
-            ContextMenuTypeAhead typeAhead = new(timeoutMs: 1000);
+            PrefixTypeAhead typeAhead = new(timeoutMs: 1000);
 
             // 'c' jumps to first 'C' item ("Crear acceso directo")
-            MenuItem? m1 = typeAhead.HandleText(menu, "c", nowMs: 100);
+            MenuItem? m1 = FlowNavigationHelper.HandleMenuTypeAheadText(menu, "c", typeAhead, nowMs: 100);
             Assert.Equal("Crear acceso directo", m1?.Header);
 
             // 'o' extends buffer to "co" -> jumps to first "co" item ("Cortar")
-            MenuItem? m2 = typeAhead.HandleText(menu, "o", nowMs: 300);
+            MenuItem? m2 = FlowNavigationHelper.HandleMenuTypeAheadText(menu, "o", typeAhead, nowMs: 300);
             Assert.Equal("Cortar", m2?.Header);
 
             // 'p' extends buffer to "cop" -> jumps to "Copiar"
-            MenuItem? m3 = typeAhead.HandleText(menu, "p", nowMs: 500);
+            MenuItem? m3 = FlowNavigationHelper.HandleMenuTypeAheadText(menu, "p", typeAhead, nowMs: 500);
             Assert.Equal("Copiar", m3?.Header);
 
             // After timeout (> 1000ms), 'c' starts fresh at "Crear acceso directo"
-            MenuItem? m4 = typeAhead.HandleText(menu, "c", nowMs: 2000);
+            MenuItem? m4 = FlowNavigationHelper.HandleMenuTypeAheadText(menu, "c", typeAhead, nowMs: 2000);
             Assert.Equal("Crear acceso directo", m4?.Header);
 
             // Unescaped underscore display text matches "my_"
             typeAhead.Reset();
-            MenuItem? m5 = typeAhead.HandleText(menu, "my_", nowMs: 3000);
+            MenuItem? m5 = FlowNavigationHelper.HandleMenuTypeAheadText(menu, "my_", typeAhead, nowMs: 3000);
             Assert.Equal("my__file", m5?.Header);
 
             // Disabled items are skipped
             typeAhead.Reset();
-            Assert.Null(typeAhead.HandleText(menu, "d", nowMs: 4000));
+            Assert.Null(FlowNavigationHelper.HandleMenuTypeAheadText(menu, "d", typeAhead, nowMs: 4000));
 
             // Leading space on fresh search is ignored
             typeAhead.Reset();
-            Assert.Null(typeAhead.HandleText(menu, " ", nowMs: 5000));
+            Assert.Null(FlowNavigationHelper.HandleMenuTypeAheadText(menu, " ", typeAhead, nowMs: 5000));
         });
     }
 

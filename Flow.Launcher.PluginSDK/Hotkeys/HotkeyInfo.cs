@@ -68,10 +68,21 @@ public class AppHotkeyInfo : HotkeyInfo
     public override HotkeyScope Scope => HotkeyScope.App;
 
     /// <summary>
-    /// Optional synchronous predicate evaluated before consuming the key event.
-    /// Return false to let the key press fall through to the query box.
+    /// Optional built-in hotkey that always triggers this action and cannot be changed or disabled.
+    /// When set, <see cref="HotkeyInfo.Hotkey"/> acts as an optional extra hotkey.
     /// </summary>
-    public Func<bool>? CanExecute { get; set; }
+    public Hotkey FixedHotkey { get; internal init; }
+
+    /// <summary>
+    /// Optional built-in <see cref="Hotkeys.NavigationAction"/> associated with this hotkey.
+    /// </summary>
+    public NavigationAction? NavigationAction { get; internal init; }
+
+    /// <summary>
+    /// Optional synchronous predicate evaluated before consuming the key event.
+    /// Receives the pressed <see cref="Hotkey"/>; return false to let the key press fall through to the query box.
+    /// </summary>
+    public Func<Hotkey, bool>? CanExecute { get; set; }
 
     /// <summary>
     /// The action that will be executed when the hotkey is triggered.

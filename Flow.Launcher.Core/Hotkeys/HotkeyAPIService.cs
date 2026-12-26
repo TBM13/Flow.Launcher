@@ -34,4 +34,7 @@ public sealed class HotkeyAPIService(
         => hotkeyManager.TryGetHotkeyInformation(hotkeyId, out HotkeyInfo? info)
             ? info.Hotkey
             : default;
+
+    public bool TryResolveNavigation(Hotkey pressed, out NavigationAction action, out bool isFixed)
+        => hotkeyManager.TryResolveNavigation(pressed, out action, out isFixed);
 }

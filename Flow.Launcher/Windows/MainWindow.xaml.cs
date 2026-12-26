@@ -34,7 +34,6 @@ public partial class MainWindow : Window
     private readonly Func<ActionContext> _createSelectedActionContext;
     private readonly Action _hideWindowAction;
     private readonly ContextMenu _resultContextMenu;
-    private readonly ContextMenuTypeAhead _contextMenuTypeAhead = new();
 
     private HwndSource? _hwndSource;
     private int _initialWidth;
@@ -45,8 +44,6 @@ public partial class MainWindow : Window
     private bool _isSyncingQueryTextFromVm = false;
     private bool _taskbarShownByFlow = false;
     private bool _isResultContextMenuOpen = false;
-    private bool _openedResultContextMenuViaKeyboard = false;
-    private (int X, int Y)? _contextMenuKeyboardCursorPos;
     private CancellationTokenSource? _contextMenuLoadCts;
     private ContextMenuSession? _activeContextMenuSession;
     private double _lastDpiX;
@@ -154,16 +151,13 @@ public partial class MainWindow : Window
                 _vm.Results.SelectedItem,
                 clickScreenPoint: null,
                 openedViaKeyboard: true),
-            canExecute: () =>
+            canExecute: pressed =>
             {
                 if (_isResultContextMenuOpen)
                     return false;
 
-                Hotkey assigned = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.ShowContextMenuId).Hotkey;
-                if (assigned.Modifiers == ModifierKeys.None && assigned.MainKey == Key.Right)
-                    return QueryTextBox.CaretIndex == QueryTextBox.Text.Length;
-
-                return true;
+                return pressed != NavigationHotkeys.GetPrimaryHotkey(NavigationAction.OpenContextMenu)
+                    || QueryTextBox.CaretIndex == QueryTextBox.Text.Length;
             });
 
         _hotkeyManager.BindCoreAppHotkey(
@@ -173,16 +167,13 @@ public partial class MainWindow : Window
                 clickScreenPoint: null,
                 openedViaKeyboard: true,
                 showExtended: true),
-            canExecute: () =>
+            canExecute: pressed =>
             {
                 if (_isResultContextMenuOpen)
                     return false;
 
-                Hotkey assigned = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.ShowExtendedContextMenuId).Hotkey;
-                if (assigned.Modifiers == ModifierKeys.None && assigned.MainKey == Key.Right)
-                    return QueryTextBox.CaretIndex == QueryTextBox.Text.Length;
-
-                return true;
+                return pressed != NavigationHotkeys.GetPrimaryHotkey(NavigationAction.OpenExtendedContextMenu)
+                    || QueryTextBox.CaretIndex == QueryTextBox.Text.Length;
             });
 
         _hotkeyManager.BindCoreAppHotkey(
@@ -463,7 +454,6 @@ public partial class MainWindow : Window
                     ? double.PositiveInfinity
                     : Math.Max(100, usableArea.Height / dpi.DpiScaleY - 8);
 
-                _openedResultContextMenuViaKeyboard = true;
                 _resultContextMenu.PlacementTarget = container;
                 _resultContextMenu.Placement = PlacementMode.Custom;
                 _resultContextMenu.CustomPopupPlacementCallback = (popupSize, targetSize, _) =>
@@ -481,7 +471,6 @@ public partial class MainWindow : Window
 
                 Point desiredOffsetPhysical = new(screenPt.X - listBoxOrigin.X, screenPt.Y - listBoxOrigin.Y);
 
-                _openedResultContextMenuViaKeyboard = false;
                 _resultContextMenu.PlacementTarget = ResultListBox;
                 _resultContextMenu.Placement = PlacementMode.Custom;
                 _resultContextMenu.CustomPopupPlacementCallback = (popupSize, _, _) =>
@@ -497,7 +486,7 @@ public partial class MainWindow : Window
 
             ResultListBox.CloseActiveToolTip();
             ResultListBox.SyncStationaryMousePosition();
-            SetContextMenuKeyboardFocusMode(openedViaKeyboard);
+            FlowNavigationHelper.SetOpenedViaKeyboard(_resultContextMenu, openedViaKeyboard);
             _isResultContextMenuOpen = true;
             _resultContextMenu.IsOpen = true;
             if (!_resultContextMenu.IsOpen)
@@ -534,7 +523,6 @@ public partial class MainWindow : Window
         else
             DisposeActiveContextMenuSession();
         _isResultContextMenuOpen = false;
-        _openedResultContextMenuViaKeyboard = false;
     }
 
     private void CancelPendingContextMenuLoad()
@@ -549,89 +537,12 @@ public partial class MainWindow : Window
     private void OnResultContextMenuOpened(object sender, RoutedEventArgs e)
     {
         _isResultContextMenuOpen = true;
-        _contextMenuTypeAhead.Reset();
-
-        if (_openedResultContextMenuViaKeyboard)
-        {
-            _openedResultContextMenuViaKeyboard = false;
-            SetContextMenuKeyboardFocusMode(true);
-            ResultContextMenuHelper.FocusFirstEnabledItem(_resultContextMenu);
-        }
-    }
-
-    private void OnResultContextMenuPreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (key is not (Key.None or Key.ImeProcessed or Key.DeadCharProcessed) && !key.IsModifierKey())
-            SetContextMenuKeyboardFocusMode(true);
-
-        if (key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Home or Key.End or Key.PageUp or Key.PageDown or Key.Escape or Key.Return or Key.Tab or Key.Back)
-            _contextMenuTypeAhead.Reset();
-
-        // While mid-word in type-ahead (e.g. "open i"), prevent Space from triggering MenuItem actions
-        if (key == Key.Space && _contextMenuTypeAhead.IsActive)
-        {
-            ItemsControl activeMenu = ResultContextMenuHelper.GetActiveMenu(_resultContextMenu);
-            if (_contextMenuTypeAhead.HandleText(activeMenu, " ") is { } spaceMatch)
-                spaceMatch.Focus();
-            e.Handled = true;
-            return;
-        }
-
-        ResultContextMenuHelper.HandlePreviewKeyDown(
-            _resultContextMenu,
-            e,
-            id => _hotkeyManager.GetHotkeyInformation(id).Hotkey);
-    }
-
-    private void OnResultContextMenuPreviewTextInput(object sender, TextCompositionEventArgs e)
-    {
-        if (string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0]))
-            return;
-
-        // Space is already handled in PreviewKeyDown when mid-word; ignore standalone Space here
-        if (e.Text == " ")
-            return;
-
-        SetContextMenuKeyboardFocusMode(true);
-
-        ItemsControl activeMenu = ResultContextMenuHelper.GetActiveMenu(_resultContextMenu);
-        if (_contextMenuTypeAhead.HandleText(activeMenu, e.Text) is { } match)
-            match.Focus();
-
-        e.Handled = true;
-    }
-
-    private void OnResultContextMenuPreviewMouseMove(object sender, MouseEventArgs e)
-    {
-        if (!ResultContextMenuHelper.GetShowKeyboardFocusVisual(_resultContextMenu))
-            return;
-
-        if (WindowHelper.TryGetCursorPositionPhysical(out int x, out int y))
-        {
-            if (_contextMenuKeyboardCursorPos is { } prev && prev.X == x && prev.Y == y)
-                return;
-        }
-
-        _contextMenuTypeAhead.Reset();
-        SetContextMenuKeyboardFocusMode(false);
-    }
-
-    private void SetContextMenuKeyboardFocusMode(bool enabled)
-    {
-        ResultContextMenuHelper.SetShowKeyboardFocusVisual(_resultContextMenu, enabled);
-        _contextMenuKeyboardCursorPos = enabled && WindowHelper.TryGetCursorPositionPhysical(out int x, out int y)
-            ? (x, y)
-            : null;
     }
 
     private void OnResultContextMenuClosed(object sender, RoutedEventArgs e)
     {
         ResultListBox.SyncStationaryMousePosition();
         _isResultContextMenuOpen = false;
-        _openedResultContextMenuViaKeyboard = false;
-        _contextMenuKeyboardCursorPos = null;
-        _contextMenuTypeAhead.Reset();
 
         // Defer session disposal and menu cleanup past Normal/Input priority so any clicked MenuItem's
         // Click handler can still invoke its shell command before teardown.
@@ -668,10 +579,10 @@ public partial class MainWindow : Window
             return;
 
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-        Key nextKey = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.SelectNextResultId).Hotkey.MainKey;
-        Key prevKey = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.SelectPreviousResultId).Hotkey.MainKey;
+        Key nextExtraKey = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.SelectNextResultId).Hotkey.MainKey;
+        Key prevExtraKey = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.SelectPreviousResultId).Hotkey.MainKey;
 
-        if (key == nextKey || key == prevKey)
+        if (key is Key.Down or Key.Up || key == nextExtraKey || key == prevExtraKey)
             _isArrowKeyPressed = false;
     }
 

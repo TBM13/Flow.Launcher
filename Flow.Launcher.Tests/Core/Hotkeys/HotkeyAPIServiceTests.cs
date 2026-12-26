@@ -64,18 +64,27 @@ public class HotkeyAPIServiceTests
     }
 
     [Fact]
-    public async Task GetHotkey_ReturnsAssignedCoreHotkeyAndTracksUpdates()
+    public async Task GetHotkeyAndTryResolveNavigation_TrackCoreAndExtraHotkeys()
     {
         FakeSettingsAPI settings = new();
         using HotkeyManager hotkeyManager = new(new(NullLoggerFactory.Instance), settings, new NoOpGlobalHotkeyService());
         await using PluginManager pluginManager = new(NullLoggerFactory.Instance, [], hotkeyManager);
         HotkeyAPIService service = new(pluginManager, hotkeyManager, new FakeNotificationAPI());
 
-        Assert.Equal(new Hotkey(Key.Down), service.GetHotkey(CoreHotkeyIds.SelectNextResultId));
+        Assert.Equal(new Hotkey(Key.F1), service.GetHotkey(CoreHotkeyIds.TogglePreviewId));
+        Assert.Equal(default, service.GetHotkey(CoreHotkeyIds.SelectNextResultId));
         Assert.Equal(default, service.GetHotkey("non-existent-id"));
+
+        Assert.True(service.TryResolveNavigation(new Hotkey(Key.Down), out NavigationAction builtIn, out bool isFixed));
+        Assert.Equal(NavigationAction.SelectNext, builtIn);
+        Assert.True(isFixed);
 
         Hotkey customNext = new(Key.J, ModifierKeys.Control);
         Assert.True(hotkeyManager.UpdateHotkey(CoreHotkeyIds.SelectNextResultId, customNext, out _));
         Assert.Equal(customNext, service.GetHotkey(CoreHotkeyIds.SelectNextResultId));
+
+        Assert.True(service.TryResolveNavigation(customNext, out NavigationAction extra, out bool extraIsFixed));
+        Assert.Equal(NavigationAction.SelectNext, extra);
+        Assert.False(extraIsFixed);
     }
 }

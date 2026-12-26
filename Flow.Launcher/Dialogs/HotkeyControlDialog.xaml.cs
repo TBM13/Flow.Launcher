@@ -27,12 +27,22 @@ public partial class HotkeyControlDialog : Window
         _newHotkey = hotkey.Hotkey;
         _isGlobalHotkey = hotkey is GlobalHotkeyInfo;
 
-        InstructionsText = _isGlobalHotkey
-            ? "Press a key combination with at least one modifier (Ctrl, Alt, Shift, or Win)."
-            : "Press the key or shortcut you want to assign.";
+        InstructionsText = hotkey switch
+        {
+            GlobalHotkeyInfo => "Press a key combination with at least one modifier (Ctrl, Alt, Shift, or Win).",
+            AppHotkeyInfo { FixedHotkey.IsValid: true } => "Press an extra key or shortcut to also trigger this action.",
+            _ => "Press the key or shortcut you want to assign."
+        };
 
         InitializeComponent();
         WindowHelper.CloakUntilRendered(this);
+
+        if (Hotkey.DefaultHotkey == default)
+        {
+            ResetBtn.Visibility = Visibility.Collapsed;
+            DeleteBtn.Content = "Clear";
+        }
+
         UpdateUI();
 
         if (_isGlobalHotkey)
@@ -50,17 +60,37 @@ public partial class HotkeyControlDialog : Window
 
     private void OnDialogPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        // Prevent keys like Enter, Space, Tab, or Escape from activating dialog buttons
+        // Prevent keys like Enter, Space, Tab, or Escape from activating dialog buttons unexpectedly
         e.Handled = true;
+
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        ModifierKeys modifiers = Keyboard.Modifiers;
+
+        // Bare Escape and Enter are reserved and cannot be assigned, so allow them to cancel/save the dialog
+        if (modifiers == ModifierKeys.None)
+        {
+            if (key == Key.Escape)
+            {
+                StopRecording();
+                Close();
+                return;
+            }
+
+            if (key == Key.Return)
+            {
+                if (SaveBtn.IsEnabled)
+                    Save(this, new RoutedEventArgs());
+                return;
+            }
+        }
 
         if (_isGlobalHotkey)
             return;
 
-        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
         if (key is Key.None or Key.ImeProcessed or Key.DeadCharProcessed || key.IsModifierKey())
             return;
 
-        _newHotkey = new Hotkey(key, Keyboard.Modifiers);
+        _newHotkey = new Hotkey(key, modifiers);
         UpdateUI();
     }
 

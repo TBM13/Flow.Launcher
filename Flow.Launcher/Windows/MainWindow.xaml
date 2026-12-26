@@ -43,10 +43,7 @@
             MinWidth="160"
             Closed="OnResultContextMenuClosed"
             FontSize="14"
-            Opened="OnResultContextMenuOpened"
-            PreviewKeyDown="OnResultContextMenuPreviewKeyDown"
-            PreviewMouseMove="OnResultContextMenuPreviewMouseMove"
-            PreviewTextInput="OnResultContextMenuPreviewTextInput" />
+            Opened="OnResultContextMenuOpened" />
     </Window.Resources>
 
     <Border

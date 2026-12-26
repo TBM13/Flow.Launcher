@@ -176,10 +176,7 @@ public class ResultManager(Settings settings, PluginInitContext context)
     internal string? ResolveShellInputGestureText(string? canonicalVerb, string? existingGestureText)
     {
         if (string.Equals(canonicalVerb, "open", StringComparison.OrdinalIgnoreCase))
-        {
-            Hotkey openHotkey = _context.Hotkeys.GetHotkey(CoreHotkeyIds.OpenResultId);
-            return openHotkey.IsValid ? openHotkey.ToDisplayString() : existingGestureText;
-        }
+            return NavigationHotkeys.GetPrimaryHotkey(NavigationAction.Confirm).ToDisplayString();
 
         if (string.Equals(canonicalVerb, "copy", StringComparison.OrdinalIgnoreCase))
             return CopyGestureText;

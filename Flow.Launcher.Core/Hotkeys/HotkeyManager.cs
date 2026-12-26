@@ -42,6 +42,7 @@ public sealed class HotkeyManager : IDisposable
 
     // Active (currently dispatchable) hotkeys
     private readonly Dictionary<Hotkey, RegisteredHotkey> _enabledGlobalHotkeys = [];
+    private readonly Dictionary<Hotkey, RegisteredHotkey> _fixedAppHotkeys = [];
     private readonly Dictionary<Hotkey, RegisteredHotkey> _enabledAppHotkeys = [];
     private readonly Dictionary<string, Dictionary<Hotkey, RegisteredHotkey>> _enabledResultHotkeys = new(StringComparer.Ordinal);
 
@@ -159,7 +160,7 @@ public sealed class HotkeyManager : IDisposable
         string hotkeyId,
         Action? onTriggered = null,
         Func<ValueTask>? onTriggeredAsync = null,
-        Func<bool>? canExecute = null)
+        Func<Hotkey, bool>? canExecute = null)
     {
         lock (_lock)
         {
@@ -236,6 +237,9 @@ public sealed class HotkeyManager : IDisposable
 
         if (_enabledGlobalHotkeys.TryGetValue(hotkey, out RegisteredHotkey? global) && IsOther(global, candidate))
             return global;
+
+        if (_fixedAppHotkeys.TryGetValue(hotkey, out RegisteredHotkey? fixedApp))
+            return fixedApp;
 
         if (_enabledAppHotkeys.TryGetValue(hotkey, out RegisteredHotkey? app) && IsOther(app, candidate))
             return app;
@@ -326,6 +330,12 @@ public sealed class HotkeyManager : IDisposable
             return null;
         }
 
+        if (plugin is not null && hotkeyInfo is AppHotkeyInfo { FixedHotkey.IsValid: true } or AppHotkeyInfo { NavigationAction: not null })
+        {
+            _logger.LogError($"Failed to register hotkey '{hotkeyInfo.Id}': plugins cannot register fixed or navigation hotkeys");
+            return null;
+        }
+
         bool isPluginEnabled = plugin is null || !plugin.Disabled;
         RegisteredHotkey entry = new(plugin?.ID, plugin?.Name, hotkeyInfo, isPluginEnabled);
 
@@ -343,7 +353,17 @@ public sealed class HotkeyManager : IDisposable
             }
 
             _orderedHotkeys.Add(entry);
+
+            if (hotkeyInfo is AppHotkeyInfo { FixedHotkey.IsValid: true } fixedAppInfo)
+                _fixedAppHotkeys[fixedAppInfo.FixedHotkey] = entry;
+
             desiredHotkey = ResolveConfiguredHotkey(hotkeyInfo);
+            if (hotkeyInfo is AppHotkeyInfo { FixedHotkey.IsValid: true } fixedInfo
+                && desiredHotkey == fixedInfo.FixedHotkey)
+            {
+                // Ignore legacy saved bindings that match the built-in fixed primary key
+                desiredHotkey = default;
+            }
 
             if (desiredHotkey.IsValid)
             {
@@ -458,6 +478,9 @@ public sealed class HotkeyManager : IDisposable
             else
             {
                 _orderedHotkeys.Remove(entry);
+
+                if (entry.Info is AppHotkeyInfo { FixedHotkey.IsValid: true } fixedAppInfo)
+                    _fixedAppHotkeys.Remove(fixedAppInfo.FixedHotkey);
 
                 if (entry.ActiveHotkey != default)
                 {
@@ -683,6 +706,41 @@ public sealed class HotkeyManager : IDisposable
     }
 
     /// <summary>
+    /// Resolves a pressed <see cref="Hotkey"/> into a built-in <see cref="NavigationAction"/>,
+    /// matching either its fixed primary key or a user-configured extra hotkey.
+    /// </summary>
+    public bool TryResolveNavigation(Hotkey pressed, out NavigationAction action, out bool isFixed)
+    {
+        if (!pressed.IsValid || pressed.MainKey == Key.None)
+        {
+            action = default;
+            isFixed = false;
+            return false;
+        }
+
+        if (NavigationHotkeys.TryMatchPrimary(pressed, out action))
+        {
+            isFixed = true;
+            return true;
+        }
+
+        lock (_lock)
+        {
+            if (_enabledAppHotkeys.TryGetValue(pressed, out RegisteredHotkey? entry)
+                && entry.Info is AppHotkeyInfo { NavigationAction: { } navAction })
+            {
+                action = navAction;
+                isFixed = false;
+                return true;
+            }
+        }
+
+        action = default;
+        isFixed = false;
+        return false;
+    }
+
+    /// <summary>
     /// Attempts to handle a key press inside Flow Launcher's main window by matching registered
     /// Result or App hotkeys.
     /// </summary>
@@ -708,6 +766,10 @@ public sealed class HotkeyManager : IDisposable
                 && pluginMap.TryGetValue(pressedHotkey, out RegisteredHotkey? resultEntry))
             {
                 matchedResultHotkey = (ResultHotkeyInfo)resultEntry.Info;
+            }
+            else if (_fixedAppHotkeys.TryGetValue(pressedHotkey, out RegisteredHotkey? fixedEntry))
+            {
+                matchedAppHotkey = (AppHotkeyInfo)fixedEntry.Info;
             }
             else if (_enabledAppHotkeys.TryGetValue(pressedHotkey, out RegisteredHotkey? appEntry))
             {
@@ -739,7 +801,7 @@ public sealed class HotkeyManager : IDisposable
 
         if (matchedAppHotkey is not null)
         {
-            if (!matchedAppHotkey.HasHandler || !SafeCanExecuteApp(matchedAppHotkey))
+            if (!matchedAppHotkey.HasHandler || !SafeCanExecuteApp(matchedAppHotkey, pressedHotkey))
                 return false;
 
             InvokeAppHotkey(matchedAppHotkey);
@@ -854,14 +916,14 @@ public sealed class HotkeyManager : IDisposable
         }
     }
 
-    private bool SafeCanExecuteApp(AppHotkeyInfo hotkeyInfo)
+    private bool SafeCanExecuteApp(AppHotkeyInfo hotkeyInfo, Hotkey pressedHotkey)
     {
         if (hotkeyInfo.CanExecute is null)
             return true;
 
         try
         {
-            return hotkeyInfo.CanExecute();
+            return hotkeyInfo.CanExecute(pressedHotkey);
         }
         catch (Exception ex)
         {

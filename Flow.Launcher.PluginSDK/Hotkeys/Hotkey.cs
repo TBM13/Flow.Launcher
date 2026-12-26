@@ -62,8 +62,20 @@ public readonly record struct Hotkey
             return false;
         }
 
+        if (NavigationHotkeys.IsReservedPrimaryHotkey(this))
+        {
+            reason = "This key is reserved for built-in navigation.";
+            return false;
+        }
+
         if (Modifiers is ModifierKeys.None or ModifierKeys.Shift)
         {
+            if (Modifiers == ModifierKeys.Shift && MainKey is Key.Left or Key.Home or Key.End)
+            {
+                reason = "This shortcut is reserved for text selection in the search box.";
+                return false;
+            }
+
             if (!IsAllowedWithoutCommandModifier(MainKey))
             {
                 reason = "This key is reserved for typing in the search box. Add Ctrl, Alt, or Win.";
@@ -72,9 +84,17 @@ public readonly record struct Hotkey
         }
         else if (Modifiers == ModifierKeys.Control)
         {
-            if (MainKey is Key.A or Key.C or Key.V or Key.X or Key.Z or Key.Y or Key.Back)
+            if (MainKey is Key.A or Key.C or Key.V or Key.X or Key.Z or Key.Y or Key.Back or Key.Left or Key.Right)
             {
-                reason = "This shortcut is reserved for text editing in the search box";
+                reason = "This shortcut is reserved for text editing and navigation in the search box.";
+                return false;
+            }
+        }
+        else if (Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            if (MainKey is Key.Left or Key.Right)
+            {
+                reason = "This shortcut is reserved for text selection in the search box.";
                 return false;
             }
         }

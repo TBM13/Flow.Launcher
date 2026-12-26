@@ -9,6 +9,7 @@ using Flow.Launcher.Tests.TestUtilities;
 
 namespace Flow.Launcher.Tests.Helper;
 
+[Collection(WpfUiCollection.Name)]
 public class PopupHelperTests
 {
     [Fact]

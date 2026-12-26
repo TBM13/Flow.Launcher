@@ -150,5 +150,23 @@
             Focusable="False"
             ItemTemplate="{StaticResource HotkeySettingCardTemplate}"
             ItemsSource="{Binding AppHotkeys}" />
+
+        <TextBlock
+            Margin="5 16 0 2"
+            FontSize="14"
+            FontWeight="SemiBold"
+            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+            Text="Navigation Hotkeys" />
+        <TextBlock
+            Margin="5 0 0 8"
+            FontSize="12"
+            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+            Text="Built-in navigation keys always work across results, context menus, dropdowns, and lists. You can optionally assign an extra shortcut to each action."
+            TextWrapping="Wrap" />
+
+        <ItemsControl
+            Focusable="False"
+            ItemTemplate="{StaticResource HotkeySettingCardTemplate}"
+            ItemsSource="{Binding NavigationHotkeys}" />
     </StackPanel>
 </UserControl>

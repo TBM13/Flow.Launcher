@@ -9,6 +9,7 @@ using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using Flow.Launcher.Interop;
 using Flow.Launcher.Interop.Hardware;
+using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.Plugin.ClipboardHistory.Core;
 using Flow.Launcher.Plugin.ClipboardHistory.Preview;
 using Flow.Launcher.PluginSDK;
@@ -34,7 +35,6 @@ public partial class ClipboardPopupWindow : Window
     private bool _isArrowKeyPressed;
     private bool _isShowing;
     private bool _isContextMenuOpen;
-    private bool _openedContextMenuViaKeyboard;
     private bool _isDragging;
     private bool _mouseDownOnItem;
     private Point _lastMousePos;
@@ -302,105 +302,94 @@ public partial class ClipboardPopupWindow : Window
             return;
         }
 
-        // Navigation & core action keys — read dynamically from Flow Launcher's configured hotkeys
-        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.EscapeId, new Hotkey(Key.Escape)))
+        // Navigation keys — built-in primary keys + any user-configured extra hotkeys
+        if (TryResolveNavigation(pressed, out NavigationAction navAction, out bool isFixed))
         {
-            e.Handled = true;
-            if (!string.IsNullOrEmpty(ViewModel.SearchText))
+            switch (navAction)
             {
-                ViewModel.SearchText = string.Empty;
-                FocusSearchBox();
+                case NavigationAction.Cancel:
+                    e.Handled = true;
+                    if (!string.IsNullOrEmpty(ViewModel.SearchText))
+                    {
+                        ViewModel.SearchText = string.Empty;
+                        FocusSearchBox();
+                    }
+                    else
+                    {
+                        HidePopup();
+                    }
+                    return;
+
+                case NavigationAction.Confirm:
+                    e.Handled = true;
+                    if (ViewModel.SelectedItem is not null)
+                    {
+                        HidePopup();
+                        ViewModel.ActivateSelected(copyOnly: false);
+                    }
+                    return;
+
+                case NavigationAction.SelectNext:
+                    e.Handled = true;
+                    _isArrowKeyPressed = true;
+                    SyncStationaryMousePosition();
+                    ViewModel.SelectNext();
+                    return;
+
+                case NavigationAction.SelectPrevious:
+                    e.Handled = true;
+                    _isArrowKeyPressed = true;
+                    SyncStationaryMousePosition();
+                    ViewModel.SelectPrevious();
+                    return;
+
+                case NavigationAction.SelectNextPage:
+                    e.Handled = true;
+                    SyncStationaryMousePosition();
+                    ViewModel.SelectNextPage();
+                    return;
+
+                case NavigationAction.SelectPreviousPage:
+                    e.Handled = true;
+                    SyncStationaryMousePosition();
+                    ViewModel.SelectPreviousPage();
+                    return;
+
+                case NavigationAction.SelectFirst:
+                    e.Handled = true;
+                    SyncStationaryMousePosition();
+                    ViewModel.SelectFirst();
+                    return;
+
+                case NavigationAction.SelectLast:
+                    e.Handled = true;
+                    SyncStationaryMousePosition();
+                    ViewModel.SelectLast();
+                    return;
+
+                case NavigationAction.OpenContextMenu:
+                    if (!_isContextMenuOpen && ViewModel.SelectedItem is not null)
+                    {
+                        bool allowOpen = !isFixed
+                            || !SearchTextBox.IsVisible
+                            || SearchTextBox.CaretIndex == SearchTextBox.Text.Length;
+
+                        if (allowOpen && TryOpenSelectedItemContextMenu())
+                        {
+                            e.Handled = true;
+                            return;
+                        }
+                    }
+                    break;
             }
-            else
-            {
-                HidePopup();
-            }
-            return;
         }
 
-        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.TogglePreviewId, new Hotkey(Key.F1)))
+        if (MatchesAppHotkey(pressed, CoreHotkeyIds.TogglePreviewId, new Hotkey(Key.F1)))
         {
             e.Handled = true;
             if (ViewModel.SelectedItem is { } selected)
                 OpenInlinePreview(selected.Entry);
             return;
-        }
-
-        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.OpenResultId, new Hotkey(Key.Return)))
-        {
-            e.Handled = true;
-            if (ViewModel.SelectedItem is not null)
-            {
-                HidePopup();
-                ViewModel.ActivateSelected(copyOnly: false);
-            }
-            return;
-        }
-
-        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectNextResultId, new Hotkey(Key.Down)))
-        {
-            e.Handled = true;
-            _isArrowKeyPressed = true;
-            SyncStationaryMousePosition();
-            ViewModel.SelectNext();
-            return;
-        }
-
-        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectPreviousResultId, new Hotkey(Key.Up)))
-        {
-            e.Handled = true;
-            _isArrowKeyPressed = true;
-            SyncStationaryMousePosition();
-            ViewModel.SelectPrevious();
-            return;
-        }
-
-        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectNextPageId, new Hotkey(Key.PageDown)))
-        {
-            e.Handled = true;
-            SyncStationaryMousePosition();
-            ViewModel.SelectNextPage();
-            return;
-        }
-
-        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectPreviousPageId, new Hotkey(Key.PageUp)))
-        {
-            e.Handled = true;
-            SyncStationaryMousePosition();
-            ViewModel.SelectPreviousPage();
-            return;
-        }
-
-        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectFirstResultId, new Hotkey(Key.Home)))
-        {
-            e.Handled = true;
-            SyncStationaryMousePosition();
-            ViewModel.SelectFirst();
-            return;
-        }
-
-        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectLastResultId, new Hotkey(Key.End)))
-        {
-            e.Handled = true;
-            SyncStationaryMousePosition();
-            ViewModel.SelectLast();
-            return;
-        }
-
-        // Open selected item's context menu using Flow Launcher's configured ShowContextMenu hotkey (Right arrow by default)
-        Hotkey showMenuKey = ResolveCoreHotkey(CoreHotkeyIds.ShowContextMenuId, new Hotkey(Key.Right));
-        if (showMenuKey.IsValid && pressed == showMenuKey && !_isContextMenuOpen && ViewModel.SelectedItem is not null)
-        {
-            bool allowOpen = showMenuKey.Modifiers != ModifierKeys.None
-                || showMenuKey.MainKey != Key.Right
-                || !SearchTextBox.IsVisible
-                || SearchTextBox.CaretIndex == SearchTextBox.Text.Length;
-
-            if (allowOpen && TryOpenSelectedItemContextMenu())
-            {
-                e.Handled = true;
-                return;
-            }
         }
 
         // Ctrl+P toggles pin on selected entry
@@ -434,10 +423,11 @@ public partial class ClipboardPopupWindow : Window
             return;
 
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-        Key nextKey = ResolveCoreHotkey(CoreHotkeyIds.SelectNextResultId, new Hotkey(Key.Down)).MainKey;
-        Key prevKey = ResolveCoreHotkey(CoreHotkeyIds.SelectPreviousResultId, new Hotkey(Key.Up)).MainKey;
+        IHotkeyAPI? api = _getHotkeyApi();
+        Key nextExtraKey = api?.GetHotkey(CoreHotkeyIds.SelectNextResultId).MainKey ?? Key.None;
+        Key prevExtraKey = api?.GetHotkey(CoreHotkeyIds.SelectPreviousResultId).MainKey ?? Key.None;
 
-        if (key == nextKey || key == prevKey)
+        if (key is Key.Down or Key.Up || key == nextExtraKey || key == prevExtraKey)
             _isArrowKeyPressed = false;
     }
 
@@ -467,13 +457,23 @@ public partial class ClipboardPopupWindow : Window
         ViewModel.ActivateSelected(copyOnly: true);
     }
 
-    private bool MatchesCoreHotkey(Hotkey pressed, string hotkeyId, Hotkey fallback)
+    private bool TryResolveNavigation(Hotkey pressed, out NavigationAction action, out bool isFixed)
     {
-        Hotkey configured = ResolveCoreHotkey(hotkeyId, fallback);
+        IHotkeyAPI? api = _getHotkeyApi();
+        if (api is not null)
+            return api.TryResolveNavigation(pressed, out action, out isFixed);
+
+        isFixed = NavigationHotkeys.TryMatchPrimary(pressed, out action);
+        return isFixed;
+    }
+
+    private bool MatchesAppHotkey(Hotkey pressed, string hotkeyId, Hotkey fallback)
+    {
+        Hotkey configured = ResolveAppHotkey(hotkeyId, fallback);
         return configured.IsValid && pressed == configured;
     }
 
-    private Hotkey ResolveCoreHotkey(string hotkeyId, Hotkey fallback)
+    private Hotkey ResolveAppHotkey(string hotkeyId, Hotkey fallback)
     {
         IHotkeyAPI? api = _getHotkeyApi();
         if (api is null)
@@ -494,69 +494,65 @@ public partial class ClipboardPopupWindow : Window
         if (_activePreviewPanel is not { } panel)
             return;
 
-        // Close inline preview via Escape (Close / Back) or TogglePreview (F1 by default)
-        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.EscapeId, new Hotkey(Key.Escape))
-            || MatchesCoreHotkey(pressed, CoreHotkeyIds.TogglePreviewId, new Hotkey(Key.F1)))
+        if (MatchesAppHotkey(pressed, CoreHotkeyIds.TogglePreviewId, new Hotkey(Key.F1)))
         {
             e.Handled = true;
             CloseInlinePreview(restoreFocus: true);
             return;
         }
 
-        // Let Shift-modified navigation keys flow natively to the read-only TextBox for keyboard text selection
-        if (panel.IsTextPreview && pressed.Modifiers.HasFlag(ModifierKeys.Shift))
-            return;
-
-        // Scroll preview content using Flow Launcher's configured navigation hotkeys
-        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectNextResultId, new Hotkey(Key.Down)))
+        if (TryResolveNavigation(pressed, out NavigationAction navAction, out _))
         {
-            if (panel.ScrollDown())
+            if (navAction == NavigationAction.Cancel)
+            {
                 e.Handled = true;
-            return;
-        }
+                CloseInlinePreview(restoreFocus: true);
+                return;
+            }
 
-        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectPreviousResultId, new Hotkey(Key.Up)))
-        {
-            if (panel.ScrollUp())
-                e.Handled = true;
-            return;
-        }
+            // Let Shift-modified navigation keys flow natively to the read-only TextBox for keyboard text selection
+            if (panel.IsTextPreview && pressed.Modifiers.HasFlag(ModifierKeys.Shift))
+                return;
 
-        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectNextPageId, new Hotkey(Key.PageDown)))
-        {
-            e.Handled = true;
-            panel.ScrollPageDown();
-            return;
-        }
+            switch (navAction)
+            {
+                case NavigationAction.SelectNext:
+                    if (panel.ScrollDown())
+                        e.Handled = true;
+                    return;
 
-        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectPreviousPageId, new Hotkey(Key.PageUp)))
-        {
-            e.Handled = true;
-            panel.ScrollPageUp();
-            return;
-        }
+                case NavigationAction.SelectPrevious:
+                    if (panel.ScrollUp())
+                        e.Handled = true;
+                    return;
 
-        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectFirstResultId, new Hotkey(Key.Home)))
-        {
-            e.Handled = true;
-            panel.ScrollToTop();
-            return;
-        }
+                case NavigationAction.SelectNextPage:
+                    e.Handled = true;
+                    panel.ScrollPageDown();
+                    return;
 
-        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectLastResultId, new Hotkey(Key.End)))
-        {
-            e.Handled = true;
-            panel.ScrollToBottom();
-            return;
-        }
+                case NavigationAction.SelectPreviousPage:
+                    e.Handled = true;
+                    panel.ScrollPageUp();
+                    return;
 
-        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.OpenResultId, new Hotkey(Key.Return)))
-        {
-            e.Handled = true;
-            ClipboardEntry entry = panel.Entry;
-            HidePopup();
-            ViewModel.ActivateItem(new ClipboardPopupItemViewModel(entry, DateTimeOffset.Now), copyOnly: false);
-            return;
+                case NavigationAction.SelectFirst:
+                    e.Handled = true;
+                    panel.ScrollToTop();
+                    return;
+
+                case NavigationAction.SelectLast:
+                    e.Handled = true;
+                    panel.ScrollToBottom();
+                    return;
+
+                case NavigationAction.Confirm:
+                    e.Handled = true;
+                    ClipboardEntry entry = panel.Entry;
+                    HidePopup();
+                    ViewModel.ActivateItem(new ClipboardPopupItemViewModel(entry, DateTimeOffset.Now), copyOnly: false);
+                    return;
+            }
         }
 
         if (pressed == new Hotkey(Key.C, ModifierKeys.Control))
@@ -789,7 +785,8 @@ public partial class ClipboardPopupWindow : Window
 
         ViewModel.SelectedItem = item;
         ViewModel.SelectedIndex = ViewModel.Items.IndexOf(item);
-        OpenContextMenu(item, e.GetPosition(EntriesListBox), openedViaKeyboard: false);
+        Point clickScreenPoint = EntriesListBox.PointToScreen(e.GetPosition(EntriesListBox));
+        OpenContextMenu(item, clickScreenPoint, openedViaKeyboard: false);
     }
 
     private void ClearAllButton_Click(object sender, RoutedEventArgs e)
@@ -817,15 +814,15 @@ public partial class ClipboardPopupWindow : Window
         if (ViewModel.SelectedItem is not { } selected)
             return false;
 
-        return OpenContextMenu(selected, clickRelativePoint: null, openedViaKeyboard: true);
+        return OpenContextMenu(selected, clickScreenPoint: null, openedViaKeyboard: true);
     }
 
     private bool OpenContextMenu(
         ClipboardPopupItemViewModel item,
-        Point? clickRelativePoint,
+        Point? clickScreenPoint,
         bool openedViaKeyboard)
     {
-        string previewGesture = ResolveCoreHotkey(CoreHotkeyIds.TogglePreviewId, new Hotkey(Key.F1)).ToDisplayString();
+        string previewGesture = ResolveAppHotkey(CoreHotkeyIds.TogglePreviewId, new Hotkey(Key.F1)).ToDisplayString();
 
         ContextMenuItem[] menuItems =
         [
@@ -887,6 +884,8 @@ public partial class ClipboardPopupWindow : Window
         if (_entryContextMenu.Items.Count == 0)
             return false;
 
+        DpiScale dpi = VisualTreeHelper.GetDpi(this);
+
         if (openedViaKeyboard)
         {
             EntriesListBox.ScrollIntoView(item);
@@ -900,21 +899,35 @@ public partial class ClipboardPopupWindow : Window
             if (container is null)
                 return false;
 
-            _openedContextMenuViaKeyboard = true;
+            Point containerOrigin = container.PointToScreen(new Point(0, 0));
+            Rect usableArea = TaskbarHelper.GetUsableMonitorBoundsPhysical(containerOrigin);
+            _entryContextMenu.MaxHeight = usableArea.IsEmpty
+                ? double.PositiveInfinity
+                : Math.Max(100, usableArea.Height / dpi.DpiScaleY - 8);
+
             _entryContextMenu.PlacementTarget = container;
             _entryContextMenu.Placement = PlacementMode.Custom;
-            _entryContextMenu.CustomPopupPlacementCallback = ResultContextMenuHelper.CenterOnTargetPlacement;
+            _entryContextMenu.CustomPopupPlacementCallback = (popupSize, targetSize, _) =>
+                ResultContextMenuHelper.PlaceCenteredInArea(popupSize, targetSize, containerOrigin, usableArea);
             _entryContextMenu.HorizontalOffset = 0;
             _entryContextMenu.VerticalOffset = 0;
         }
-        else if (clickRelativePoint is { } point)
+        else if (clickScreenPoint is { } screenPt)
         {
-            _openedContextMenuViaKeyboard = false;
-            _entryContextMenu.CustomPopupPlacementCallback = null;
+            Point listBoxOrigin = EntriesListBox.PointToScreen(new Point(0, 0));
+            Rect usableArea = TaskbarHelper.GetUsableMonitorBoundsPhysical(screenPt);
+            _entryContextMenu.MaxHeight = usableArea.IsEmpty
+                ? double.PositiveInfinity
+                : Math.Max(100, usableArea.Height / dpi.DpiScaleY - 8);
+
+            Point desiredOffsetPhysical = new(screenPt.X - listBoxOrigin.X, screenPt.Y - listBoxOrigin.Y);
+
             _entryContextMenu.PlacementTarget = EntriesListBox;
-            _entryContextMenu.Placement = PlacementMode.Relative;
-            _entryContextMenu.HorizontalOffset = point.X;
-            _entryContextMenu.VerticalOffset = point.Y;
+            _entryContextMenu.Placement = PlacementMode.Custom;
+            _entryContextMenu.CustomPopupPlacementCallback = (popupSize, _, _) =>
+                ResultContextMenuHelper.PlaceClampedInArea(popupSize, listBoxOrigin, desiredOffsetPhysical, usableArea);
+            _entryContextMenu.HorizontalOffset = 0;
+            _entryContextMenu.VerticalOffset = 0;
         }
         else
         {
@@ -922,6 +935,7 @@ public partial class ClipboardPopupWindow : Window
         }
 
         SyncStationaryMousePosition();
+        FlowNavigationHelper.SetOpenedViaKeyboard(_entryContextMenu, openedViaKeyboard);
         _isContextMenuOpen = true;
         _entryContextMenu.IsOpen = true;
         if (!_entryContextMenu.IsOpen)
@@ -935,40 +949,18 @@ public partial class ClipboardPopupWindow : Window
         if (_entryContextMenu.IsOpen)
             _entryContextMenu.IsOpen = false;
         _isContextMenuOpen = false;
-        _openedContextMenuViaKeyboard = false;
     }
 
     private void ItemContextMenu_Opened(object sender, RoutedEventArgs e)
     {
         _isContextMenuOpen = true;
-
-        if (_openedContextMenuViaKeyboard)
-        {
-            _openedContextMenuViaKeyboard = false;
-            ResultContextMenuHelper.FocusFirstEnabledItem(_entryContextMenu);
-        }
     }
-
-    private void ItemContextMenu_PreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        ResultContextMenuHelper.HandlePreviewKeyDown(_entryContextMenu, e, ResolveCoreHotkeyForMenu);
-    }
-
-    private Hotkey ResolveCoreHotkeyForMenu(string hotkeyId) => hotkeyId switch
-    {
-        CoreHotkeyIds.HideContextMenuId => ResolveCoreHotkey(hotkeyId, new Hotkey(Key.Left)),
-        CoreHotkeyIds.EscapeId => ResolveCoreHotkey(hotkeyId, new Hotkey(Key.Escape)),
-        CoreHotkeyIds.SelectNextResultId => ResolveCoreHotkey(hotkeyId, new Hotkey(Key.Down)),
-        CoreHotkeyIds.SelectPreviousResultId => ResolveCoreHotkey(hotkeyId, new Hotkey(Key.Up)),
-        CoreHotkeyIds.OpenResultId => ResolveCoreHotkey(hotkeyId, new Hotkey(Key.Return)),
-        _ => ResolveCoreHotkey(hotkeyId, default)
-    };
 
     private void ItemContextMenu_Closed(object sender, RoutedEventArgs e)
     {
         SyncStationaryMousePosition();
         _isContextMenuOpen = false;
-        _openedContextMenuViaKeyboard = false;
+        _entryContextMenu.CustomPopupPlacementCallback = null;
 
         if (!IsVisible)
             return;
