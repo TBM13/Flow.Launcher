@@ -1,0 +1,145 @@
+<UserControl
+    x:Class="Flow.Launcher.Plugin.ClipboardHistory.Preview.ClipboardPreviewPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:pluginsdk="http://schemas.flowlauncher.com/pluginsdk"
+    d:DesignHeight="360"
+    d:DesignWidth="320"
+    mc:Ignorable="d">
+
+    <Grid Margin="4 10 4 4">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!--  Text preview  -->
+        <Border
+            x:Name="TextPreviewContainer"
+            Grid.Row="0"
+            Padding="10 8"
+            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="6"
+            Visibility="Collapsed">
+            <ScrollViewer
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto">
+                <TextBlock
+                    x:Name="FullTextBlock"
+                    FontSize="13"
+                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                    LineHeight="19"
+                    TextWrapping="Wrap" />
+            </ScrollViewer>
+        </Border>
+
+        <!--  Image preview  -->
+        <Border
+            x:Name="ImagePreviewContainer"
+            Grid.Row="0"
+            Padding="8"
+            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="6"
+            Visibility="Collapsed">
+            <Image
+                x:Name="FullImageView"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                RenderOptions.BitmapScalingMode="HighQuality"
+                Stretch="Uniform" />
+        </Border>
+
+        <!--  Files preview  -->
+        <Border
+            x:Name="FilesPreviewContainer"
+            Grid.Row="0"
+            Padding="10 8"
+            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="6"
+            Visibility="Collapsed">
+            <ScrollViewer
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto">
+                <ItemsControl x:Name="FilesListControl">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border
+                                Margin="0 0 0 6"
+                                Padding="8 6"
+                                Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                CornerRadius="4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <pluginsdk:FontIcon
+                                        Grid.Column="0"
+                                        Margin="0 1 8 0"
+                                        VerticalAlignment="Top"
+                                        FontSize="13"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                        Glyph="&#xE8A5;" />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        FontSize="12"
+                                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                        Text="{Binding Mode=OneTime}"
+                                        TextWrapping="Wrap" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Border>
+
+        <!--  Metadata footer  -->
+        <Grid Grid.Row="1" Margin="2 8 2 0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock
+                x:Name="MetadataText"
+                Grid.Column="0"
+                VerticalAlignment="Center"
+                FontSize="12"
+                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                TextTrimming="CharacterEllipsis" />
+
+            <Border
+                x:Name="PinnedBadge"
+                Grid.Column="1"
+                Margin="8 0 0 0"
+                Padding="6 2"
+                VerticalAlignment="Center"
+                Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                CornerRadius="4"
+                Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal">
+                    <pluginsdk:FontIcon
+                        Margin="0 0 4 0"
+                        VerticalAlignment="Center"
+                        FontSize="10"
+                        Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                        Glyph="&#xE718;" />
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        FontSize="11"
+                        Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                        Text="Pinned" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -4,6 +4,7 @@
   </Configurations>
   <Folder Name="/Plugins/">
     <Project Path="Plugins/Flow.Launcher.Plugin.Calculator/Flow.Launcher.Plugin.Calculator.csproj" />
+    <Project Path="Plugins/Flow.Launcher.Plugin.ClipboardHistory/Flow.Launcher.Plugin.ClipboardHistory.csproj" />
     <Project Path="Plugins/Flow.Launcher.Plugin.ColorPicker/Flow.Launcher.Plugin.ColorPicker.csproj" />
     <Project Path="Plugins/Flow.Launcher.Plugin.Explorer/Flow.Launcher.Plugin.Explorer.csproj" />
     <Project Path="Plugins/Flow.Launcher.Plugin.MagicQuery/Flow.Launcher.Plugin.MagicQuery.csproj" />

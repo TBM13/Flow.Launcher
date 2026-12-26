@@ -7,6 +7,7 @@ namespace Flow.Launcher.Tests.TestUtilities;
 internal sealed class FakeLauncherAPI : ILauncherAPI
 {
     public bool IsMainWindowVisible { get; set; }
+    public HashSet<string>? ActiveQueryPluginIds { get; set; }
     public string? LastChangedQuery { get; private set; }
     public int ShowMainWindowCalls { get; private set; }
     public int HideMainWindowCalls { get; private set; }
@@ -14,6 +15,9 @@ internal sealed class FakeLauncherAPI : ILauncherAPI
     public int OpenSettingsCalls { get; private set; }
     public int SaveAllSettingsCalls { get; private set; }
     public int RestartAppCalls { get; private set; }
+
+    public bool IsPluginActiveInCurrentQuery(string pluginId)
+        => ActiveQueryPluginIds?.Contains(pluginId) ?? false;
 
     public void ShowMainWindow()
     {
@@ -103,12 +107,16 @@ internal sealed class FakeHotkeyAPI : IHotkeyAPI
 {
     public List<(string PluginId, HotkeyInfo Hotkey)> RegisteredHotkeys { get; } = [];
     public List<(string HotkeyId, bool RemoveSavedBinding)> UnregisteredHotkeys { get; } = [];
+    public Dictionary<string, Hotkey> AssignedHotkeys { get; } = new(StringComparer.Ordinal);
 
     public void Register(string pluginId, HotkeyInfo hotkeyInfo)
         => RegisteredHotkeys.Add((pluginId, hotkeyInfo));
 
     public void Unregister(string hotkeyId, bool removeSavedBinding = false)
         => UnregisteredHotkeys.Add((hotkeyId, removeSavedBinding));
+
+    public Hotkey GetHotkey(string hotkeyId)
+        => AssignedHotkeys.TryGetValue(hotkeyId, out Hotkey hk) ? hk : default;
 }
 
 internal sealed class FakePluginAPI : IPluginAPI

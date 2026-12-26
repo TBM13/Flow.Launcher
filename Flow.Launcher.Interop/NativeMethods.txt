@@ -240,3 +240,8 @@ SetWindowDisplayAffinity
 WINDOW_DISPLAY_AFFINITY
 SetCursorPos
 ROP_CODE
+AddClipboardFormatListener
+RemoveClipboardFormatListener
+WM_CLIPBOARDUPDATE
+GetClipboardSequenceNumber
+SetForegroundWindow

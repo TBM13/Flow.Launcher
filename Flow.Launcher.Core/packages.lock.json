@@ -118,6 +118,13 @@
           "Flow.Launcher.PluginSDK": "[1.0.0, )"
         }
       },
+      "flow.launcher.plugin.clipboardhistory": {
+        "type": "Project",
+        "dependencies": {
+          "Flow.Launcher.Interop": "[1.0.0, )",
+          "Flow.Launcher.PluginSDK": "[1.0.0, )"
+        }
+      },
       "flow.launcher.plugin.colorpicker": {
         "type": "Project",
         "dependencies": {

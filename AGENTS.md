@@ -22,8 +22,8 @@ This is a modernized, Windows-only WPF fork of Flow Launcher targeting `.NET 11`
 - **`Flow.Launcher.PluginSDK`** — Public plugin contracts, models (`Query`, `Result`, `ActionContext`), `Hotkeys/` (`Hotkey`, `HotkeyInfo`), `Logging/` (`Logger`, `Logger<T>` with zero-alloc interpolated string handlers), `UI/` (shared WPF controls/converters), and grouped host APIs in `API/`.
 - **`Flow.Launcher.Interop`** (`AllowUnsafeBlocks=true`, `CsWin32`) — Stateless Windows P/Invoke and COM wrappers (`WindowHelper`, `ProcessHelper`, `FileHelper`, `ShortcutHelper`, `ServiceHelper`, `ShellContextMenu`, `ShellImageHelper`, `MonitorHelper`, `Input/`, etc.). Native imports are declared in `NativeMethods.txt`, and `NativeMethods.json` enables AOT-compatible COM source generators (`useComSourceGenerators: true`) with `preserveSigMethods: ["*"]` (COM methods return `HRESULT` instead of auto-throwing).
 - **`Flow.Launcher.AdminHelper`** (`PublishAot=true`) — Elevated NativeAOT helper process for global low-level keyboard hook / hotkey registration and scheduled-task autostart management. Must stay AOT-compatible.
-- **`Plugins/*`** — 13 built-in plugins registered statically in `PluginManager.DefaultPlugins`:
-  `Calculator`, `ColorPicker`, `Explorer`, `MagicQuery`, `PluginIndicator`, `ProcessKiller`, `Program`, `Sys`, `WindowsDevices`, `WindowsRegistry`, `WindowsServices`, `WindowsSettings`, `WindowsTasks`.
+- **`Plugins/*`** — 14 built-in plugins registered statically in `PluginManager.DefaultPlugins`:
+  `Calculator`, `ClipboardHistory`, `ColorPicker`, `Explorer`, `MagicQuery`, `PluginIndicator`, `ProcessKiller`, `Program`, `Sys`, `WindowsDevices`, `WindowsRegistry`, `WindowsServices`, `WindowsSettings`, `WindowsTasks`.
 - **`Flow.Launcher.Tests`** — xUnit v3 (`xunit.v3.mtp-v2`) test suite.
 
 ### Architectural Boundaries

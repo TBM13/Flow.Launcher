@@ -54,6 +54,34 @@ public static partial class WindowHelper
     }
 
     /// <summary>
+    /// Brings the thread that created the specified window into the foreground and activates the window.
+    /// </summary>
+    public static bool SetForegroundWindow(nint hwnd)
+    {
+        if (hwnd == 0 || !PInvoke.IsWindow(new(hwnd)))
+            return false;
+
+        return PInvoke.SetForegroundWindow(new(hwnd));
+    }
+
+    /// <summary>
+    /// Gets the current cursor position in physical screen pixel coordinates.
+    /// </summary>
+    public static bool TryGetCursorPositionPhysical(out int x, out int y)
+    {
+        if (PInvoke.GetCursorPos(out var pt))
+        {
+            x = pt.X;
+            y = pt.Y;
+            return true;
+        }
+
+        x = 0;
+        y = 0;
+        return false;
+    }
+
+    /// <summary>
     /// Returns the next visible, non-minimized window in Z-order after the given window.
     /// </summary>
     public static nint GetNextVisibleWindow(nint hwnd)

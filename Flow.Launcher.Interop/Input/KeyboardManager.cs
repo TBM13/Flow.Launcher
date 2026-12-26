@@ -352,6 +352,38 @@ public sealed class KeyboardManager : IDisposable
         }
     }
 
+    /// <summary>
+    /// Simulates a Ctrl+V paste keystroke sequence tagged so our own global hook ignores it.
+    /// </summary>
+    public static void SimulatePaste()
+    {
+        unsafe
+        {
+            INPUT* inputs = stackalloc INPUT[4];
+            inputs[0] = CreateKeyInput(VIRTUAL_KEY.VK_CONTROL, isKeyUp: false);
+            inputs[1] = CreateKeyInput(VIRTUAL_KEY.VK_V, isKeyUp: false);
+            inputs[2] = CreateKeyInput(VIRTUAL_KEY.VK_V, isKeyUp: true);
+            inputs[3] = CreateKeyInput(VIRTUAL_KEY.VK_CONTROL, isKeyUp: true);
+
+            _ = PInvoke.SendInput(4, inputs, sizeof(INPUT));
+        }
+    }
+
+    private static INPUT CreateKeyInput(VIRTUAL_KEY vk, bool isKeyUp) => new()
+    {
+        type = INPUT_TYPE.INPUT_KEYBOARD,
+        Anonymous = new INPUT._Anonymous_e__Union
+        {
+            ki = new()
+            {
+                wVk = vk,
+                wScan = 0,
+                dwFlags = isKeyUp ? KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP : default,
+                dwExtraInfo = SIMULATED_KEY_SIGNATURE
+            }
+        }
+    };
+
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _state, ManagerState.Disposed) == ManagerState.Disposed)

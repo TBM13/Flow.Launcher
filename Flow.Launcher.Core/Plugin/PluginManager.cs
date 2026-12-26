@@ -16,6 +16,7 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
     private static readonly PluginMetadata[] DefaultPlugins =
     [
         Launcher.Plugin.Calculator.PluginMetadataDefinition.Metadata,
+        Launcher.Plugin.ClipboardHistory.PluginMetadataDefinition.Metadata,
         Launcher.Plugin.ColorPicker.PluginMetadataDefinition.Metadata,
         Launcher.Plugin.MagicQuery.PluginMetadataDefinition.Metadata,
         Launcher.Plugin.Program.PluginMetadataDefinition.Metadata,
@@ -246,7 +247,7 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
             .. _entries
                 .Where(static entry => !entry.Metadata.Disabled)
                 .Select(entry => Task.Run(async () =>
-        {
+                {
                     await entry.LifecycleLock.WaitAsync().ConfigureAwait(false);
                     try
                     {
@@ -280,44 +281,44 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
 
     private async Task<bool> InitSinglePluginAsync(PluginEntry entry, PluginContextServices? services)
     {
-            PluginMetadata metadata = entry.Metadata;
-            entry.State = PluginInitState.Initializing;
-            ILogger rawLogger = _loggerFactory.CreateLogger(metadata.Name);
+        PluginMetadata metadata = entry.Metadata;
+        entry.State = PluginInitState.Initializing;
+        ILogger rawLogger = _loggerFactory.CreateLogger(metadata.Name);
 
-            try
-            {
-                PluginInitContext context = services is not null
-                    ? services.CreateContext(metadata, new(rawLogger))
-                    : new PluginInitContext
-                    {
-                        CurrentPluginMetadata = metadata,
-                        Logger = new(rawLogger),
-                        Launcher = null!,
-                        Notifications = null!,
-                        Clipboard = null!,
-                        Storage = null!,
-                        Hotkeys = null!,
-                        Plugins = this,
-                        ImageLoader = null!,
-                        StringMatcher = null!
-                    };
+        try
+        {
+            PluginInitContext context = services is not null
+                ? services.CreateContext(metadata, new(rawLogger))
+                : new PluginInitContext
+                {
+                    CurrentPluginMetadata = metadata,
+                    Logger = new(rawLogger),
+                    Launcher = null!,
+                    Notifications = null!,
+                    Clipboard = null!,
+                    Storage = null!,
+                    Hotkeys = null!,
+                    Plugins = this,
+                    ImageLoader = null!,
+                    StringMatcher = null!
+                };
 
-                await metadata.Plugin.InitAsync(context).ConfigureAwait(false);
-                entry.State = PluginInitState.Initialized;
+            await metadata.Plugin.InitAsync(context).ConfigureAwait(false);
+            entry.State = PluginInitState.Initialized;
             return true;
-            }
-            catch (Exception e)
-            {
-                _logger.LogError(e, $"Fail to Init plugin: {metadata.Name}");
-                    metadata.Disabled = true;
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, $"Fail to Init plugin: {metadata.Name}");
+            metadata.Disabled = true;
 
-                    if (_settings?.GetPluginSettings(metadata.ID) is { } pluginSettings)
-                        pluginSettings.Disabled = true;
+            if (_settings?.GetPluginSettings(metadata.ID) is { } pluginSettings)
+                pluginSettings.Disabled = true;
 
-                    _logger.LogDebug($"Disable plugin <{metadata.Name}> because init failed");
-                entry.State = PluginInitState.Failed;
+            _logger.LogDebug($"Disable plugin <{metadata.Name}> because init failed");
+            entry.State = PluginInitState.Failed;
             return false;
-            }
+        }
     }
 
     private void RebuildInitializedPluginsCache()
@@ -346,7 +347,7 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
                     conflicts.Select(static c =>
                         $"{(c.PluginName is not null ? $"{c.PluginName}: " : string.Empty)}{c.HotkeyName} ({c.ConflictingHotkey.ToDisplayString()}) - {c.Reason}"));
 
-            notifications?.Show(
+                notifications?.Show(
                     "Hotkey Conflict",
                     $"Some plugin hotkeys were disabled due to conflicts:\n{summary}");
             }

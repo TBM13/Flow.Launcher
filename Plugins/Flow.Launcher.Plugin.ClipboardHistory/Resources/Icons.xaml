@@ -1,0 +1,104 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+    mc:Ignorable="po">
+
+    <!--  Clipboard History plugin icon (96x96 viewBox, all resources frozen)  -->
+    <DrawingImage x:Key="ClipboardHistoryIcon" po:Freeze="True">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,96,96" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+
+                <!--  Clipboard backing board  -->
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry
+                            RadiusX="10"
+                            RadiusY="10"
+                            Rect="14,14,68,74" />
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Offset="0" Color="#4CA6F5" />
+                            <GradientStop Offset="1" Color="#1967D2" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+
+                <!--  Inner paper sheet  -->
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry
+                            RadiusX="5"
+                            RadiusY="5"
+                            Rect="22,24,52,56" />
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Offset="0" Color="#FFFFFF" />
+                            <GradientStop Offset="1" Color="#EAF1FB" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+
+                <!--  Top metallic clip  -->
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry
+                            RadiusX="5"
+                            RadiusY="5"
+                            Rect="32,8,32,16" />
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Offset="0" Color="#88C8FF" />
+                            <GradientStop Offset="1" Color="#3582E8" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+
+                <!--  Clip hole  -->
+                <GeometryDrawing Brush="#FFFFFF">
+                    <GeometryDrawing.Geometry>
+                        <EllipseGeometry
+                            Center="48,15"
+                            RadiusX="3.5"
+                            RadiusY="3.5" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+
+                <!--  Document lines representing history entries  -->
+                <GeometryDrawing Brush="#2B74DA">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry
+                            RadiusX="2.5"
+                            RadiusY="2.5"
+                            Rect="30,36,36,5.5" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#6BA5EB">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry
+                            RadiusX="2.5"
+                            RadiusY="2.5"
+                            Rect="30,48,36,5.5" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#9BC2F2">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry
+                            RadiusX="2.5"
+                            RadiusY="2.5"
+                            Rect="30,60,24,5.5" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+</ResourceDictionary>
