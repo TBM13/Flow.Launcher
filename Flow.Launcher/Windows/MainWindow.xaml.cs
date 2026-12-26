@@ -1,5 +1,6 @@
 ﻿using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -31,6 +32,7 @@ public partial class MainWindow : Window
     private readonly IClipboardAPI _clipboard;
     private readonly Func<ActionContext> _createSelectedActionContext;
     private readonly Action _hideWindowAction;
+    private readonly ContextMenu _resultContextMenu;
 
     private HwndSource? _hwndSource;
     private int _initialWidth;
@@ -40,7 +42,9 @@ public partial class MainWindow : Window
     private bool _isArrowKeyPressed = false;
     private bool _isSyncingQueryTextFromVm = false;
     private bool _taskbarShownByFlow = false;
-    private double _resultListboxVerticalOffset = 0;
+    private bool _isResultContextMenuOpen = false;
+    private bool _openedResultContextMenuViaKeyboard = false;
+    private CancellationTokenSource? _contextMenuLoadCts;
     private double _lastDpiX;
     private double _lastDpiY;
 
@@ -58,11 +62,15 @@ public partial class MainWindow : Window
         _hotkeyManager = hotkeyManager;
         _launcher = launcher;
         _clipboard = clipboard;
-        _createSelectedActionContext = () => _vm.CreateActionContext(_vm.SelectedResults.SelectedItem!);
+        _createSelectedActionContext = () => _vm.CreateActionContext(_vm.Results.SelectedItem!);
         _hideWindowAction = _vm.Hide;
         DataContext = _vm;
 
         InitializeComponent();
+
+        _resultContextMenu = (ContextMenu)FindResource("ResultContextMenu");
+        ResultListBox.IsContextMenuOpen = () => _isResultContextMenuOpen;
+
         BindCoreAppHotkeys();
 
         DataObject.AddPastingHandler(QueryTextBox, QueryTextBox_OnPaste);
@@ -91,7 +99,8 @@ public partial class MainWindow : Window
             onTriggered: () =>
             {
                 _isArrowKeyPressed = true;
-                _vm.SelectedResults.SelectNextResult();
+                ResultListBox.SyncStationaryMousePosition();
+                _vm.Results.SelectNextResult();
             });
 
         _hotkeyManager.BindCoreAppHotkey(
@@ -99,51 +108,57 @@ public partial class MainWindow : Window
             onTriggered: () =>
             {
                 _isArrowKeyPressed = true;
-                _vm.SelectedResults.SelectPrevResult();
+                ResultListBox.SyncStationaryMousePosition();
+                _vm.Results.SelectPrevResult();
             });
 
         _hotkeyManager.BindCoreAppHotkey(
             DefaultHotkeys.SelectNextPageId,
-            onTriggered: () => _vm.SelectedResults.SelectNextPage());
+            onTriggered: () =>
+            {
+                ResultListBox.SyncStationaryMousePosition();
+                _vm.Results.SelectNextPage();
+            });
 
         _hotkeyManager.BindCoreAppHotkey(
             DefaultHotkeys.SelectPreviousPageId,
-            onTriggered: () => _vm.SelectedResults.SelectPrevPage());
+            onTriggered: () =>
+            {
+                ResultListBox.SyncStationaryMousePosition();
+                _vm.Results.SelectPrevPage();
+            });
 
         _hotkeyManager.BindCoreAppHotkey(
             DefaultHotkeys.SelectFirstResultId,
-            onTriggered: () => _vm.SelectedResults.SelectFirstResult());
+            onTriggered: () =>
+            {
+                ResultListBox.SyncStationaryMousePosition();
+                _vm.Results.SelectFirstResult();
+            });
 
         _hotkeyManager.BindCoreAppHotkey(
             DefaultHotkeys.SelectLastResultId,
-            onTriggered: () => _vm.SelectedResults.SelectLastResult());
+            onTriggered: () =>
+            {
+                ResultListBox.SyncStationaryMousePosition();
+                _vm.Results.SelectLastResult();
+            });
 
         _hotkeyManager.BindCoreAppHotkey(
             DefaultHotkeys.ShowContextMenuId,
-            onTriggeredAsync: async () => await _vm.LoadContextMenuAsync(),
+            onTriggeredAsync: () => OpenContextMenuAsync(
+                _vm.Results.SelectedItem,
+                clickRelativePoint: null,
+                clickScreenPoint: null,
+                openedViaKeyboard: true),
             canExecute: () =>
             {
-                if (_vm.ContextMenuSelected)
+                if (_isResultContextMenuOpen)
                     return false;
 
                 Hotkey assigned = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.ShowContextMenuId).Hotkey;
                 if (assigned.Modifiers == ModifierKeys.None && assigned.MainKey == Key.Right)
                     return QueryTextBox.CaretIndex == QueryTextBox.Text.Length;
-
-                return true;
-            });
-
-        _hotkeyManager.BindCoreAppHotkey(
-            DefaultHotkeys.HideContextMenuId,
-            onTriggered: _vm.Esc,
-            canExecute: () =>
-            {
-                if (!_vm.ContextMenuSelected)
-                    return false;
-
-                Hotkey assigned = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.HideContextMenuId).Hotkey;
-                if (assigned.Modifiers == ModifierKeys.None && assigned.MainKey == Key.Left)
-                    return QueryTextBox.CaretIndex == 0;
 
                 return true;
             });
@@ -196,7 +211,7 @@ public partial class MainWindow : Window
             switch (e.PropertyName)
             {
                 case nameof(ISettingsAPI.HomeQueryPluginID):
-                    if (!_vm.ContextMenuSelected && string.IsNullOrEmpty(_vm.QueryText))
+                    if (string.IsNullOrEmpty(_vm.QueryText))
                     {
                         _vm.QueryResults();
                     }
@@ -239,28 +254,17 @@ public partial class MainWindow : Window
                             // Focus query box
                             QueryTextBox.Focus();
                         }
-                        else if (_taskbarShownByFlow)
+                        else
                         {
-                            TaskbarHelper.HideTaskbar();
-                            _taskbarShownByFlow = false;
+                            CloseResultContextMenu();
+
+                            if (_taskbarShownByFlow)
+                            {
+                                TaskbarHelper.HideTaskbar();
+                                _taskbarShownByFlow = false;
+                            }
                         }
                     });
-                    break;
-
-                case nameof(MainViewModel.SelectedResults):
-                    if (_vm.ContextMenuSelected && ResultListBox.ScrollViewer is { } svSave)
-                    {
-                        // Save current scroll position before switching to context menu
-                        _resultListboxVerticalOffset = svSave.VerticalOffset;
-                    }
-                    break;
-
-                case nameof(MainViewModel.LateSelectedResults):
-                    if (!_vm.ContextMenuSelected && ResultListBox.ScrollViewer is { } svRestore)
-                    {
-                        // Restore previous scroll position after ResultsListBox rebinds to results
-                        svRestore.ScrollToVerticalOffset(_resultListboxVerticalOffset);
-                    }
                     break;
 
                 case nameof(MainViewModel.QueryText):
@@ -297,6 +301,7 @@ public partial class MainWindow : Window
 
     private void OnClosed(object sender, EventArgs e)
     {
+        CloseResultContextMenu();
         _hwndSource?.RemoveHook(WndProc);
         _hwndSource = null;
 
@@ -306,6 +311,9 @@ public partial class MainWindow : Window
     private void OnDeactivated(object sender, EventArgs e)
     {
         _isArrowKeyPressed = false;
+
+        if (_isResultContextMenuOpen)
+            return;
 
         // This condition stops extra hide call when animator is on,
         // which causes the toggling to occasional hide instead of show.
@@ -325,8 +333,7 @@ public partial class MainWindow : Window
         // Special query-box path-segment backspace behavior
         if (key == Key.Back && Keyboard.Modifiers == ModifierKeys.Control)
         {
-            if (!_vm.ContextMenuSelected
-                && QueryTextBox.Text.Length > 0
+            if (QueryTextBox.Text.Length > 0
                 && QueryTextBox.CaretIndex == QueryTextBox.Text.Length
                 && (QueryTextBox.Text.Contains('\\') || QueryTextBox.Text.Contains('/')))
             {
@@ -340,17 +347,213 @@ public partial class MainWindow : Window
             return;
 
         Hotkey pressed = new(key, Keyboard.Modifiers);
-        ResultViewModel? selectedItem = _vm.SelectedResults.SelectedItem;
+        ResultViewModel? selectedItem = _vm.Results.SelectedItem;
 
         if (_hotkeyManager.TryHandleKeyDown(
             pressed,
             selectedItem?.Result,
             selectedItem?.PluginID,
-            _vm.ContextMenuSelected,
             _createSelectedActionContext,
             _hideWindowAction))
         {
             e.Handled = true;
+        }
+    }
+
+    private void OnResultLeftClicked()
+    {
+        _ = _vm.OpenResultAsync();
+    }
+
+    private void OnResultRightClicked(ResultViewModel result, Point clickRelativePoint, Point clickScreenPoint)
+    {
+        _ = OpenContextMenuAsync(result, clickRelativePoint, clickScreenPoint, openedViaKeyboard: false);
+    }
+
+    private async ValueTask OpenContextMenuAsync(
+        ResultViewModel? target,
+        Point? clickRelativePoint,
+        Point? clickScreenPoint,
+        bool openedViaKeyboard)
+    {
+        if (target is null)
+            return;
+
+        ResultListBox.CloseActiveToolTip();
+        ResultListBox.SyncStationaryMousePosition();
+
+        CancelPendingContextMenuLoad();
+        CancellationTokenSource cts = new();
+        _contextMenuLoadCts = cts;
+
+        try
+        {
+            IReadOnlyList<ContextMenuItem> items = await _vm.GetContextMenuItemsAsync(
+                target,
+                clickScreenPoint,
+                cts.Token);
+
+            if (cts.IsCancellationRequested
+                || !_vm.MainWindowVisibilityStatus
+                || !ReferenceEquals(_vm.Results.SelectedItem, target)
+                || items.Count == 0)
+            {
+                return;
+            }
+
+            FontFamily? iconFontFamily = TryFindResource("MergedFluentIconsFontFamily") as FontFamily;
+            ResultContextMenuHelper.PopulateItems(
+                _resultContextMenu.Items,
+                items,
+                item => _ = _vm.ExecuteContextMenuItemAsync(item, target, clickScreenPoint),
+                iconFontFamily);
+
+            if (_resultContextMenu.Items.Count == 0)
+                return;
+
+            if (openedViaKeyboard)
+            {
+                ListBoxItem? container = ResultListBox.GetContainerForItem(target);
+                if (container is null)
+                    return;
+
+                _openedResultContextMenuViaKeyboard = true;
+                _resultContextMenu.PlacementTarget = container;
+                _resultContextMenu.Placement = PlacementMode.Relative;
+                _resultContextMenu.HorizontalOffset = container.ActualWidth / 2;
+                _resultContextMenu.VerticalOffset = container.ActualHeight / 2;
+            }
+            else if (clickRelativePoint is { } point)
+            {
+                _openedResultContextMenuViaKeyboard = false;
+                _resultContextMenu.PlacementTarget = ResultListBox;
+                _resultContextMenu.Placement = PlacementMode.Relative;
+                _resultContextMenu.HorizontalOffset = point.X;
+                _resultContextMenu.VerticalOffset = point.Y;
+            }
+            else
+            {
+                return;
+            }
+
+            ResultListBox.CloseActiveToolTip();
+            ResultListBox.SyncStationaryMousePosition();
+            _isResultContextMenuOpen = true;
+            _resultContextMenu.IsOpen = true;
+            if (!_resultContextMenu.IsOpen)
+                _isResultContextMenuOpen = false;
+        }
+        finally
+        {
+            if (ReferenceEquals(_contextMenuLoadCts, cts))
+                _contextMenuLoadCts = null;
+            cts.Dispose();
+        }
+    }
+
+    private void CloseResultContextMenu()
+    {
+        CancelPendingContextMenuLoad();
+        if (_resultContextMenu.IsOpen)
+            _resultContextMenu.IsOpen = false;
+        _isResultContextMenuOpen = false;
+        _openedResultContextMenuViaKeyboard = false;
+    }
+
+    private void CancelPendingContextMenuLoad()
+    {
+        if (_contextMenuLoadCts is { } cts)
+        {
+            _contextMenuLoadCts = null;
+            cts.Cancel();
+        }
+    }
+
+    private void OnResultContextMenuOpened(object sender, RoutedEventArgs e)
+    {
+        _isResultContextMenuOpen = true;
+
+        if (_openedResultContextMenuViaKeyboard)
+        {
+            _openedResultContextMenuViaKeyboard = false;
+            ResultContextMenuHelper.FocusFirstEnabledItem(_resultContextMenu);
+        }
+    }
+
+    private void OnResultContextMenuPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key is Key.None or Key.ImeProcessed or Key.DeadCharProcessed || key.IsModifierKey())
+            return;
+
+        Hotkey pressed = new(key, Keyboard.Modifiers);
+        bool isInSubmenu = Keyboard.FocusedElement is MenuItem focusedItem
+            && LogicalTreeHelper.GetParent(focusedItem) is MenuItem;
+
+        Hotkey hideMenuKey = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.HideContextMenuId).Hotkey;
+        if (hideMenuKey.IsValid && pressed == hideMenuKey)
+        {
+            if (isInSubmenu && pressed == new Hotkey(Key.Left))
+                return;
+
+            e.Handled = true;
+            _resultContextMenu.IsOpen = false;
+            return;
+        }
+
+        Hotkey escapeKey = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.EscapeId).Hotkey;
+        if (escapeKey.IsValid && pressed == escapeKey && pressed != new Hotkey(Key.Escape))
+        {
+            e.Handled = true;
+            _resultContextMenu.IsOpen = false;
+            return;
+        }
+
+        ItemsControl activeMenu = isInSubmenu && Keyboard.FocusedElement is MenuItem subItem
+            ? (ItemsControl)LogicalTreeHelper.GetParent(subItem)
+            : _resultContextMenu;
+
+        Hotkey nextKey = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.SelectNextResultId).Hotkey;
+        if (nextKey.IsValid && pressed == nextKey && pressed != new Hotkey(Key.Down))
+        {
+            e.Handled = true;
+            ResultContextMenuHelper.MoveFocus(activeMenu, +1);
+            return;
+        }
+
+        Hotkey prevKey = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.SelectPreviousResultId).Hotkey;
+        if (prevKey.IsValid && pressed == prevKey && pressed != new Hotkey(Key.Up))
+        {
+            e.Handled = true;
+            ResultContextMenuHelper.MoveFocus(activeMenu, -1);
+            return;
+        }
+
+        Hotkey openKey = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.OpenResultId).Hotkey;
+        if (openKey.IsValid && pressed == openKey && pressed != new Hotkey(Key.Return) && pressed != new Hotkey(Key.Space))
+        {
+            e.Handled = true;
+            ResultContextMenuHelper.InvokeFocusedItem(activeMenu);
+        }
+    }
+
+    private void OnResultContextMenuClosed(object sender, RoutedEventArgs e)
+    {
+        ResultListBox.SyncStationaryMousePosition();
+        _isResultContextMenuOpen = false;
+        _openedResultContextMenuViaKeyboard = false;
+
+        if (!_vm.MainWindowVisibilityStatus)
+            return;
+
+        if (!IsActive)
+        {
+            if (_settings.HideOnLostFocus)
+                _vm.Hide();
+        }
+        else
+        {
+            QueryTextBox.Focus();
         }
     }
 
@@ -369,9 +572,9 @@ public partial class MainWindow : Window
 
     private void OnPreviewMouseMove(object sender, MouseEventArgs e)
     {
-        if (_isArrowKeyPressed)
+        if (_isArrowKeyPressed || _isResultContextMenuOpen || ShellContextMenu.IsContextMenuOpen)
         {
-            e.Handled = true; // Ignore Mouse Hover when press Arrowkeys
+            e.Handled = true; // Ignore mouse hover while navigating via keyboard or while a context menu is open
         }
     }
 
@@ -550,7 +753,7 @@ public partial class MainWindow : Window
 
     private void QueryTextBox_OnCopy(object sender, ExecutedRoutedEventArgs e)
     {
-        var result = _vm.SelectedResults.SelectedItem?.Result;
+        var result = _vm.Results.SelectedItem?.Result;
         if (QueryTextBox.SelectionLength == 0 && result != null)
         {
             if (result.CopyAction is not null)

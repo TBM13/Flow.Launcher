@@ -113,12 +113,9 @@ public class Main : ISettingProvider, IPlugin, IContextMenu, IMagicQueryProvider
         };
     }
 
-    public async IAsyncEnumerable<Result> LoadContextMenusAsync(
-        Result selectedResult,
-        ActionContext context,
-        [EnumeratorCancellation] CancellationToken token = default)
+    public IEnumerable<ContextMenuItem> LoadContextMenus(Result selectedResult, ActionContext context)
     {
-        // Show explorer's native context menu
+        // Show Explorer's native context menu
         if (selectedResult.ContextData is SearchResult record)
         {
             ResultManager.ShowNativeContextMenu(
@@ -126,7 +123,7 @@ public class Main : ISettingProvider, IPlugin, IContextMenu, IMagicQueryProvider
                 showExtendedmenu: false);
         }
 
-        yield break;
+        return [];
     }
 
     public async IAsyncEnumerable<Result> QueryAsync(

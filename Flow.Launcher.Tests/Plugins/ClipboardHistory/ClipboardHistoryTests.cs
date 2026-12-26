@@ -444,18 +444,19 @@ public class ClipboardHistoryTests
         Assert.Equal(4, launcher.ReQueryCalls);
 
         // Context menus when AutoPaste = true omit redundant "Copy to clipboard"
-        List<Result> menus = await plugin.LoadContextMenusAsync(
-            results[0],
-            new ActionContext { ResultPosition = default },
-            ct).ToListAsync(ct);
-        Assert.Equal(3, menus.Count);
-        Assert.DoesNotContain(menus, m => m.Title.Contains("Copy to clipboard", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(menus, m => m.Title.Contains("Pin", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(menus, m => m.Title.Contains("Delete", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(menus, m => m.Title.Contains("Clear all", StringComparison.OrdinalIgnoreCase));
+        List<ContextMenuItem> menus =
+        [
+            .. plugin.LoadContextMenus(results[0], new ActionContext { ResultPosition = default })
+        ];
+        List<ContextMenuItem> actionMenus = [.. menus.Where(m => !m.IsSeparator)];
+        Assert.Equal(3, actionMenus.Count);
+        Assert.DoesNotContain(actionMenus, m => m.Header.Contains("Copy to clipboard", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(actionMenus, m => m.Header.Contains("Pin", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(actionMenus, m => m.Header.Contains("Delete", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(actionMenus, m => m.Header.Contains("Clear all", StringComparison.OrdinalIgnoreCase));
 
         // Pinning keeps the original icon and sets the pin glyph as OverlayImageOrGlyph, and triggers ReQuery
-        Result pinMenu = menus.Single(m => m.Title.Contains("Pin", StringComparison.OrdinalIgnoreCase));
+        ContextMenuItem pinMenu = actionMenus.Single(m => m.Header.Contains("Pin", StringComparison.OrdinalIgnoreCase));
         await pinMenu.ExecuteAsync(new ActionContext { ResultPosition = default });
         Assert.Equal(5, launcher.ReQueryCalls);
 
@@ -465,12 +466,13 @@ public class ClipboardHistoryTests
 
         // AutoPaste = false includes "Paste into previous window" in context menu and copies without pasting on primary action
         settings.AutoPaste = false;
-        List<Result> menusNoAutoPaste = await plugin.LoadContextMenusAsync(
-            afterPin[0],
-            new ActionContext { ResultPosition = default },
-            ct).ToListAsync(ct);
+        List<ContextMenuItem> menusNoAutoPaste =
+        [
+            .. plugin.LoadContextMenus(afterPin[0], new ActionContext { ResultPosition = default })
+                .Where(m => !m.IsSeparator)
+        ];
         Assert.Equal(4, menusNoAutoPaste.Count);
-        Assert.Contains(menusNoAutoPaste, m => m.Title.Contains("Paste into previous window", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(menusNoAutoPaste, m => m.Header.Contains("Paste into previous window", StringComparison.OrdinalIgnoreCase));
 
         await afterPin[0].ExecuteAsync(new ActionContext { ResultPosition = default });
         Assert.Single(platform.PasteCalls); // Still 1

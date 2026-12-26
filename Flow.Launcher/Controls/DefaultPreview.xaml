@@ -24,7 +24,7 @@
                     MaxHeight="320"
                     Margin="0 16 0 0"
                     HorizontalAlignment="Center"
-                    FontFamily="/Resources/SegoeFluentIconsMerged.ttf#Segoe Fluent Icons Merged"
+                    FontFamily="{StaticResource MergedFluentIconsFontFamily}"
                     FontSize="90"
                     Foreground="{DynamicResource Color05B}"
                     Text="{Binding Result.IconOrGlyph, Mode=OneTime}"

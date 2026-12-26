@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -184,68 +184,61 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
         return search;
     }
 
-    public async IAsyncEnumerable<Result> LoadContextMenusAsync(
-        Result selectedResult,
-        ActionContext context,
-        [EnumeratorCancellation] CancellationToken token = default)
+    public IEnumerable<ContextMenuItem> LoadContextMenus(Result selectedResult, ActionContext context)
     {
         if (selectedResult.ContextData is DeviceInfo device)
         {
             if (device.IsDisabled)
             {
-                yield return new Result
+                yield return new ContextMenuItem
                 {
-                    Title = "Enable device",
-                    SubTitle = "Enable this device",
-                    IconOrGlyph = "\xEB49",
+                    Header = "Enable device",
+                    Glyph = "\xEB49",
                     AsyncAction = _ => RunPnpUtilDeviceActionAsync("enable", ["/enable-device", device.InstanceId])
                 };
             }
             else if (device.CanDisable)
             {
-                yield return new Result
+                yield return new ContextMenuItem
                 {
-                    Title = "Disable device",
-                    SubTitle = "Disable this device",
-                    IconOrGlyph = "\xEB4A",
+                    Header = "Disable device",
+                    Glyph = "\xEB4A",
                     AsyncAction = _ => RunPnpUtilDeviceActionAsync("disable", ["/disable-device", device.InstanceId])
                 };
             }
 
             if (device.IsPresent && !device.IsDisabled)
             {
-                yield return new Result
+                yield return new ContextMenuItem
                 {
-                    Title = "Restart device",
-                    SubTitle = "Restart this device",
-                    IconOrGlyph = "\xE777",
+                    Header = "Restart device",
+                    Glyph = "\xE777",
                     AsyncAction = _ => RunPnpUtilDeviceActionAsync("restart", ["/restart-device", device.InstanceId])
                 };
             }
 
-            yield return new Result
+            yield return new ContextMenuItem
             {
-                Title = "Uninstall device",
-                SubTitle = "Uninstall this device from the system",
-                IconOrGlyph = "\xE74D",
+                Header = "Uninstall device",
+                Glyph = "\xE74D",
                 AsyncAction = _ => RunPnpUtilDeviceActionAsync("uninstall", ["/remove-device", device.InstanceId])
             };
 
-            yield return new Result
+            yield return ContextMenuItem.Separator;
+
+            yield return new ContextMenuItem
             {
-                Title = "Scan for hardware changes",
-                SubTitle = "Scan for Plug and Play hardware changes",
-                IconOrGlyph = "\xE72C",
+                Header = "Scan for hardware changes",
+                Glyph = "\xE72C",
                 AsyncAction = _ => RunPnpUtilDeviceActionAsync("scan for hardware changes", ["/scan-devices"])
             };
         }
         else if (selectedResult.ContextData is DeviceClassInfo)
         {
-            yield return new Result
+            yield return new ContextMenuItem
             {
-                Title = "Scan for hardware changes",
-                SubTitle = "Scan for Plug and Play hardware changes",
-                IconOrGlyph = "\xE72C",
+                Header = "Scan for hardware changes",
+                Glyph = "\xE72C",
                 AsyncAction = _ => RunPnpUtilDeviceActionAsync("scan for hardware changes", ["/scan-devices"])
             };
         }

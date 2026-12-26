@@ -12,6 +12,7 @@
     d:DataContext="{d:DesignInstance vm:ResultsViewModel}"
     d:DesignHeight="100"
     d:DesignWidth="100"
+    ContextMenuOpening="ResultListBox_OnContextMenuOpening"
     Focusable="False"
     IsSynchronizedWithCurrentItem="True"
     ItemsSource="{Binding Results}"
@@ -20,6 +21,7 @@
     PreviewMouseLeftButtonUp="ResultListBox_OnPreviewMouseUp"
     PreviewMouseMove="ResultList_MouseMove"
     PreviewMouseRightButtonDown="ResultListBox_OnPreviewMouseRightButtonDown"
+    PreviewMouseRightButtonUp="ResultListBox_OnPreviewMouseRightButtonUp"
     ScrollViewer.CanContentScroll="True"
     SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}"
     SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
@@ -67,7 +69,7 @@
                         <TextBlock
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
-                            FontFamily="/Resources/SegoeFluentIconsMerged.ttf#Segoe Fluent Icons Merged"
+                            FontFamily="{StaticResource MergedFluentIconsFontFamily}"
                             FontSize="25"
                             Foreground="{DynamicResource Color05B}"
                             Text="{Binding Result.IconOrGlyph, Mode=OneTime}"
@@ -95,46 +97,13 @@
                             <TextBlock
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
-                                FontFamily="/Resources/SegoeFluentIconsMerged.ttf#Segoe Fluent Icons Merged"
+                                FontFamily="{StaticResource MergedFluentIconsFontFamily}"
                                 FontSize="9"
                                 Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
                                 Text="{Binding Result.OverlayImageOrGlyph, Mode=OneTime}" />
                         </Border>
                     </Grid>
                 </Grid>
-
-                <!--  Optional hotkey badge (e.g. context menu shortcuts)  -->
-                <ItemsControl
-                    Margin="8 0 12 0"
-                    VerticalAlignment="Center"
-                    DockPanel.Dock="Right"
-                    Focusable="False"
-                    IsHitTestVisible="False"
-                    ItemsSource="{Binding HotkeyDisplayParts, Mode=OneTime}"
-                    Visibility="{Binding ShowHotkey, Mode=OneTime}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border
-                                Margin="2 0"
-                                Padding="6 2"
-                                Background="{DynamicResource SubtleFillColorSecondaryBrush}"
-                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
-                                BorderThickness="1"
-                                CornerRadius="4">
-                                <TextBlock
-                                    FontSize="11"
-                                    FontWeight="SemiBold"
-                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                    Text="{Binding Mode=OneTime}" />
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
 
                 <StackPanel
                     Margin="6 0 10 0"

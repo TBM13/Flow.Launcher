@@ -8,9 +8,11 @@ namespace Flow.Launcher.PluginSDK;
 public record ActionContext
 {
     /// <summary>
-    /// The screen coordinates of the result's center.
+    /// The physical screen coordinates associated with this invocation:
+    /// the mouse click position when triggered by right-clicking a result,
+    /// or the result's center point when triggered via keyboard.
     /// <para/>
-    /// Useful to show a popup, like a context menu.
+    /// Useful to position a popup, such as a native shell context menu.
     /// </summary>
     public required Point ResultPosition { get; init; }
 }

@@ -2,6 +2,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Media3D;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.PluginSDK;
@@ -13,11 +15,19 @@ namespace Flow.Launcher.Controls;
 
 public partial class ResultListBox
 {
+    private readonly ToolTip _resultToolTip = new();
+    private FrameworkElement? _activeToolTipOwner;
     private Point _lastpos, _dragStart;
     private Result? _dragResult;
     private bool _mouseDownOnResult;
+    private ResultViewModel? _rightMouseDownResult;
 
     public ScrollViewer? ScrollViewer { get; private set; }
+
+    public Func<bool>? IsContextMenuOpen { get; set; }
+
+    public event Action? ResultLeftClicked;
+    public event Action<ResultViewModel, Point, Point>? ResultRightClicked;
 
     public ResultListBox()
     {
@@ -30,22 +40,25 @@ public partial class ResultListBox
         ScrollViewer = (ScrollViewer)GetTemplateChild("ListBoxScrollViewer");
     }
 
-    public static readonly DependencyProperty RightClickResultCommandProperty =
-        DependencyProperty.Register(nameof(RightClickResultCommand), typeof(ICommand), typeof(ResultListBox), new UIPropertyMetadata(null));
-
-    public ICommand RightClickResultCommand
+    public ListBoxItem? GetContainerForItem(ResultViewModel item)
     {
-        get => (ICommand)GetValue(RightClickResultCommandProperty);
-        set => SetValue(RightClickResultCommandProperty, value);
+        ScrollIntoView(item);
+        if (ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem container)
+            return container;
+
+        UpdateLayout();
+        return ItemContainerGenerator.ContainerFromItem(item) as ListBoxItem;
     }
 
-    public static readonly DependencyProperty LeftClickResultCommandProperty =
-        DependencyProperty.Register(nameof(LeftClickResultCommand), typeof(ICommand), typeof(ResultListBox), new UIPropertyMetadata(null));
-
-    public ICommand LeftClickResultCommand
+    public void SyncStationaryMousePosition()
     {
-        get => (ICommand)GetValue(LeftClickResultCommandProperty);
-        set => SetValue(LeftClickResultCommandProperty, value);
+        _lastpos = Mouse.GetPosition(this);
+    }
+
+    public void CloseActiveToolTip()
+    {
+        if (_resultToolTip.IsOpen)
+            _resultToolTip.IsOpen = false;
     }
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -56,12 +69,15 @@ public partial class ResultListBox
 
     private void OnMouseEnter(object sender, MouseEventArgs e)
     {
-        _lastpos = e.GetPosition(null);
+        _lastpos = e.GetPosition(this);
     }
 
     private void OnMouseMove(object sender, MouseEventArgs e)
     {
-        Point p = e.GetPosition(null);
+        if (ShellContextMenu.IsContextMenuOpen || IsContextMenuOpen?.Invoke() == true)
+            return;
+
+        Point p = e.GetPosition(this);
         if (_lastpos != p && sender is ListBoxItem item)
         {
             if (!item.IsSelected)
@@ -74,15 +90,26 @@ public partial class ResultListBox
     private void OnResultToolTipOpening(object sender, ToolTipEventArgs e)
     {
         // WPF tooltips use a topmost popup window. Don't let a result tooltip
-        // overtake the native shell menu while its modal message loop is active.
-        if (ShellContextMenu.IsContextMenuOpen)
+        // overtake an open context menu.
+        if (ShellContextMenu.IsContextMenuOpen || IsContextMenuOpen?.Invoke() == true)
         {
+            CloseActiveToolTip();
             e.Handled = true;
             return;
         }
 
         if (sender is FrameworkElement { DataContext: ResultViewModel vm } element)
-            element.ToolTip = vm.ToolTip;
+        {
+            if (_activeToolTipOwner is not null && !ReferenceEquals(_activeToolTipOwner, element))
+            {
+                _resultToolTip.IsOpen = false;
+                _activeToolTipOwner.ToolTip = string.Empty;
+            }
+
+            _activeToolTipOwner = element;
+            _resultToolTip.Content = vm.ToolTip;
+            element.ToolTip = _resultToolTip;
+        }
     }
 
     private void OnItemLoaded(object sender, RoutedEventArgs e)
@@ -216,14 +243,39 @@ public partial class ResultListBox
         }
     }
 
+    private void ResultListBox_OnContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        // Suppress built-in descendant context menus (such as ScrollBar's default scroll menu)
+        e.Handled = true;
+    }
+
     private void ResultListBox_OnPreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (Mouse.DirectlyOver is FrameworkElement { DataContext: ResultViewModel vm })
-        {
+        ResultViewModel? vm = FindResultViewModel(e.OriginalSource as DependencyObject);
+        _rightMouseDownResult = vm;
+        if (vm is not null)
             SelectedItem = vm;
-            RightClickResultCommand?.Execute(null);
-            e.Handled = true;
-        }
+
+        e.Handled = true;
+    }
+
+    private void ResultListBox_OnPreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        ResultViewModel? downResult = _rightMouseDownResult;
+        _rightMouseDownResult = null;
+        e.Handled = true;
+
+        if (downResult is null)
+            return;
+
+        ResultViewModel? vm = FindResultViewModel(e.OriginalSource as DependencyObject);
+        if (vm is null)
+            return;
+
+        SelectedItem = vm;
+        Point clickRelativePoint = e.GetPosition(this);
+        Point clickScreenPoint = PointToScreen(clickRelativePoint);
+        ResultRightClicked?.Invoke(vm, clickRelativePoint, clickScreenPoint);
     }
 
     private void ResultListBox_OnPreviewMouseUp(object sender, MouseButtonEventArgs e)
@@ -232,11 +284,26 @@ public partial class ResultListBox
         _mouseDownOnResult = false;
         _dragResult = null;
 
-        if (wasDownOnResult && Mouse.DirectlyOver is FrameworkElement { DataContext: ResultViewModel vm })
+        if (wasDownOnResult && FindResultViewModel(e.OriginalSource as DependencyObject) is { } vm)
         {
             SelectedItem = vm;
-            LeftClickResultCommand?.Execute(null);
+            ResultLeftClicked?.Invoke();
             e.Handled = true;
         }
+    }
+
+    private static ResultViewModel? FindResultViewModel(DependencyObject? source)
+    {
+        while (source is not null)
+        {
+            if (source is ListBoxItem { DataContext: ResultViewModel vm })
+                return vm;
+
+            source = source is Visual or Visual3D
+                ? VisualTreeHelper.GetParent(source)
+                : LogicalTreeHelper.GetParent(source);
+        }
+
+        return null;
     }
 }

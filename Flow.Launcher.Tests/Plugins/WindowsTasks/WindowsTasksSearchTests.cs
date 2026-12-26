@@ -186,7 +186,7 @@ public class WindowsTasksSearchTests
     }
 
     [Fact]
-    public async Task LoadContextMenusAsync_TaskEntry_ReturnsEnableOrDisableAction()
+    public void LoadContextMenus_TaskEntry_ReturnsEnableOrDisableAction()
     {
         Main plugin = new();
         ActionContext ctx = new()
@@ -200,12 +200,10 @@ public class WindowsTasksSearchTests
             ContextData = new Main.TaskEntry("WindowsUpdate", @"\Microsoft\Windows\WindowsUpdate", @"\Microsoft\Windows", Enabled: true, "State: Ready")
         };
 
-        List<Result> enabledMenus = [];
-        await foreach (Result item in plugin.LoadContextMenusAsync(enabledResult, ctx, TestContext.Current.CancellationToken))
-            enabledMenus.Add(item);
+        List<ContextMenuItem> enabledMenus = [.. plugin.LoadContextMenus(enabledResult, ctx)];
 
-        Result disableMenu = Assert.Single(enabledMenus);
-        Assert.Equal("Disable", disableMenu.Title);
+        ContextMenuItem disableMenu = Assert.Single(enabledMenus);
+        Assert.Equal("Disable", disableMenu.Header);
 
         Result disabledResult = new()
         {
@@ -213,11 +211,9 @@ public class WindowsTasksSearchTests
             ContextData = new Main.TaskEntry("Telemetry", @"\Microsoft\Windows\Telemetry", @"\Microsoft\Windows", Enabled: false, "State: Disabled")
         };
 
-        List<Result> disabledMenus = [];
-        await foreach (Result item in plugin.LoadContextMenusAsync(disabledResult, ctx, TestContext.Current.CancellationToken))
-            disabledMenus.Add(item);
+        List<ContextMenuItem> disabledMenus = [.. plugin.LoadContextMenus(disabledResult, ctx)];
 
-        Result enableMenu = Assert.Single(disabledMenus);
-        Assert.Equal("Enable", enableMenu.Title);
+        ContextMenuItem enableMenu = Assert.Single(disabledMenus);
+        Assert.Equal("Enable", enableMenu.Header);
     }
 }

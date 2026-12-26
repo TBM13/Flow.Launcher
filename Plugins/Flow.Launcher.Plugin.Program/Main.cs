@@ -122,21 +122,20 @@ public sealed class Main : IPlugin, ISettingProvider, IContextMenu, IHotkeysProv
             yield return result;
     }
 
-    public async IAsyncEnumerable<Result> LoadContextMenusAsync(
-        Result selectedResult,
-        ActionContext context,
-        [EnumeratorCancellation] CancellationToken token = default)
+    public IEnumerable<ContextMenuItem> LoadContextMenus(Result selectedResult, ActionContext context)
     {
         if (selectedResult.ContextData is not IProgram program)
             yield break;
 
-        foreach (Result menu in program.CreateContextMenus(_context, _openContainingFolderHotkey, _runAsAdminHotkey))
+        foreach (ContextMenuItem menu in program.CreateContextMenus(_context, _openContainingFolderHotkey, _runAsAdminHotkey))
             yield return menu;
 
-        yield return new Result
+        yield return ContextMenuItem.Separator;
+
+        yield return new ContextMenuItem
         {
-            Title = "Hide",
-            IconOrGlyph = "\xece4",
+            Header = "Hide",
+            Glyph = "\xece4",
             Action = _ =>
             {
                 _index.HideProgram(program);

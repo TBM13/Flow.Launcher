@@ -599,7 +599,7 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
     public PluginMetadata? GetPluginForId(string id)
         => _pluginsById.TryGetValue(id, out PluginEntry? entry) ? entry.Metadata : null;
 
-    public async Task<List<Result>> GetContextMenusForPluginAsync(
+    public async Task<List<ContextMenuItem>> GetContextMenusForPluginAsync(
         string pluginId,
         Result result,
         ActionContext context,
@@ -614,15 +614,15 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
 
         try
         {
-            return await Task.Run(async () =>
+            return await Task.Run(() =>
             {
-                List<Result> results = [];
-                await foreach (Result menu in contextMenu.LoadContextMenusAsync(result, context, token).ConfigureAwait(false))
+                List<ContextMenuItem> items = [];
+                foreach (ContextMenuItem menu in contextMenu.LoadContextMenus(result, context))
                 {
                     token.ThrowIfCancellationRequested();
-                    results.Add(menu);
+                    items.Add(menu);
                 }
-                return results;
+                return items;
             }, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)

@@ -36,9 +36,6 @@ public partial class ResultViewModel : ObservableObject
     public Visibility ShowGlyph => _isGlyph
         ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ShowSubTitle => string.IsNullOrEmpty(Result.SubTitle) ? Visibility.Collapsed : Visibility.Visible;
-    public Visibility ShowHotkey => Result.Hotkey is { Hotkey.IsValid: true } ? Visibility.Visible : Visibility.Collapsed;
-    public IReadOnlyList<string> HotkeyDisplayParts =>
-        Result.Hotkey is { Hotkey.IsValid: true } info ? info.Hotkey.ToDisplayParts() : [];
 
     public string ToolTip => !string.IsNullOrEmpty(Result.ToolTip)
         ? Result.ToolTip

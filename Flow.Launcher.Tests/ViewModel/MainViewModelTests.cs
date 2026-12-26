@@ -2,7 +2,6 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.Core.Settings;
-using Flow.Launcher.Core.Text;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Plugins;
@@ -17,7 +16,7 @@ public class MainViewModelTests
 {
     private sealed class ContextMenuTestPlugin(
         Func<Query, IEnumerable<Result>> onQuery,
-        Func<Result, IEnumerable<Result>>? onContextMenu = null) : IPlugin, IContextMenu
+        Func<Result, ActionContext, IEnumerable<ContextMenuItem>>? onContextMenu = null) : IPlugin, IContextMenu
     {
         public ValueTask InitAsync(PluginInitContext context) => ValueTask.CompletedTask;
 
@@ -32,16 +31,9 @@ public class MainViewModelTests
             }
         }
 
-        public async IAsyncEnumerable<Result> LoadContextMenusAsync(
-            Result selectedResult,
-            ActionContext context,
-            [EnumeratorCancellation] CancellationToken token = default)
+        public IEnumerable<ContextMenuItem> LoadContextMenus(Result selectedResult, ActionContext context)
         {
-            if (onContextMenu is null)
-                yield break;
-
-            foreach (Result r in onContextMenu(selectedResult))
-                yield return r;
+            return onContextMenu is null ? [] : onContextMenu(selectedResult, context);
         }
     }
 
@@ -50,7 +42,6 @@ public class MainViewModelTests
     {
         FakeSettingsAPI settings = new();
         FakeImageLoader imageLoader = new();
-        StringMatcher matcher = new();
         TestFactory.InMemoryStorage<UserSelectedRecord> storage = new();
         List<string> copied = [];
 
@@ -62,7 +53,6 @@ public class MainViewModelTests
             settings,
             pluginManager,
             imageLoader,
-            matcher,
             storage,
             text => copied.Add(text));
 
@@ -105,7 +95,7 @@ public class MainViewModelTests
 
         Assert.Equal(
             ["FirstHigh", "FirstLow", "SecondPerfect", "LowPerfect"],
-            vm.SelectedResults.Results.Select(static r => r.Result.Title));
+            vm.Results.Results.Select(static r => r.Result.Title));
     }
 
     [Fact]
@@ -135,7 +125,7 @@ public class MainViewModelTests
 
         Assert.Equal(
             ["AHigh", "BMid", "ALow"],
-            vm.SelectedResults.Results.Select(static r => r.Result.Title));
+            vm.Results.Results.Select(static r => r.Result.Title));
     }
 
     [Fact]
@@ -181,43 +171,71 @@ public class MainViewModelTests
     }
 
     [Fact]
-    public async Task ContextMenu_FiltersItemsAndEscRestoresOriginalQuery()
+    public async Task ContextMenu_ForwardsClickPositionAndExecutesWithoutMutatingQueryOrRanking()
     {
+        Point? capturedLoadPosition = null;
+        Point? capturedActionPosition = null;
+
         PluginMetadata plugin = TestFactory.CreateMetadata(
             id: "p1",
             name: "Files",
             globalQueryEnabled: true,
             plugin: new ContextMenuTestPlugin(
                 _ => [new Result { Title = "Report.pdf", SubTitle = @"C:\Report.pdf" }],
-                _ =>
-                [
-                    new Result { Title = "Open Folder", SubTitle = "Reveal in Explorer" },
-                    new Result { Title = "Delete File", SubTitle = "Move to Recycle Bin" }
-                ]));
+                (_, ctx) =>
+                {
+                    capturedLoadPosition = ctx.ResultPosition;
+                    return
+                    [
+                        new ContextMenuItem
+                        {
+                            Header = "Keep Open",
+                            Action = c =>
+                            {
+                                capturedActionPosition = c.ResultPosition;
+                                return false;
+                            }
+                        },
+                        new ContextMenuItem
+                        {
+                            Header = "Hide Window",
+                            Action = _ => true
+                        }
+                    ];
+                }));
 
-        var (vm, _, _, _) = await CreateViewModelAsync(plugin);
+        var (vm, _, storage, _) = await CreateViewModelAsync(plugin);
         using var scope = vm;
 
-        int caretMoves = 0;
-        vm.CaretMoveToEndRequested += () => caretMoves++;
-
+        vm.Show();
         vm.QueryText = "report";
         await vm.QueryResultsAsync();
-        await vm.LoadContextMenuAsync();
 
-        Assert.True(vm.ContextMenuSelected);
-        Assert.Equal(string.Empty, vm.QueryText);
-        Assert.Equal(2, vm.SelectedResults.Results.Count);
+        ResultViewModel selected = Assert.Single(vm.Results.Results);
+        selected.GetScreenCenterPoint = () => new Point(100, 200);
 
-        vm.QueryText = "delete";
-        vm.Query();
-        Assert.Single(vm.SelectedResults.Results);
-        Assert.Equal("Delete File", vm.SelectedResults.Results[0].Result.Title);
-
-        vm.Esc();
-        Assert.False(vm.ContextMenuSelected);
+        // Keyboard trigger uses result center point
+        IReadOnlyList<ContextMenuItem> kbItems = await vm.GetContextMenuItemsAsync(
+            selected, positionOverride: null, TestContext.Current.CancellationToken);
+        Assert.Equal(new Point(100, 200), capturedLoadPosition);
+        Assert.Equal(2, kbItems.Count);
         Assert.Equal("report", vm.QueryText);
-        Assert.True(caretMoves > 0);
+
+        // Right-click trigger forwards explicit click point
+        Point clickPoint = new(450, 320);
+        IReadOnlyList<ContextMenuItem> clickItems = await vm.GetContextMenuItemsAsync(
+            selected, positionOverride: clickPoint, TestContext.Current.CancellationToken);
+        Assert.Equal(clickPoint, capturedLoadPosition);
+
+        // Action returning false keeps window visible and passes click point
+        await vm.ExecuteContextMenuItemAsync(clickItems[0], selected, clickPoint);
+        Assert.Equal(clickPoint, capturedActionPosition);
+        Assert.True(vm.MainWindowVisibilityStatus);
+
+        // Action returning true hides window without recording selection ranking
+        await vm.ExecuteContextMenuItemAsync(clickItems[1], selected, clickPoint);
+        Assert.False(vm.MainWindowVisibilityStatus);
+        Assert.Equal(0, storage.Data.GetSelectedCount(selected.Result, TestFactory.CreateQuery("report")));
     }
 
     [Fact]
@@ -294,7 +312,7 @@ public class MainViewModelTests
         vm.TogglePreview();
         Assert.True(vm.IsPreviewVisible);
         Assert.Equal(1, vm.ResultAreaColumnSpan);
-        Assert.Same(vm.SelectedResults.SelectedItem, vm.PreviewSelectedItem);
+        Assert.Same(vm.Results.SelectedItem, vm.PreviewSelectedItem);
 
         vm.CopyAlternative();
         Assert.Equal(["copied-value"], copied);
@@ -330,7 +348,7 @@ public class MainViewModelTests
 
         Assert.Equal(
             ["First", "SecondHigh", "SecondFirst", "SecondSecond"],
-            vm.SelectedResults.Results.Select(static r => r.Result.Title));
+            vm.Results.Results.Select(static r => r.Result.Title));
     }
 
     [Fact]
@@ -354,12 +372,12 @@ public class MainViewModelTests
         Query executedQuery = TestFactory.CreateQuery("f", actionKeyword: "rec");
 
         // Selecting a navigating result (returns false) must not increment selected count
-        vm.SelectedResults.SelectedItem = vm.SelectedResults.Results.Single(r => r.Result.Title == "Folder");
+        vm.Results.SelectedItem = vm.Results.Results.Single(r => r.Result.Title == "Folder");
         await vm.OpenResultAsync();
         Assert.Equal(0, storage.Data.GetSelectedCount(navResult, executedQuery));
 
         // Selecting a regular action result (returns true) must increment selected count
-        vm.SelectedResults.SelectedItem = vm.SelectedResults.Results.Single(r => r.Result.Title == "App");
+        vm.Results.SelectedItem = vm.Results.Results.Single(r => r.Result.Title == "App");
         await vm.OpenResultAsync();
         Assert.True(storage.Data.GetSelectedCount(openResult, executedQuery) > 0);
     }
@@ -398,7 +416,7 @@ public class MainViewModelTests
         // No home query plugin selected -> empty results
         vm.QueryText = string.Empty;
         await vm.QueryResultsAsync();
-        Assert.Empty(vm.SelectedResults.Results);
+        Assert.Empty(vm.Results.Results);
         Assert.Null(capturedKeywordQuery);
         Assert.Null(capturedGlobalQuery);
 
@@ -409,14 +427,14 @@ public class MainViewModelTests
         Assert.Equal("cfg", capturedKeywordQuery.ActionKeyword);
         Assert.Equal("cfg", capturedKeywordQuery.OriginalQuery);
         Assert.Equal(string.Empty, capturedKeywordQuery.Search);
-        Assert.Equal("Root Page", Assert.Single(vm.SelectedResults.Results).Result.Title);
+        Assert.Equal("Root Page", Assert.Single(vm.Results.Results).Result.Title);
         Assert.Null(capturedGlobalQuery);
 
         // Disabled home query plugin -> empty results
         keywordPlugin.Disabled = true;
         capturedKeywordQuery = null;
         await vm.QueryResultsAsync();
-        Assert.Empty(vm.SelectedResults.Results);
+        Assert.Empty(vm.Results.Results);
         Assert.Null(capturedKeywordQuery);
 
         // Global-only plugin -> queried with empty action keyword and search
@@ -426,6 +444,6 @@ public class MainViewModelTests
         Assert.Equal(string.Empty, capturedGlobalQuery.ActionKeyword);
         Assert.Equal(string.Empty, capturedGlobalQuery.OriginalQuery);
         Assert.Equal(string.Empty, capturedGlobalQuery.Search);
-        Assert.Equal("Global Result", Assert.Single(vm.SelectedResults.Results).Result.Title);
+        Assert.Equal("Global Result", Assert.Single(vm.Results.Results).Result.Title);
     }
 }

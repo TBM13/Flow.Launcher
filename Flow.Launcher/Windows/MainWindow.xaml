@@ -37,6 +37,16 @@
         <WindowChrome CaptionHeight="9" GlassFrameThickness="-1" />
     </WindowChrome.WindowChrome>
 
+    <Window.Resources>
+        <ContextMenu
+            x:Key="ResultContextMenu"
+            MinWidth="160"
+            Closed="OnResultContextMenuClosed"
+            FontSize="14"
+            Opened="OnResultContextMenuOpened"
+            PreviewKeyDown="OnResultContextMenuPreviewKeyDown" />
+    </Window.Resources>
+
     <Border
         Background="Transparent"
         BorderBrush="{DynamicResource SystemThemeBorder}"
@@ -139,16 +149,16 @@
                 Grid.ColumnSpan="3"
                 VerticalAlignment="Top"
                 Style="{StaticResource SeparatorStyle}"
-                Visibility="{Binding LateSelectedResults.Visibility}" />
+                Visibility="{Binding Results.Visibility}" />
 
             <controls:ResultListBox
                 x:Name="ResultListBox"
                 Grid.Row="1"
                 Grid.ColumnSpan="{Binding DataContext.ResultAreaColumnSpan, ElementName=FlowMainWindow}"
                 VerticalAlignment="Top"
-                DataContext="{Binding LateSelectedResults}"
-                LeftClickResultCommand="{Binding LeftClickResultCommand}"
-                RightClickResultCommand="{Binding RightClickResultCommand}" />
+                DataContext="{Binding Results}"
+                ResultLeftClicked="OnResultLeftClicked"
+                ResultRightClicked="OnResultRightClicked" />
 
             <GridSplitter
                 Grid.Row="1"

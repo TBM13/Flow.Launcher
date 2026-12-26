@@ -5,6 +5,8 @@
     xmlns:interop="clr-namespace:Flow.Launcher.Interop;assembly=Flow.Launcher.Interop"
     xmlns:pluginsdk="http://schemas.flowlauncher.com/pluginsdk">
 
+    <FontFamily x:Key="MergedFluentIconsFontFamily">/Resources/SegoeFluentIconsMerged.ttf#Segoe Fluent Icons Merged</FontFamily>
+
     <Style x:Key="SeparatorStyle" TargetType="Rectangle">
         <Setter Property="Fill" Value="{DynamicResource SeparatorForeground}" />
         <Setter Property="Height" Value="1" />

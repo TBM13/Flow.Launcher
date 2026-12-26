@@ -596,28 +596,25 @@ public class Main : IPlugin, IContextMenu
         }
     }
 
-    public async IAsyncEnumerable<Result> LoadContextMenusAsync(
-        Result selectedResult,
-        ActionContext context,
-        [EnumeratorCancellation] CancellationToken token = default)
+    public IEnumerable<ContextMenuItem> LoadContextMenus(Result selectedResult, ActionContext context)
     {
         if (selectedResult.ContextData is TaskEntry task)
         {
             if (task.Enabled)
             {
-                yield return new Result
+                yield return new ContextMenuItem
                 {
-                    Title = "Disable",
-                    IconOrGlyph = "\xEB4A",
+                    Header = "Disable",
+                    Glyph = "\xEB4A",
                     AsyncAction = _ => SetTaskEnabledAsync(task.Path, enabled: false)
                 };
             }
             else
             {
-                yield return new Result
+                yield return new ContextMenuItem
                 {
-                    Title = "Enable",
-                    IconOrGlyph = "\xEB49",
+                    Header = "Enable",
+                    Glyph = "\xEB49",
                     AsyncAction = _ => SetTaskEnabledAsync(task.Path, enabled: true)
                 };
             }

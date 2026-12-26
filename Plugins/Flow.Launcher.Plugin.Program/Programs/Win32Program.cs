@@ -154,15 +154,15 @@ public sealed partial class Win32Program : IProgram, IEquatable<Win32Program>
         };
     }
 
-    public IEnumerable<Result> CreateContextMenus(
+    public IEnumerable<ContextMenuItem> CreateContextMenus(
         PluginInitContext context,
         HotkeyInfo? openContainingFolderHotkey = null,
         HotkeyInfo? runAsAdminHotkey = null)
     {
-        yield return new Result
+        yield return new ContextMenuItem
         {
-            Title = "Run as administrator",
-            IconOrGlyph = "\xe7ef",
+            Header = "Run as administrator",
+            Glyph = "\ue7ef",
             Hotkey = runAsAdminHotkey,
             Action = _ =>
             {
@@ -171,10 +171,10 @@ public sealed partial class Win32Program : IProgram, IEquatable<Win32Program>
             }
         };
 
-        yield return new Result
+        yield return new ContextMenuItem
         {
-            Title = "Run as different user",
-            IconOrGlyph = "\xe7ee",
+            Header = "Run as different user",
+            Glyph = "\ue7ee",
             Action = _ =>
             {
                 Launch(context, "RunAsUser");
@@ -182,10 +182,12 @@ public sealed partial class Win32Program : IProgram, IEquatable<Win32Program>
             }
         };
 
-        yield return new Result
+        yield return ContextMenuItem.Separator;
+
+        yield return new ContextMenuItem
         {
-            Title = "Open containing folder",
-            IconOrGlyph = "\xe838",
+            Header = "Open containing folder",
+            Glyph = "\xe838",
             Hotkey = openContainingFolderHotkey,
             Action = _ =>
             {
@@ -196,10 +198,10 @@ public sealed partial class Win32Program : IProgram, IEquatable<Win32Program>
 
         if (ProgramType == Win32ProgramType.Shortcut && !string.IsNullOrEmpty(LnkResolvedPath))
         {
-            yield return new Result
+            yield return new ContextMenuItem
             {
-                Title = "Open target folder",
-                IconOrGlyph = "\xe8de",
+                Header = "Open target folder",
+                Glyph = "\xe8de",
                 Action = _ =>
                 {
                     FileExplorerHelper.OpenFolderAndSelectFile(LnkResolvedPath);

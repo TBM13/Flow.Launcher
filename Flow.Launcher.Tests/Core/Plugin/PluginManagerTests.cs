@@ -330,7 +330,7 @@ public class PluginManagerTests
     {
         TestPlugin goodPlugin = new()
         {
-            ContextMenuItems = [new Result { Title = "Menu 1" }, new Result { Title = "Menu 2" }]
+            ContextMenuItems = [new ContextMenuItem { Header = "Menu 1" }, new ContextMenuItem { Header = "Menu 2" }]
         };
         TestPlugin throwingPlugin = new() { ThrowOnContextMenu = true };
         MinimalPlugin noMenuPlugin = new();
@@ -348,13 +348,13 @@ public class PluginManagerTests
             ResultPosition = new Point(0, 0)
         };
 
-        List<Result> goodMenus = await manager.GetContextMenusForPluginAsync("good", dummyResult, dummyContext, TestContext.Current.CancellationToken);
-        Assert.Equal(["Menu 1", "Menu 2"], goodMenus.Select(r => r.Title));
+        List<ContextMenuItem> goodMenus = await manager.GetContextMenusForPluginAsync("good", dummyResult, dummyContext, TestContext.Current.CancellationToken);
+        Assert.Equal(["Menu 1", "Menu 2"], goodMenus.Select(r => r.Header));
 
-        List<Result> badMenus = await manager.GetContextMenusForPluginAsync("bad", dummyResult, dummyContext, TestContext.Current.CancellationToken);
+        List<ContextMenuItem> badMenus = await manager.GetContextMenusForPluginAsync("bad", dummyResult, dummyContext, TestContext.Current.CancellationToken);
         Assert.Empty(badMenus);
 
-        List<Result> noMenus = await manager.GetContextMenusForPluginAsync("nomenu", dummyResult, dummyContext, TestContext.Current.CancellationToken);
+        List<ContextMenuItem> noMenus = await manager.GetContextMenusForPluginAsync("nomenu", dummyResult, dummyContext, TestContext.Current.CancellationToken);
         Assert.Empty(noMenus);
     }
 
@@ -538,7 +538,7 @@ public class PluginManagerTests
     {
         public bool ThrowOnInit { get; init; }
         public bool ThrowOnContextMenu { get; init; }
-        public List<Result> ContextMenuItems { get; init; } = [];
+        public List<ContextMenuItem> ContextMenuItems { get; init; } = [];
         public bool Disposed { get; private set; }
 
         public ValueTask InitAsync(PluginInitContext context)
@@ -556,16 +556,12 @@ public class PluginManagerTests
             yield break;
         }
 
-        public async IAsyncEnumerable<Result> LoadContextMenusAsync(
-            Result selectedResult,
-            ActionContext context,
-            [EnumeratorCancellation] CancellationToken token = default)
+        public IEnumerable<ContextMenuItem> LoadContextMenus(Result selectedResult, ActionContext context)
         {
             if (ThrowOnContextMenu)
                 throw new InvalidOperationException("Context menu failed");
 
-            foreach (Result item in ContextMenuItems)
-                yield return item;
+            return ContextMenuItems;
         }
 
         public ValueTask DisposeAsync()

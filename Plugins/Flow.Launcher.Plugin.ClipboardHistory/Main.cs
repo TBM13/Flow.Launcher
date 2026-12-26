@@ -197,25 +197,18 @@ public sealed class Main : IPlugin, IContextMenu, IHotkeysProvider, ISettingProv
         }
     }
 
-    public async IAsyncEnumerable<Result> LoadContextMenusAsync(
-        Result selectedResult,
-        ActionContext context,
-        [EnumeratorCancellation] CancellationToken token)
+    public IEnumerable<ContextMenuItem> LoadContextMenus(Result selectedResult, ActionContext context)
     {
         if (selectedResult.ContextData is not ClipboardEntry entry)
             yield break;
 
-        token.ThrowIfCancellationRequested();
-
         if (!_settings.AutoPaste)
         {
-            yield return new Result
+            yield return new ContextMenuItem
             {
-                Title = "Paste into previous window",
-                SubTitle = "Copy to clipboard and paste immediately (Ctrl+V)",
-                IconOrGlyph = "\uE77F",
-                Score = 400,
-                AddSelectedCount = false,
+                Header = "Paste into previous window",
+                ToolTip = "Copy to clipboard and paste immediately (Ctrl+V)",
+                Glyph = "\uE77F",
                 AsyncAction = async _ =>
                 {
                     await CopyEntryAsync(entry, autoPaste: true, targetForegroundHwnd: 0, waitForMainWindowHide: true)
@@ -223,18 +216,15 @@ public sealed class Main : IPlugin, IContextMenu, IHotkeysProvider, ISettingProv
                     return true;
                 }
             };
+
+            yield return ContextMenuItem.Separator;
         }
 
-        yield return new Result
+        yield return new ContextMenuItem
         {
-            Title = entry.IsPinned ? "Unpin entry" : "Pin",
-            SubTitle = entry.IsPinned
-                ? "Allow this entry to move normally in clipboard history"
-                : "Keep this entry at the top and protect it from eviction",
-            IconOrGlyph = entry.IsPinned ? "\uE77A" : "\uE718",
+            Header = entry.IsPinned ? "Unpin" : "Pin",
+            Glyph = entry.IsPinned ? "\uE77A" : "\uE718",
             Hotkey = _pinHotkeyInfo,
-            Score = 300,
-            AddSelectedCount = false,
             Action = _ =>
             {
                 _store.TogglePin(entry.Id);
@@ -242,14 +232,11 @@ public sealed class Main : IPlugin, IContextMenu, IHotkeysProvider, ISettingProv
             }
         };
 
-        yield return new Result
+        yield return new ContextMenuItem
         {
-            Title = "Delete from history",
-            SubTitle = "Remove this item from clipboard history",
-            IconOrGlyph = "\uE74D",
+            Header = "Delete from history",
+            Glyph = "\uE74D",
             Hotkey = _deleteHotkeyInfo,
-            Score = 200,
-            AddSelectedCount = false,
             Action = _ =>
             {
                 _store.Remove(entry.Id);
@@ -260,13 +247,13 @@ public sealed class Main : IPlugin, IContextMenu, IHotkeysProvider, ISettingProv
         int unpinnedCount = _store.Count - _store.PinnedCount;
         if (unpinnedCount > 0)
         {
-            yield return new Result
+            yield return ContextMenuItem.Separator;
+
+            yield return new ContextMenuItem
             {
-                Title = "Clear all history",
-                SubTitle = $"Remove {unpinnedCount} unpinned {(unpinnedCount == 1 ? "entry" : "entries")}",
-                IconOrGlyph = "\uE894",
-                Score = 100,
-                AddSelectedCount = false,
+                Header = $"Clear all history ({unpinnedCount})",
+                ToolTip = $"Remove {unpinnedCount} unpinned {(unpinnedCount == 1 ? "entry" : "entries")}",
+                Glyph = "\uE894",
                 Action = _ =>
                 {
                     _store.Clear(includePinned: false);

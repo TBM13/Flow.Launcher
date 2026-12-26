@@ -1,6 +1,5 @@
 ﻿using System.ComponentModel;
 using System.Windows;
-using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Flow.Launcher.Core.Settings;
 using Flow.Launcher.Helper;
@@ -54,9 +53,6 @@ public partial class ResultsViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial Visibility Visibility { get; set; } = Visibility.Collapsed;
-
-    public ICommand? RightClickResultCommand { get; init; }
-    public ICommand? LeftClickResultCommand { get; init; }
 
     private int NewIndex(int i)
     {

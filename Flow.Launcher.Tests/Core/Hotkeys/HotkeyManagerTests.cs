@@ -231,25 +231,24 @@ public class HotkeyManagerTests
             return true;
         });
 
-        Assert.True(manager.TryHandleKeyDown(hotkey.DefaultHotkey, perResultItem, plugin.ID, false, CreateCtx, () => hideCalls++));
+        Assert.True(manager.TryHandleKeyDown(hotkey.DefaultHotkey, perResultItem, plugin.ID, CreateCtx, () => hideCalls++));
         Assert.Equal(1, perResultCalls);
         Assert.Equal(0, sharedCalls);
         Assert.Equal(1, hideCalls);
 
         // 2. Shared handler fires when CanExecute returns true
         Result allowedItem = new() { Title = "Allowed", ContextData = "allowed" };
-        Assert.True(manager.TryHandleKeyDown(hotkey.DefaultHotkey, allowedItem, plugin.ID, false, CreateCtx, () => hideCalls++));
+        Assert.True(manager.TryHandleKeyDown(hotkey.DefaultHotkey, allowedItem, plugin.ID, CreateCtx, () => hideCalls++));
         Assert.Equal(1, sharedCalls);
         Assert.Equal(2, hideCalls);
 
         // 3. Shared handler does NOT consume key when CanExecute returns false
         Result disallowedItem = new() { Title = "Disallowed", ContextData = "other" };
-        Assert.False(manager.TryHandleKeyDown(hotkey.DefaultHotkey, disallowedItem, plugin.ID, false, CreateCtx, () => hideCalls++));
+        Assert.False(manager.TryHandleKeyDown(hotkey.DefaultHotkey, disallowedItem, plugin.ID, CreateCtx, () => hideCalls++));
         Assert.Equal(1, sharedCalls);
 
-        // 4. Does not fire for a different plugin or in context menu mode
-        Assert.False(manager.TryHandleKeyDown(hotkey.DefaultHotkey, allowedItem, "other-plugin", false, CreateCtx, () => hideCalls++));
-        Assert.False(manager.TryHandleKeyDown(hotkey.DefaultHotkey, allowedItem, plugin.ID, isContextMenuSelected: true, CreateCtx, () => hideCalls++));
+        // 4. Does not fire for a different plugin
+        Assert.False(manager.TryHandleKeyDown(hotkey.DefaultHotkey, allowedItem, "other-plugin", CreateCtx, () => hideCalls++));
     }
 
     [Fact]
@@ -267,11 +266,11 @@ public class HotkeyManagerTests
 
         static ActionContext CreateCtx() => new() { ResultPosition = default };
 
-        Assert.False(manager.TryHandleKeyDown(new Hotkey(Key.Right), null, null, false, CreateCtx, () => { }));
+        Assert.False(manager.TryHandleKeyDown(new Hotkey(Key.Right), null, null, CreateCtx, () => { }));
         Assert.Equal(0, executed);
 
         allow = true;
-        Assert.True(manager.TryHandleKeyDown(new Hotkey(Key.Right), null, null, false, CreateCtx, () => { }));
+        Assert.True(manager.TryHandleKeyDown(new Hotkey(Key.Right), null, null, CreateCtx, () => { }));
         Assert.Equal(1, executed);
     }
 

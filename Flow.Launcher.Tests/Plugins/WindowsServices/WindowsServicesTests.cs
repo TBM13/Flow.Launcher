@@ -90,28 +90,33 @@ public class WindowsServicesTests
     }
 
     [Fact]
-    public async Task LoadContextMenusAsync_ReturnsStateAppropriateLifecycleActions()
+    public async Task LoadContextMenus_ReturnsStateAppropriateLifecycleActions()
     {
-        CancellationToken ct = TestContext.Current.CancellationToken;
         Main plugin = new();
         await plugin.InitAsync(TestFactory.CreateInitContext());
 
         ServiceInfo running = MakeService("svc1", "Running Service", ServiceState.Running, canStop: true, canPause: true);
-        List<Result> runningMenus = await plugin.LoadContextMenusAsync(
-            new Result { Title = running.DisplayName, ContextData = running },
-            new ActionContext { ResultPosition = default },
-            ct).ToListAsync(ct);
+        List<ContextMenuItem> runningMenus =
+        [
+            .. plugin.LoadContextMenus(
+                new Result { Title = running.DisplayName, ContextData = running },
+                new ActionContext { ResultPosition = default })
+        ];
 
-        Assert.Contains(runningMenus, r => r.Title == "Restart");
-        Assert.Contains(runningMenus, r => r.Title == "Stop");
-        Assert.Contains(runningMenus, r => r.Title == "Pause");
-        Assert.DoesNotContain(runningMenus, r => r.Title == "Start");
+        Assert.Contains(runningMenus, r => r.Header == "Restart");
+        Assert.Contains(runningMenus, r => r.Header == "Stop");
+        Assert.Contains(runningMenus, r => r.Header == "Pause");
+        Assert.DoesNotContain(runningMenus, r => r.Header == "Start");
+        Assert.Contains(runningMenus, r => r.IsSeparator);
+        Assert.Contains(runningMenus, r => r.Header == "Disable");
 
         // Unexpected context data yields empty instead of throwing
-        List<Result> empty = await plugin.LoadContextMenusAsync(
-            new Result { Title = "Bad", ContextData = "not-a-service" },
-            new ActionContext { ResultPosition = default },
-            ct).ToListAsync(ct);
+        List<ContextMenuItem> empty =
+        [
+            .. plugin.LoadContextMenus(
+                new Result { Title = "Bad", ContextData = "not-a-service" },
+                new ActionContext { ResultPosition = default })
+        ];
         Assert.Empty(empty);
     }
 }

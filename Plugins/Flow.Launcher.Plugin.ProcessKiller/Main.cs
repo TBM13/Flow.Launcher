@@ -155,10 +155,7 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
         }
     }
 
-    public async IAsyncEnumerable<Result> LoadContextMenusAsync(
-        Result selectedResult,
-        ActionContext context,
-        [EnumeratorCancellation] CancellationToken token = default)
+    public IEnumerable<ContextMenuItem> LoadContextMenus(Result selectedResult, ActionContext context)
     {
         if (selectedResult.ContextData is not string processPath)
             yield break;
@@ -168,10 +165,10 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
         if (processes.Count == 0)
             yield break;
 
-        yield return new Result
+        yield return new ContextMenuItem
         {
-            Title = $"Kill all instances ({processes.Count})",
-            SubTitle = $"Kill all instances of {processPath}",
+            Header = $"Kill all instances ({processes.Count})",
+            Glyph = "\uE711",
             AsyncAction = async _ =>
             {
                 await Task.Run(() =>
@@ -183,8 +180,7 @@ public class Main : IPlugin, IContextMenu, ISettingProvider
                 ProcessUtils.InvalidateCache();
                 _context.Launcher.ReQuery();
                 return true;
-            },
-            IconOrGlyph = processPath
+            }
         };
     }
 

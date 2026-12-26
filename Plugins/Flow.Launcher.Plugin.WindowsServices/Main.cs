@@ -134,10 +134,7 @@ public sealed class Main : IPlugin, IContextMenu
         }
     }
 
-    public async IAsyncEnumerable<Result> LoadContextMenusAsync(
-        Result selectedResult,
-        ActionContext context,
-        [EnumeratorCancellation] CancellationToken token = default)
+    public IEnumerable<ContextMenuItem> LoadContextMenus(Result selectedResult, ActionContext context)
     {
         if (selectedResult.ContextData is not ServiceInfo svc)
             yield break;
@@ -169,6 +166,8 @@ public sealed class Main : IPlugin, IContextMenu
         {
             yield return CreateActionMenuItem("Start", "Start the service", "\uE768", svc, ServiceAction.Start);
         }
+
+        yield return ContextMenuItem.Separator;
 
         // Startup type actions
         if (svc.IsDisabled)
@@ -241,18 +240,18 @@ public sealed class Main : IPlugin, IContextMenu
         };
     }
 
-    private Result CreateActionMenuItem(
-        string title,
-        string subTitle,
+    private ContextMenuItem CreateActionMenuItem(
+        string header,
+        string toolTip,
         string glyph,
         ServiceInfo svc,
         ServiceAction action)
     {
-        return new Result
+        return new ContextMenuItem
         {
-            Title = title,
-            SubTitle = subTitle,
-            IconOrGlyph = glyph,
+            Header = header,
+            ToolTip = toolTip,
+            Glyph = glyph,
             AsyncAction = async _ =>
             {
                 await ExecuteServiceActionAsync(svc, action);

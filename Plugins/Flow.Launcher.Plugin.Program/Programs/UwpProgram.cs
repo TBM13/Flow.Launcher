@@ -81,36 +81,36 @@ public sealed partial class UwpProgram : IProgram, IEquatable<UwpProgram>
         };
     }
 
-    public IEnumerable<Result> CreateContextMenus(
+    public IEnumerable<ContextMenuItem> CreateContextMenus(
         PluginInitContext context,
         HotkeyInfo? openContainingFolderHotkey = null,
         HotkeyInfo? runAsAdminHotkey = null)
     {
-        if (!string.IsNullOrEmpty(Location))
+        if (CanRunElevated)
         {
-            yield return new Result
+            yield return new ContextMenuItem
             {
-                Title = "Open containing folder",
-                IconOrGlyph = "\xe838",
-                Hotkey = openContainingFolderHotkey,
+                Header = "Run as administrator",
+                Glyph = "\xe7ef",
+                Hotkey = runAsAdminHotkey,
                 Action = _ =>
                 {
-                    FileExplorerHelper.OpenFolderAndSelectFile(Location);
+                    Launch(context, elevated: true);
                     return true;
                 }
             };
         }
 
-        if (CanRunElevated)
+        if (!string.IsNullOrEmpty(Location))
         {
-            yield return new Result
+            yield return new ContextMenuItem
             {
-                Title = "Run as administrator",
-                IconOrGlyph = "\xe7ef",
-                Hotkey = runAsAdminHotkey,
+                Header = "Open containing folder",
+                Glyph = "\xe838",
+                Hotkey = openContainingFolderHotkey,
                 Action = _ =>
                 {
-                    Launch(context, elevated: true);
+                    FileExplorerHelper.OpenFolderAndSelectFile(Location);
                     return true;
                 }
             };

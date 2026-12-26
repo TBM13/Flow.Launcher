@@ -10,7 +10,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Flow.Launcher.Controls;
 using Flow.Launcher.Core;
-using Flow.Launcher.Core.Hotkeys;
 using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.Core.Settings;
 using Flow.Launcher.Core.Storage;
@@ -29,7 +28,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly ISettingsAPI _settings;
     private readonly PluginManager _pluginManager;
     private readonly IImageLoader _imageLoader;
-    private readonly IStringMatcher _stringMatcher;
     private readonly Action<string> _copyToClipboard;
 
     private Query? _lastQuery;
@@ -42,8 +40,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _updateSource; // Used to cancel old query flows
     private string? _lastPluginIconPath;
 
-    private readonly ResultsViewModel _results, _contextMenu;
-    private List<Result>? _contextMenuItems;
     private bool _selectAllOnNextShow;
 
     internal event Action? BeforeShow;
@@ -55,14 +51,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
         ISettingsAPI settings,
         PluginManager pluginManager,
         IImageLoader imageLoader,
-        IStringMatcher stringMatcher,
         IClipboardAPI clipboard)
         : this(
             loggerFactory,
             settings,
             pluginManager,
             imageLoader,
-            stringMatcher,
             new JsonStorage<UserSelectedRecord>(
                 loggerFactory, Path.Combine(DataLocation.SettingsDirectory, "UserSelectedRecord.json")),
             text => clipboard.Copy(text, directCopy: false))
@@ -74,14 +68,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
         ISettingsAPI settings,
         PluginManager pluginManager,
         IImageLoader imageLoader,
-        IStringMatcher stringMatcher,
         IStorage<UserSelectedRecord> userSelectedRecordStorage,
         Action<string>? copyToClipboard = null)
     {
         _logger = new(loggerFactory);
         _pluginManager = pluginManager;
         _imageLoader = imageLoader;
-        _stringMatcher = stringMatcher;
         _copyToClipboard = copyToClipboard ?? (static _ => { });
 
         _lastQuery = null;
@@ -92,31 +84,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _userSelectedRecordStorage = userSelectedRecordStorage;
         _userSelectedRecord = _userSelectedRecordStorage.TryLoad();
 
-        _contextMenu = new ResultsViewModel(_settings)
-        {
-            LeftClickResultCommand = OpenResultCommand,
-            RightClickResultCommand = LoadContextMenuCommand,
-        };
-        _results = new ResultsViewModel(_settings)
-        {
-            LeftClickResultCommand = OpenResultCommand,
-            RightClickResultCommand = LoadContextMenuCommand,
-        };
-        SelectedResults = _results;
-        LateSelectedResults = SelectedResults;
+        Results = new ResultsViewModel(_settings);
 
-        _results.PropertyChanged += (_, args) =>
+        Results.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName == nameof(_results.SelectedItem)
-                && !_results.IsUpdating
+            if (args.PropertyName == nameof(Results.SelectedItem)
+                && !Results.IsUpdating
                 && IsPreviewVisible)
             {
-                PreviewSelectedItem = _results.SelectedItem;
+                PreviewSelectedItem = Results.SelectedItem;
                 if (PreviewSelectedItem is { Result.PreviewPanel: null })
                     _ = PreviewSelectedItem.LoadPreviewImageAsync();
             }
         };
     }
+
+    public ResultsViewModel Results { get; }
 
     private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
@@ -132,20 +115,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    public void ReQuery()
-    {
-        if (Application.Current?.Dispatcher is { } dispatcher && !dispatcher.CheckAccess())
-        {
-            dispatcher.InvokeAsync(ReQuery);
-            return;
-        }
-
-        if (!ContextMenuSelected)
-        {
-            // When we are re-querying, we should not delay the query
-            _ = QueryResultsAsync(isReQuery: true);
-        }
-    }
+    public void ReQuery() => ReQuery(reselect: true);
 
     public void ReQuery(bool reselect)
     {
@@ -155,35 +125,39 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (ContextMenuSelected)
-            SelectedResults = _results;
-
         // When we are re-querying, we should not delay the query
         _ = QueryResultsAsync(isReQuery: true, reSelect: reselect);
     }
 
-    [RelayCommand]
-    internal async Task LoadContextMenuAsync()
+    internal async Task<IReadOnlyList<ContextMenuItem>> GetContextMenuItemsAsync(
+        ResultViewModel selected,
+        Point? positionOverride = null,
+        CancellationToken token = default)
     {
-        if (!ContextMenuSelected)
+        if (selected.PluginID is null
+            || _pluginManager.GetPluginForId(selected.PluginID)?.Plugin is not IContextMenu)
+            return [];
+
+        ActionContext context = CreateActionContext(selected, positionOverride);
+        return await _pluginManager.GetContextMenusForPluginAsync(selected.PluginID, selected.Result, context, token);
+    }
+
+    internal async Task ExecuteContextMenuItemAsync(
+        ContextMenuItem item,
+        ResultViewModel targetResult,
+        Point? positionOverride = null)
+    {
+        try
         {
-            // When switch to ContextMenu from QueryResults, but no item being chosen or it has no context menu, should do nothing
-            // i.e. Shift+Enter/Ctrl+O right after Alt + Space, or Right arrow on a result without context menu, should do nothing
-            var selected = _results.SelectedItem;
-            if (selected?.PluginID is null
-                || _pluginManager.GetPluginForId(selected.PluginID)?.Plugin is not IContextMenu)
-                return;
-
-            var context = CreateActionContext(selected);
-            var results = await _pluginManager.GetContextMenusForPluginAsync(selected.PluginID, selected.Result, context);
-            if (ContextMenuSelected || _results.SelectedItem != selected || results.Count == 0)
-                return;
-
-            _contextMenuItems = results;
-            SelectedResults = _contextMenu;
+            ActionContext context = CreateActionContext(targetResult, positionOverride);
+            bool hideWindow = await item.ExecuteAsync(context);
+            if (hideWindow)
+                Hide();
         }
-        else
-            SelectedResults = _results;
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, $"Error executing context menu item '{item.Header}'");
+        }
     }
 
     internal void Backspace()
@@ -210,50 +184,46 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     internal void AutocompleteQuery()
     {
-        Result? result = SelectedResults.SelectedItem?.Result;
-        if (result is not null && !ContextMenuSelected)
+        Result? result = Results.SelectedItem?.Result;
+        if (result?.AutocompleteText is { } autocomplete)
         {
-            if (result.AutocompleteText.HasValue)
+            if (!autocomplete.prependActionKeyword)
             {
-                string autocompleteText = result.AutocompleteText.Value.text;
-                if (!result.AutocompleteText.Value.prependActionKeyword)
-                    ChangeQueryText(autocompleteText);
-                else
-                {
-                    string actionKeyword = string.IsNullOrEmpty(_lastQuery?.ActionKeyword)
-                        ? string.Empty
-                        : _lastQuery.ActionKeyword + ' ';
+                ChangeQueryText(autocomplete.text);
+            }
+            else
+            {
+                string actionKeyword = string.IsNullOrEmpty(_lastQuery?.ActionKeyword)
+                    ? string.Empty
+                    : _lastQuery.ActionKeyword + ' ';
 
-                    ChangeQueryText(actionKeyword + autocompleteText);
-                }
+                ChangeQueryText(actionKeyword + autocomplete.text);
             }
         }
     }
 
-    [RelayCommand]
     internal async Task OpenResultAsync()
     {
-        var selectedItem = SelectedResults.SelectedItem;
+        ResultViewModel? selectedItem = Results.SelectedItem;
         if (selectedItem is null)
             return;
 
-        bool isContextMenu = ContextMenuSelected;
         Query? executedQuery = _lastQuery;
-        var result = selectedItem.Result;
-        var context = CreateActionContext(selectedItem);
-        var hideWindow = await result.ExecuteAsync(context);
+        Result result = selectedItem.Result;
+        ActionContext context = CreateActionContext(selectedItem);
+        bool hideWindow = await result.ExecuteAsync(context);
 
         if (hideWindow)
+        {
             Hide();
-
-        // Record user selected result for result ranking (skip context-menu, navigation, and failed actions)
-        if (!isContextMenu && hideWindow)
+            // Record user selected result for result ranking (skip navigation and failed actions)
             _userSelectedRecord.Add(result, executedQuery);
+        }
     }
 
-    internal ActionContext CreateActionContext(ResultViewModel selectedItem)
+    internal ActionContext CreateActionContext(ResultViewModel selectedItem, Point? positionOverride = null)
     {
-        Point position = selectedItem.GetScreenCenterPoint?.Invoke() ?? default;
+        Point position = positionOverride ?? selectedItem.GetScreenCenterPoint?.Invoke() ?? default;
         return new ActionContext
         {
             ResultPosition = position
@@ -263,17 +233,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     #region BasicCommands
 
     [RelayCommand]
-    internal void Esc()
-    {
-        if (ContextMenuSelected)
-            SelectedResults = _results;
-        else
-            Hide();
-    }
+    internal void Esc() => Hide();
 
     public void CopyAlternative()
     {
-        string? copyText = _results.SelectedItem?.Result.CopyText;
+        string? copyText = Results.SelectedItem?.Result.CopyText;
         if (copyText is not null)
             _copyToClipboard(copyText);
     }
@@ -344,44 +308,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         CaretMoveToEndRequested?.Invoke();
     }
-
-    private string _queryTextBeforeLeaveResults = string.Empty;
-    public ResultsViewModel SelectedResults
-    {
-        get;
-        private set
-        {
-            if (ReferenceEquals(field, value))
-                return;
-
-            bool isInitialAssignment = field is null;
-            field = value;
-            OnPropertyChanged();
-
-            if (isInitialAssignment)
-                return;
-
-            if (!ContextMenuSelected)
-            {
-                // Returning from context menu: restore query text and caret without re-running the query
-                _contextMenuItems = null;
-                QueryText = _queryTextBeforeLeaveResults;
-                CaretMoveToEndRequested?.Invoke();
-            }
-            else
-            {
-                _queryTextBeforeLeaveResults = QueryText;
-                QueryText = string.Empty;
-                QueryContextMenu();
-            }
-
-            // Update LateSelectedResults later so UI doesn't flicker when entering context menu
-            LateSelectedResults = field;
-        }
-    }
-
-    [ObservableProperty]
-    public partial ResultsViewModel LateSelectedResults { get; private set; }
 
     [ObservableProperty]
     public partial Visibility MainWindowVisibility { get; set; }
@@ -494,7 +420,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void ShowInternalPreview()
     {
-        PreviewSelectedItem = _results.SelectedItem;
+        PreviewSelectedItem = Results.SelectedItem;
         IsPreviewVisible = true;
         if (PreviewSelectedItem is { Result.PreviewPanel: null })
             _ = PreviewSelectedItem.LoadPreviewImageAsync();
@@ -519,41 +445,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public void Query(bool isReQuery = false)
     {
-        if (!ContextMenuSelected)
-            _ = QueryResultsAsync(isReQuery);
-        else
-            QueryContextMenu();
-    }
-
-    private void QueryContextMenu()
-    {
-        if (_contextMenuItems is null || _contextMenuItems.Count == 0)
-        {
-            _contextMenu.Clear();
-            return;
-        }
-
-        ReadOnlySpan<char> query = QueryText.AsSpan().Trim();
-        List<ResultViewModel> viewModels;
-
-        if (!query.IsEmpty)
-        {
-            viewModels = [];
-            foreach (Result result in _contextMenuItems)
-            {
-                int score = _stringMatcher.FuzzySearchBest(query, result.Title, result.SubTitle);
-                if (score > 0)
-                    viewModels.Add(new ResultViewModel(_imageLoader, result, score: score));
-            }
-
-            viewModels = [.. viewModels.OrderByDescending(r => r.Score)];
-        }
-        else
-        {
-            viewModels = [.. _contextMenuItems.Select(r => new ResultViewModel(_imageLoader, r))];
-        }
-
-        _contextMenu.UpdateResults(viewModels);
+        _ = QueryResultsAsync(isReQuery);
     }
 
     internal async Task QueryResultsAsync(bool isReQuery = false, bool reSelect = true)
@@ -589,7 +481,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     _lastQueryWasHome = true;
                     _lastActivePluginIds = [];
                     _ = UpdatePluginIconAsync(isHomeQuery: true, [], token);
-                    _results.Clear();
+                    Results.Clear();
                     return;
                 }
 
@@ -626,7 +518,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
             if (activePlugins.Count == 0)
             {
-                _results.Clear();
+                Results.Clear();
                 return;
             }
 
@@ -692,7 +584,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                             await RunOnUiAsync(() =>
                             {
                                 if (!token.IsCancellationRequested)
-                                    _results.Clear();
+                                    Results.Clear();
                             }).ConfigureAwait(false);
                         }
 
@@ -745,8 +637,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     if (token.IsCancellationRequested)
                         return;
 
-                    bool effectiveReselect = reSelect && (isFirstFlush || _results.SelectedIndex <= 0);
-                    _results.UpdateResults(snapshot, effectiveReselect);
+                    bool effectiveReselect = reSelect && (isFirstFlush || Results.SelectedIndex <= 0);
+                    Results.UpdateResults(snapshot, effectiveReselect);
                 }).ConfigureAwait(false);
             }
 
@@ -916,8 +808,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
         return false;
     }
 
-    public bool ContextMenuSelected => SelectedResults == _contextMenu;
-
     #endregion
 
     #region Public Methods
@@ -955,9 +845,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         MainWindowVisibilityStatus = false;
         MainWindowVisibility = Visibility.Collapsed;
-
-        if (ContextMenuSelected)
-            SelectedResults = _results;
 
         switch (_settings.LastQueryMode)
         {
@@ -1002,8 +889,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             _disposed = true;
 
             _settings.PropertyChanged -= OnSettingsPropertyChanged;
-            _results.Dispose();
-            _contextMenu.Dispose();
+            Results.Dispose();
 
             CancellationTokenSource? activeSource = Interlocked.Exchange(ref _updateSource, null);
             CancelSafely(activeSource);

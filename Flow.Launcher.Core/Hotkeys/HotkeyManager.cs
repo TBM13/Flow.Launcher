@@ -691,7 +691,6 @@ public sealed class HotkeyManager : IDisposable
         Hotkey pressedHotkey,
         Result? selectedResult,
         string? selectedPluginId,
-        bool isContextMenuSelected,
         Func<ActionContext> createActionContext,
         Action hideWindow)
     {
@@ -703,8 +702,7 @@ public sealed class HotkeyManager : IDisposable
 
         lock (_lock)
         {
-            if (!isContextMenuSelected
-                && selectedResult is not null
+            if (selectedResult is not null
                 && selectedPluginId is not null
                 && _enabledResultHotkeys.TryGetValue(selectedPluginId, out var pluginMap)
                 && pluginMap.TryGetValue(pressedHotkey, out RegisteredHotkey? resultEntry))

@@ -86,7 +86,7 @@ public record Result
     /// </summary>
     /// <remarks>
     /// If the result of the function is <see langword="true"/>, Flow Launcher's window will be hidden
-    /// and the selection will be recorded for result ranking (unless executed from a context menu).
+    /// and the selection will be recorded for result ranking.
     /// Returning <see langword="false"/> keeps the window open and does not update the selected count
     /// (e.g., for folder/category navigation or failed actions).
     /// </remarks>
@@ -97,7 +97,7 @@ public record Result
     /// </summary>
     /// <remarks>
     /// If the result of the function is <see langword="true"/>, Flow Launcher's window will be hidden
-    /// and the selection will be recorded for result ranking (unless executed from a context menu).
+    /// and the selection will be recorded for result ranking.
     /// Returning <see langword="false"/> keeps the window open and does not update the selected count
     /// (e.g., for folder/category navigation or failed actions).
     /// </remarks>
@@ -128,11 +128,6 @@ public record Result
         (HotkeyActions ??= new(StringComparer.Ordinal))[hotkeyId] = new ResultHotkeyHandler(asyncAction);
         return this;
     }
-
-    /// <summary>
-    /// Optional hotkey associated with this result (e.g., on context menu items) to render as a shortcut badge.
-    /// </summary>
-    public HotkeyInfo? Hotkey { get; set; }
 
     /// <summary>
     /// Priority of the current result.
