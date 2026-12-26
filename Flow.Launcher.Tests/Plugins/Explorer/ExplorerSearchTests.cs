@@ -1,7 +1,10 @@
+using System.Globalization;
 using Flow.Launcher.Core.Text;
+using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.Plugin.Explorer;
 using Flow.Launcher.Plugin.Explorer.Search;
 using Flow.Launcher.Plugin.Explorer.Search.DirectoryInfo;
+using Flow.Launcher.Plugin.Explorer.Views;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.Tests.TestUtilities;
@@ -208,5 +211,111 @@ public sealed class ExplorerSearchTests : IDisposable
     public void IsEnvironmentVariableSearch_RejectsPathsWithForwardOrBackSlashes(string input, bool expected)
     {
         Assert.Equal(expected, EnvironmentVariables.IsEnvironmentVariableSearch(input));
+    }
+
+    [Fact]
+    public void GetEnvironmentStringPathSuggestions_HandlesExactPartialAndUnmatchedClosedPercent()
+    {
+        var context = TestFactory.CreateInitContext();
+        var resultManager = new ResultManager(new Plugin.Explorer.Settings(), context);
+        Dictionary<string, string> envPaths = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["APPDATA"] = @"C:\Users\Alice\AppData\Roaming\",
+            ["TEMP"] = @"C:\Users\Alice\AppData\Local\Temp\",
+            ["WINDIR"] = @"C:\Windows\"
+        };
+
+        // Exact match (case-insensitive)
+        List<Result> exact = EnvironmentVariables.GetEnvironmentStringPathSuggestions(
+            "%appdata%", envPaths, resultManager, _matcher);
+        Result exactResult = Assert.Single(exact);
+        Assert.Equal(@"C:\Users\Alice\AppData\Roaming\", exactResult.SubTitle);
+
+        // Closed % that is NOT an exact key must still fuzzy-search the full inner term (not drop its first char)
+        List<Result> closedPartial = EnvironmentVariables.GetEnvironmentStringPathSuggestions(
+            "%APP%", envPaths, resultManager, _matcher);
+        Result closedPartialResult = Assert.Single(closedPartial);
+        Assert.Equal("%APPDATA%", closedPartialResult.Title);
+
+        // Single-char closed % must not collapse to empty and return all entries
+        List<Result> singleCharClosed = EnvironmentVariables.GetEnvironmentStringPathSuggestions(
+            "%z%", envPaths, resultManager, _matcher);
+        Assert.Empty(singleCharClosed);
+
+        // Bare "%" returns all entries with AddSelectedCount = false
+        List<Result> all = EnvironmentVariables.GetEnvironmentStringPathSuggestions(
+            "%", envPaths, resultManager, _matcher);
+        Assert.Equal(3, all.Count);
+        Assert.All(all, r => Assert.False(r.AddSelectedCount));
+    }
+
+    [Fact]
+    public void ToReadableSize_FormatsExactUnitBoundaries()
+    {
+        string one = 1.0.ToString("F2", CultureInfo.CurrentCulture);
+
+        Assert.Equal("0 B", ResultManager.ToReadableSize(0));
+        Assert.Equal("1023 B", ResultManager.ToReadableSize(1023));
+        Assert.Equal($"{one} KB", ResultManager.ToReadableSize(1024));
+        Assert.Equal($"{one} MB", ResultManager.ToReadableSize(1024L * 1024));
+        Assert.Equal($"{one} GB", ResultManager.ToReadableSize(1024L * 1024 * 1024));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\Alice\notes.txt", "notes.txt")]
+    [InlineData(@"C:\Users\Alice", "Alice")]
+    [InlineData(@"C:\Users\Alice\", "Alice")]
+    [InlineData(@"C:\", @"C:\")]
+    public void GetDisplayName_HandlesTrailingSeparatorsAndDriveRoots(string path, string expected)
+    {
+        Assert.Equal(expected, ResultManager.GetDisplayName(path));
+    }
+
+    [Fact]
+    public void GetFileAge_HandlesSingularDayAndMonthYearBoundaries()
+    {
+        DateTime now = new(2026, 12, 1, 12, 0, 0);
+
+        Assert.Equal("Today", PreviewPanel.GetFileAge(new DateTime(2026, 12, 1, 8, 0, 0), now));
+        Assert.Equal("1 day ago", PreviewPanel.GetFileAge(new DateTime(2026, 11, 30, 8, 0, 0), now));
+        Assert.Equal("5 days ago", PreviewPanel.GetFileAge(new DateTime(2026, 11, 26, 8, 0, 0), now));
+
+        // 30 days within the same calendar month must not produce "0 months ago"
+        Assert.Equal("1 month ago", PreviewPanel.GetFileAge(new DateTime(2026, 1, 1, 0, 0, 0), new DateTime(2026, 1, 31, 12, 0, 0)));
+
+        // 351 days across a year boundary must produce "11 months ago", not "0 years ago"
+        Assert.Equal("11 months ago", PreviewPanel.GetFileAge(new DateTime(2025, 12, 15, 0, 0, 0), now));
+        Assert.Equal("1 year ago", PreviewPanel.GetFileAge(new DateTime(2025, 12, 1, 0, 0, 0), now));
+        Assert.Equal("2 years ago", PreviewPanel.GetFileAge(new DateTime(2024, 12, 1, 0, 0, 0), now));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\Alice\notes.txt", @"C:\Users\Alice", "notes.txt")]
+    [InlineData(@"C:\Users\Alice", @"C:\Users", "Alice")]
+    [InlineData(@"C:\Users\Alice\", @"C:\Users", "Alice")]
+    public void ShellContextMenu_TrySplitPath_SplitsFilesAndFolders(string input, string expectedParent, string expectedName)
+    {
+        Assert.True(ShellContextMenu.TrySplitPath(input, out string? parent, out string? name));
+        Assert.Equal(expectedParent, parent);
+        Assert.Equal(expectedName, name);
+    }
+
+    [Theory]
+    [InlineData(@"C:\")]
+    [InlineData("C:")]
+    public void ShellContextMenu_TrySplitPath_ResolvesDriveRootsUnderMyComputer(string input)
+    {
+        Assert.True(ShellContextMenu.TrySplitPath(input, out string? parent, out string? name));
+        Assert.StartsWith("::{", parent);
+        Assert.Equal(@"C:\", name);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(@"\\server\share")]
+    public void ShellContextMenu_TrySplitPath_RejectsEmptyAndUncRoots(string input)
+    {
+        Assert.False(ShellContextMenu.TrySplitPath(input, out _, out _));
     }
 }

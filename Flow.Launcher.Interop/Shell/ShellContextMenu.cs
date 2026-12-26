@@ -1,4 +1,5 @@
-﻿using System.Drawing;
+﻿using System.Diagnostics.CodeAnalysis;
+using System.Drawing;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -32,86 +33,39 @@ public static class ShellContextMenu
     public static bool UseSystemBackdrop { get; set; } = true;
 
     /// <summary>
-    /// Shows the Windows Explorer shell context menu for the given files.
+    /// Shows the Windows Explorer shell context menu for the given file, directory, or drive path.
     /// </summary>
     /// <remarks>
-    /// It's recommended to call this from an STA thread.
+    /// Must be called from an STA thread.
     /// <para/>
     /// Note that Windows disables third-party extensions when the app is running as admin.
     /// </remarks>
-    /// <param name="files">Files to show context menu for (must be in the same directory)</param>
+    /// <param name="path">Path to the file, directory, or drive to show the context menu for</param>
     /// <param name="screenPoint">Screen coordinates where to show the menu</param>
     /// <param name="showExtendedMenu">Whether to show the extended context menu</param>
-    public static void ShowContextMenu(FileInfo[] files, Point screenPoint, bool showExtendedMenu)
+    public static unsafe void ShowContextMenu(string path, Point screenPoint, bool showExtendedMenu)
     {
-        if (files.Length == 0)
-            return;
-
-        ShowContextMenu(files[0].DirectoryName, files, static fi => fi.Name, screenPoint, showExtendedMenu);
-    }
-
-    /// <summary>
-    /// Shows the Windows Explorer shell context menu for the given directories.
-    /// </summary>
-    /// <remarks>
-    /// It's recommended to call this from an STA thread.
-    /// <para/>
-    /// Note that Windows disables third-party extensions when the app is running as admin.
-    /// </remarks>
-    /// <param name="directories">Directories to show context menu for (must have the same parent)</param>
-    /// <param name="screenPoint">Screen coordinates where to show the menu</param>
-    /// <param name="showExtendedMenu">Whether to show the extended context menu</param>
-    public static void ShowContextMenu(DirectoryInfo[] directories, Point screenPoint, bool showExtendedMenu)
-    {
-        if (directories.Length == 0)
-            return;
-
-        ShowContextMenu(directories[0].Parent?.FullName, directories, static di => di.Name, screenPoint, showExtendedMenu);
-    }
-
-    /// <summary>
-    /// Shows the Windows Explorer shell context menu for the given drives.
-    /// </summary>
-    /// <remarks>
-    /// It's recommended to call this from an STA thread.
-    /// <para/>
-    /// Note that Windows disables third-party extensions when the app is running as admin.
-    /// </remarks>
-    /// <param name="drives">Drives to show context menu for</param>
-    /// <param name="screenPoint">Screen coordinates where to show the menu</param>
-    /// <param name="showExtendedMenu">Whether to show the extended context menu</param>
-    public static void ShowContextMenu(DriveInfo[] drives, Point screenPoint, bool showExtendedMenu)
-    {
-        if (drives.Length == 0)
-            return;
-
-        string myComputerPath = $"::{PInvoke.CLSID_MyComputer:B}";
-        ShowContextMenu(myComputerPath, drives, static drive => drive.Name, screenPoint, showExtendedMenu);
-    }
-
-    private static unsafe void ShowContextMenu<T>(
-        string? parentPath, T[] items, Func<T, string> getName, Point screenPoint, bool showExtendedMenu)
-    {
-        if (items.Length == 0)
+        if (!TrySplitPath(path, out string? parentPath, out string? itemName))
             return;
 
         // Prevent multiple context menus from being opened simultaneously since it could cause issues
         if (Interlocked.CompareExchange(ref _contextMenuInvocationActive, 1, 0) != 0)
             return;
 
-        IShellFolder? desktopFolder = null;
-        IShellFolder? parentFolder = null;
-        IContextMenu? contextMenu = null;
-        IntPtr[]? pidls = null;
-        string? parentFolderPath = null;
+        ITEMIDLIST* pidl = null;
         HMENU menu = default;
 
         try
         {
-            pidls = GetPIDLs(
-                ref desktopFolder, ref parentFolder, ref parentFolderPath, parentPath, items, getName);
-            if (pidls is null || parentFolder is null ||
-                !TryGetContextMenu(parentFolder, pidls, out contextMenu))
+            if (!TryGetParentFolder(parentPath, out IShellFolder? parentFolder, out string? parentFolderPath)
+                || !TryParseChildPidl(parentFolder, itemName, out pidl)
+                || !TryGetContextMenu(parentFolder, pidl, out IContextMenu? contextMenu))
+            {
+                return;
+            }
+
+            HWND ownerWindow = PInvoke.GetForegroundWindow();
+            if (ownerWindow.IsNull)
                 return;
 
             menu = PInvoke.CreatePopupMenu();
@@ -120,11 +74,10 @@ public static class ShellContextMenu
             if (showExtendedMenu)
                 flags |= PInvoke.CMF_EXTENDEDVERBS;
 
-            contextMenu!.QueryContextMenu(menu, 0, CMD_FIRST, CMD_LAST, flags)
+            contextMenu.QueryContextMenu(menu, 0, CMD_FIRST, CMD_LAST, flags)
                 .ThrowOnFailure();
 
             // Use the foreground window as owner for the popup menu
-            HWND ownerWindow = PInvoke.GetForegroundWindow();
             IContextMenu2? contextMenu2 = contextMenu as IContextMenu2;
             IContextMenu3? contextMenu3 = contextMenu as IContextMenu3;
             HwndSource? ownerSource = HwndSource.FromHwnd((nint)ownerWindow);
@@ -169,7 +122,7 @@ public static class ShellContextMenu
             }
 
             if (selectedCmd != 0)
-                InvokeCommand(contextMenu, selectedCmd, parentFolderPath!, screenPoint, ownerWindow);
+                InvokeCommand(contextMenu, selectedCmd, parentFolderPath, screenPoint, ownerWindow);
         }
         finally
         {
@@ -178,14 +131,51 @@ public static class ShellContextMenu
                 if (menu != HMENU.Null)
                     PInvoke.DestroyMenu(menu);
 
-                if (pidls is not null)
-                    FreePIDLs(pidls, pidls.Length);
+                if (pidl is not null)
+                    PInvoke.CoTaskMemFree(pidl);
             }
             finally
             {
                 Interlocked.Exchange(ref _contextMenuInvocationActive, 0);
             }
         }
+    }
+
+    internal static bool TrySplitPath(
+        string? path,
+        [NotNullWhen(true)] out string? parentPath,
+        [NotNullWhen(true)] out string? itemName)
+    {
+        parentPath = null;
+        itemName = null;
+
+        if (string.IsNullOrWhiteSpace(path))
+            return false;
+
+        string trimmed = Path.TrimEndingDirectorySeparator(path);
+        string? dir = Path.GetDirectoryName(trimmed);
+        if (dir is not null)
+        {
+            string name = Path.GetFileName(trimmed);
+            if (string.IsNullOrEmpty(name))
+                return false;
+
+            parentPath = dir;
+            itemName = name;
+            return true;
+        }
+
+        // Drive root such as "C:\" or "C:"
+        if (trimmed.Length >= 2 && trimmed[1] == ':' && char.IsAsciiLetter(trimmed[0]))
+        {
+            parentPath = $"::{PInvoke.CLSID_MyComputer:B}";
+            itemName = trimmed.EndsWith(Path.DirectorySeparatorChar)
+                ? trimmed
+                : trimmed + Path.DirectorySeparatorChar;
+            return true;
+        }
+
+        return false;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
@@ -255,27 +245,25 @@ public static class ShellContextMenu
     }
 
     private static unsafe bool TryGetContextMenu(
-        IShellFolder parentFolder, IntPtr[] pidls, out IContextMenu? contextMenu)
+        IShellFolder parentFolder, ITEMIDLIST* pidl, [NotNullWhen(true)] out IContextMenu? contextMenu)
     {
         contextMenu = null;
         try
         {
-            fixed (IntPtr* pPIDLs = pidls)
-            {
-                Guid iid = typeof(IContextMenu).GUID;
-                parentFolder.GetUIObjectOf(
-                    HWND.Null,
-                    (uint)pidls.Length,
-                    (ITEMIDLIST**)pPIDLs,
-                    &iid,
-                    null,
-                    out object result).ThrowOnFailure();
+            ITEMIDLIST* pidlCopy = pidl;
+            Guid iid = typeof(IContextMenu).GUID;
+            parentFolder.GetUIObjectOf(
+                HWND.Null,
+                1,
+                &pidlCopy,
+                &iid,
+                null,
+                out object result).ThrowOnFailure();
 
-                if (result is IContextMenu resultContextMenu)
-                {
-                    contextMenu = resultContextMenu;
-                    return true;
-                }
+            if (result is IContextMenu resultContextMenu)
+            {
+                contextMenu = resultContextMenu;
+                return true;
             }
         }
         catch
@@ -312,66 +300,41 @@ public static class ShellContextMenu
                 nShow = (int)SHOW_WINDOW_CMD.SW_SHOWNORMAL
             };
 
-            contextMenu.InvokeCommand((CMINVOKECOMMANDINFO*)&invoke).ThrowOnFailure();
+            HRESULT hr = contextMenu.InvokeCommand((CMINVOKECOMMANDINFO*)&invoke);
+            if (hr == PInvoke.HRESULT_FROM_WIN32(WIN32_ERROR.ERROR_CANCELLED) || hr == HRESULT.E_ABORT)
+                return;
+
+            hr.ThrowOnFailure();
         }
     }
 
-    private static unsafe IntPtr[]? GetPIDLs<T>(
-        ref IShellFolder? desktopFolder,
-        ref IShellFolder? parentFolder,
-        ref string? parentFolderPath,
-        string? parentPath,
-        T[] items,
-        Func<T, string> getName)
+    private static unsafe bool TryParseChildPidl(IShellFolder parentFolder, string name, out ITEMIDLIST* pidl)
     {
-        if (string.IsNullOrEmpty(parentPath)) return null;
-
-        if (!TryGetParentFolder(ref desktopFolder, ref parentFolder, ref parentFolderPath, parentPath))
-            return null;
-
-        var pidls = new IntPtr[items.Length];
-        int allocatedCount = 0;
-
-        try
+        pidl = null;
+        fixed (char* pName = name)
         {
-            for (int i = 0; i < items.Length; i++)
-            {
-                string name = getName(items[i]);
-                fixed (char* pName = name)
-                {
-                    uint attrs = 0;
-                    ITEMIDLIST* pidl = null;
-                    parentFolder!.ParseDisplayName(HWND.Null, null, pName, null, &pidl, ref attrs)
-                        .ThrowOnFailure();
+            uint attrs = 0;
+            ITEMIDLIST* parsedPidl = null;
+            parentFolder.ParseDisplayName(HWND.Null, null, pName, null, &parsedPidl, ref attrs)
+                .ThrowOnFailure();
 
-                    if (pidl == null)
-                    {
-                        FreePIDLs(pidls, allocatedCount);
-                        return null;
-                    }
-                    pidls[i] = (IntPtr)pidl;
-                    allocatedCount++;
-                }
-            }
+            if (parsedPidl is null)
+                return false;
 
-            return pidls;
-        }
-        catch
-        {
-            FreePIDLs(pidls, allocatedCount);
-            throw;
+            pidl = parsedPidl;
+            return true;
         }
     }
 
     private static unsafe bool TryGetParentFolder(
-        ref IShellFolder? desktopFolder,
-        ref IShellFolder? parentFolder,
-        ref string? parentFolderPath,
-        string folderPath)
+        string folderPath,
+        [NotNullWhen(true)] out IShellFolder? parentFolder,
+        [NotNullWhen(true)] out string? parentFolderPath)
     {
-        if (parentFolder is not null) return true;
+        parentFolder = null;
+        parentFolderPath = null;
 
-        IShellFolder desktop = GetDesktopFolder(ref desktopFolder);
+        PInvoke.SHGetDesktopFolder(out IShellFolder desktop).ThrowOnFailure();
 
         fixed (char* pPath = folderPath)
         {
@@ -380,13 +343,13 @@ public static class ShellContextMenu
 
             desktop.ParseDisplayName(HWND.Null, null, pPath, null, &pidl, ref attrs)
                 .ThrowOnFailure();
-            if (pidl == null) return false;
+            if (pidl is null)
+                return false;
 
             try
             {
-                // Get display name for the folder
                 STRRET strRet = default;
-                desktopFolder!.GetDisplayNameOf(pidl, SHGDNF.SHGDN_FORPARSING, &strRet)
+                desktop.GetDisplayNameOf(pidl, SHGDNF.SHGDN_FORPARSING, &strRet)
                     .ThrowOnFailure();
 
                 PWSTR pName = default;
@@ -397,11 +360,10 @@ public static class ShellContextMenu
                 }
                 finally
                 {
-                    if (pName.Value != null)
+                    if (pName.Value is not null)
                         PInvoke.CoTaskMemFree(pName.Value);
                 }
 
-                // Get IShellFolder for the parent
                 desktop.BindToObject(*pidl, null, out IShellFolder shellFolder)
                     .ThrowOnFailure();
                 parentFolder = shellFolder;
@@ -410,28 +372,6 @@ public static class ShellContextMenu
             finally
             {
                 PInvoke.CoTaskMemFree(pidl);
-            }
-        }
-    }
-
-    private static IShellFolder GetDesktopFolder(ref IShellFolder? desktopFolder)
-    {
-        if (desktopFolder is null)
-        {
-            PInvoke.SHGetDesktopFolder(out IShellFolder folder).ThrowOnFailure();
-            desktopFolder = folder;
-        }
-        return desktopFolder;
-    }
-
-    private static unsafe void FreePIDLs(IntPtr[] pidls, int count)
-    {
-        for (int i = 0; i < count; i++)
-        {
-            if (pidls[i] != IntPtr.Zero)
-            {
-                PInvoke.CoTaskMemFree(pidls[i].ToPointer());
-                pidls[i] = IntPtr.Zero;
             }
         }
     }

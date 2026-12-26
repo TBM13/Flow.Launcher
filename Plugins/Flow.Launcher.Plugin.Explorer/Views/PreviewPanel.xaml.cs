@@ -1,11 +1,9 @@
-﻿using System.ComponentModel;
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using System.IO.Enumeration;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Flow.Launcher.Plugin.Explorer.Search;
 using Flow.Launcher.PluginSDK.Plugins;
@@ -16,20 +14,27 @@ namespace Flow.Launcher.Plugin.Explorer.Views;
 [INotifyPropertyChanged]
 public partial class PreviewPanel : UserControl
 {
+    private static readonly EnumerationOptions FolderSizeOptions = new()
+    {
+        RecurseSubdirectories = true,
+        IgnoreInaccessible = true,
+        AttributesToSkip = FileAttributes.ReparsePoint
+    };
+
     public string FilePath { get; }
     public string FileName { get; }
 
     [ObservableProperty]
-    private string _fileSize = "Unknown";
+    public partial string FileSize { get; set; } = "Unknown";
 
     [ObservableProperty]
-    private string _createdAt = "";
+    public partial string CreatedAt { get; set; } = "";
 
     [ObservableProperty]
-    private string _lastModifiedAt = "";
+    public partial string LastModifiedAt { get; set; } = "";
 
     [ObservableProperty]
-    private ImageSource _previewImage = new BitmapImage();
+    public partial ImageSource? PreviewImage { get; set; }
 
     private readonly Settings _settings;
     private readonly PluginInitContext _context;
@@ -60,7 +65,7 @@ public partial class PreviewPanel : UserControl
         _settings = settings;
         _context = context;
         FilePath = filePath;
-        FileName = Path.GetFileName(filePath);
+        FileName = ResultManager.GetDisplayName(filePath);
         _gifUri = TryResolveGifUri(filePath, type);
 
         InitializeComponent();
@@ -89,8 +94,7 @@ public partial class PreviewPanel : UserControl
         CancellationTokenSource? cts = Interlocked.Exchange(ref _folderSizeCts, null);
         if (cts is not null)
         {
-            try { cts.Cancel(); } catch { }
-            cts.Dispose();
+            try { cts.Cancel(); } catch (ObjectDisposedException) { }
         }
     }
 
@@ -164,15 +168,24 @@ public partial class PreviewPanel : UserControl
             {
                 CancellationTokenSource cts = new(TimeSpan.FromSeconds(3));
                 _folderSizeCts = cts;
-                CancellationToken token = cts.Token;
-
-                _ = Task.Run(() =>
-                {
-                    string sizeText = GetFolderSize(filePath, token);
-                    if (!token.IsCancellationRequested)
-                        FileSize = sizeText;
-                }, token);
+                _ = LoadFolderSizeAsync(filePath, cts);
             }
+        }
+    }
+
+    private async Task LoadFolderSizeAsync(string filePath, CancellationTokenSource cts)
+    {
+        try
+        {
+            CancellationToken token = cts.Token;
+            string sizeText = await Task.Run(() => GetFolderSize(filePath, token));
+            if (!token.IsCancellationRequested)
+                FileSize = sizeText;
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _folderSizeCts, null, cts);
+            cts.Dispose();
         }
     }
 
@@ -254,7 +267,7 @@ public partial class PreviewPanel : UserControl
 
         try
         {
-            if (!Path.GetExtension(filePath).Equals(".gif", StringComparison.OrdinalIgnoreCase))
+            if (!filePath.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
                 return null;
 
             if (!File.Exists(filePath))
@@ -272,7 +285,7 @@ public partial class PreviewPanel : UserControl
     {
         try
         {
-            PreviewImage = await _context.ImageLoader.LoadAsync(FilePath, true).ConfigureAwait(false);
+            PreviewImage = await _context.ImageLoader.LoadAsync(FilePath, true);
         }
         catch (Exception e)
         {
@@ -284,13 +297,6 @@ public partial class PreviewPanel : UserControl
     {
         try
         {
-            EnumerationOptions options = new()
-            {
-                RecurseSubdirectories = true,
-                IgnoreInaccessible = true,
-                AttributesToSkip = FileAttributes.ReparsePoint
-            };
-
             FileSystemEnumerable<long> sizes = new(
                 folderPath,
                 (ref FileSystemEntry entry) =>
@@ -298,7 +304,7 @@ public partial class PreviewPanel : UserControl
                     token.ThrowIfCancellationRequested();
                     return entry.IsDirectory ? 0L : entry.Length;
                 },
-                options);
+                FolderSizeOptions);
 
             long total = 0;
             foreach (long fileLength in sizes)
@@ -328,25 +334,29 @@ public partial class PreviewPanel : UserControl
     }
 
     private static string GetFileAge(DateTime fileDateTime)
+        => GetFileAge(fileDateTime, DateTime.Now);
+
+    internal static string GetFileAge(DateTime fileDateTime, DateTime now)
     {
-        var now = DateTime.Now;
-        var difference = now - fileDateTime;
+        TimeSpan difference = now - fileDateTime;
 
         if (difference.TotalDays < 1)
             return "Today";
-        if (difference.TotalDays < 30)
-            return $"{(int)difference.TotalDays} days ago";
 
-        var monthsDiff = (now.Year - fileDateTime.Year) * 12 + now.Month - fileDateTime.Month;
-        if (monthsDiff == 1)
+        int days = (int)difference.TotalDays;
+        if (days < 30)
+            return days == 1 ? "1 day ago" : $"{days} days ago";
+
+        int monthsDiff = (now.Year - fileDateTime.Year) * 12 + now.Month - fileDateTime.Month;
+        if (now.Day < fileDateTime.Day)
+            monthsDiff--;
+
+        if (monthsDiff <= 1)
             return "1 month ago";
         if (monthsDiff < 12)
             return $"{monthsDiff} months ago";
 
-        var yearsDiff = now.Year - fileDateTime.Year;
-        if (now.Month < fileDateTime.Month || (now.Month == fileDateTime.Month && now.Day < fileDateTime.Day))
-            yearsDiff--;
-
+        int yearsDiff = monthsDiff / 12;
         return yearsDiff == 1 ? "1 year ago" : $"{yearsDiff} years ago";
     }
 }

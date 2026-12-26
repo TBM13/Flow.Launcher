@@ -20,10 +20,10 @@ public static class EnvironmentVariables
                 && EnvStringPaths.Count > 0;
     }
 
-    public static bool HasEnvironmentVar(string search)
+    public static bool HasEnvironmentVar(ReadOnlySpan<char> search)
     {
         // Fast reject: most queries don't contain '%'
-        if (string.IsNullOrEmpty(search) || !search.Contains('%'))
+        if (search.IsEmpty || !search.Contains('%'))
             return false;
 
         // "c:\foo %appdata%\" returns false
@@ -51,7 +51,7 @@ public static class EnvironmentVariables
 
     private static SortedDictionary<string, string> LoadEnvironmentStringPaths()
     {
-        SortedDictionary<string, string> dic = new(StringComparer.InvariantCultureIgnoreCase);
+        SortedDictionary<string, string> dic = new(StringComparer.OrdinalIgnoreCase);
         string homedrive = Environment.GetEnvironmentVariable("HOMEDRIVE") ?? "C:\\";
 
         if (!homedrive.EndsWith('\\'))
@@ -59,22 +59,33 @@ public static class EnvironmentVariables
 
         foreach (DictionaryEntry special in Environment.GetEnvironmentVariables())
         {
-            var path = special.Value!.ToString()!;
-            // we add a trailing slash to the path to make sure drive paths become valid absolute paths.
-            // for example, if %systemdrive% is C: we turn it to C:\
-            if (!path.EndsWith('\\'))
-                path += '\\';
+            if (special.Key is not string key || special.Value is not string rawPath || string.IsNullOrWhiteSpace(rawPath))
+                continue;
 
-            // if we don't have an absolute path, we use Path.GetFullPath to get one.
-            // for example, if %homepath% is \Users\John we turn it to C:\Users\John
-            // Add basepath for GetFullPath() to parse %HOMEPATH% correctly
-            path = Path.IsPathFullyQualified(path) ? path : Path.GetFullPath(path, homedrive);
+            string path = rawPath.EndsWith('\\') ? rawPath : rawPath + '\\';
+
+            // Only rooted values (e.g. "C:\Windows", "C:", or drive-relative "\Users\John" like %HOMEPATH%)
+            // can resolve to directory paths; skip non-path variables such as counts or hostnames.
+            if (!Path.IsPathRooted(path))
+                continue;
+
+            if (!Path.IsPathFullyQualified(path))
+            {
+                try
+                {
+                    path = Path.GetFullPath(path, homedrive);
+                }
+                catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+                {
+                    continue;
+                }
+            }
 
             if (Directory.Exists(path))
             {
-                // Variables are returned with a mixture of all upper/lower case. 
-                // Call ToUpper() to make the results look consistent
-                dic.Add(special.Key.ToString()!.ToUpper(), path);
+                // Variables are returned with a mixture of upper/lower case.
+                // Call ToUpperInvariant() to make the results look consistent.
+                dic.TryAdd(key.ToUpperInvariant(), path);
             }
         }
 
@@ -93,34 +104,28 @@ public static class EnvironmentVariables
         ResultManager resultManager,
         IStringMatcher matcher)
     {
-        var results = new List<Result>();
-        var search = querySearch;
+        bool hasClosingPercent = querySearch.Length > 1 && querySearch.EndsWith('%');
+        string search = hasClosingPercent
+            ? querySearch[1..^1]
+            : querySearch.Length > 1 ? querySearch[1..] : string.Empty;
 
-        if (querySearch.EndsWith('%') && search.Length > 1)
+        if (hasClosingPercent && envPaths.TryGetValue(search, out string? expandedPath))
         {
-            // query starts and ends with a %, find an exact match from env-string paths
-            search = querySearch.Substring(1, search.Length - 2);
-
-            if (envPaths.TryGetValue(search, out var expandedPath))
-            {
-                results.Add(resultManager.CreateFolderResult($"%{search}%", expandedPath, expandedPath));
-                return results;
-            }
+            return [resultManager.CreateFolderResult($"%{search}%", expandedPath, expandedPath)];
         }
 
-        bool isSearch = querySearch != "%";
-        search = isSearch ? search[1..] : "";
-
-        if (!isSearch || string.IsNullOrWhiteSpace(search))
+        if (string.IsNullOrWhiteSpace(search))
         {
-            foreach (var p in envPaths)
+            List<Result> allResults = new(envPaths.Count);
+            foreach (KeyValuePair<string, string> p in envPaths)
             {
-                results.Add(resultManager.CreateFolderResult($"%{p.Key}%", p.Value, p.Value, score: 0, addSelectedCount: false));
+                allResults.Add(resultManager.CreateFolderResult($"%{p.Key}%", p.Value, p.Value, score: 0, addSelectedCount: false));
             }
-            return results;
+            return allResults;
         }
 
-        foreach (var p in envPaths)
+        List<Result> results = [];
+        foreach (KeyValuePair<string, string> p in envPaths)
         {
             int score = matcher.FuzzySearch(search, p.Key);
             if (score > 0)

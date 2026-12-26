@@ -2,7 +2,6 @@
 using System.Globalization;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Flow.Launcher.PluginSDK.Plugins;
 
 namespace Flow.Launcher.Plugin.Explorer.ViewModels;
 
@@ -50,9 +49,9 @@ public partial class SettingsViewModel : ObservableObject
         => Settings.ShowCreatedDateInPreviewPanel || Settings.ShowModifiedDateInPreviewPanel;
 
     public Visibility PreviewPanelDateTimeChoicesVisibility
-        => Settings.ShowCreatedDateInPreviewPanel || Settings.ShowModifiedDateInPreviewPanel ? Visibility.Visible : Visibility.Collapsed;
+        => ShowPreviewPanelDateTimeChoices ? Visibility.Visible : Visibility.Collapsed;
 
-    public List<string> TimeFormatList { get; } =
+    private static readonly string[] _timeFormatList =
     [
         "h:mm",
         "hh:mm",
@@ -66,7 +65,7 @@ public partial class SettingsViewModel : ObservableObject
         "HH:mm:ss"
     ];
 
-    public List<string> DateFormatList { get; } =
+    private static readonly string[] _dateFormatList =
     [
         "dd/MM/yyyy",
         "dd/MM/yyyy ddd",
@@ -99,5 +98,9 @@ public partial class SettingsViewModel : ObservableObject
         "yyyy-MMM-dd ddd",
         "yyyy-MMM-dd, dddd",
     ];
+
+    public IReadOnlyList<string> TimeFormatList => _timeFormatList;
+
+    public IReadOnlyList<string> DateFormatList => _dateFormatList;
     #endregion
 }

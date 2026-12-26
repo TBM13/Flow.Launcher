@@ -7,6 +7,9 @@ namespace Flow.Launcher.Plugin.Explorer.Search.DirectoryInfo;
 
 public static class DirectoryInfoSearch
 {
+    private static readonly EnumerationOptions ShallowOptions = new();
+    private static readonly EnumerationOptions RecursiveOptions = new() { RecurseSubdirectories = true };
+
     internal static IEnumerable<SearchResult> Search(
         string directoryPath,
         string searchPart,
@@ -25,11 +28,11 @@ public static class DirectoryInfoSearch
         if (trimmedSearch.StartsWith(Constants.RecursiveWildcard))
         {
             isRecursive = true;
-            string recursiveSearch = trimmedSearch[1..].ToString();
-            if (string.IsNullOrWhiteSpace(recursiveSearch))
+            ReadOnlySpan<char> recursiveSpan = trimmedSearch[1..].TrimStart();
+            if (recursiveSpan.IsEmpty)
                 return [];
 
-            return SearchRecursive(directoryPath, recursiveSearch, matcher, token, logger);
+            return SearchRecursive(directoryPath, recursiveSpan.ToString(), matcher, token, logger);
         }
 
         isRecursive = false;
@@ -45,10 +48,9 @@ public static class DirectoryInfoSearch
     {
         // Single-pass enumeration returning folders before files without scanning the directory twice
         List<SearchResult> files = [];
-        EnumerationOptions options = new();
 
         foreach (SearchResult result in EnumerateSinglePass(
-            directoryPath, options, searchTerm, matcher, token, logger))
+            directoryPath, ShallowOptions, searchTerm, matcher, token, logger))
         {
             if (result.Type == ResultType.Folder)
                 yield return result;
@@ -69,10 +71,7 @@ public static class DirectoryInfoSearch
         IStringMatcher matcher,
         CancellationToken token,
         Logger? logger)
-    {
-        EnumerationOptions options = new() { RecurseSubdirectories = true };
-        return EnumerateSinglePass(directoryPath, options, searchTerm, matcher, token, logger);
-    }
+        => EnumerateSinglePass(directoryPath, RecursiveOptions, searchTerm, matcher, token, logger);
 
     private static IEnumerable<SearchResult> EnumerateSinglePass(
         string directoryPath,
@@ -82,31 +81,30 @@ public static class DirectoryInfoSearch
         CancellationToken token,
         Logger? logger)
     {
-        IEnumerator<SearchResult?> enumerator;
+        IEnumerator<SearchResult> enumerator;
         try
         {
-            FileSystemEnumerable<SearchResult?> enumerable = new(
+            int matchedScore = 0;
+            FileSystemEnumerable<SearchResult> enumerable = new(
                 directoryPath,
-                (ref FileSystemEntry entry) =>
+                (ref FileSystemEntry entry) => new SearchResult
+                {
+                    FullPath = entry.ToFullPath(),
+                    Score = matchedScore,
+                    Type = entry.IsDirectory ? ResultType.Folder : ResultType.File
+                },
+                options)
+            {
+                ShouldIncludePredicate = (ref FileSystemEntry entry) =>
                 {
                     token.ThrowIfCancellationRequested();
+                    if (searchTerm is null || matcher is null)
+                        return true;
 
-                    int score = 0;
-                    if (searchTerm is not null && matcher is not null)
-                    {
-                        score = matcher.FuzzySearch(searchTerm, entry.FileName);
-                        if (score <= 0)
-                            return null;
-                    }
-
-                    return new SearchResult
-                    {
-                        FullPath = entry.ToFullPath(),
-                        Score = score,
-                        Type = entry.IsDirectory ? ResultType.Folder : ResultType.File
-                    };
-                },
-                options);
+                    matchedScore = matcher.FuzzySearch(searchTerm, entry.FileName);
+                    return matchedScore > 0;
+                }
+            };
 
             enumerator = enumerable.GetEnumerator();
         }
@@ -124,7 +122,7 @@ public static class DirectoryInfoSearch
         {
             while (true)
             {
-                SearchResult? current;
+                SearchResult current;
                 try
                 {
                     if (!enumerator.MoveNext())
@@ -142,9 +140,7 @@ public static class DirectoryInfoSearch
                     throw;
                 }
 
-                token.ThrowIfCancellationRequested();
-                if (current.HasValue)
-                    yield return current.Value;
+                yield return current;
             }
         }
     }

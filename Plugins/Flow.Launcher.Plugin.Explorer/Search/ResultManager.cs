@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Flow.Launcher.Interop.Files;
@@ -12,6 +13,7 @@ namespace Flow.Launcher.Plugin.Explorer.Search;
 
 public class ResultManager(Settings settings, PluginInitContext context)
 {
+    private const int ErrorCancelled = 1223;
     private static readonly string[] SizeUnits = ["B", "KB", "MB", "GB", "TB"];
 
     private readonly Settings _settings = settings;
@@ -62,35 +64,37 @@ public class ResultManager(Settings settings, PluginInitContext context)
         return result.Type switch
         {
             ResultType.Folder or ResultType.Volume =>
-                CreateFolderResult(Path.GetFileName(result.FullPath), isRecursive ? result.FullPath : string.Empty, result.FullPath, result.Score, addSelectedCount),
+                CreateFolderResult(
+                    GetDisplayName(result.FullPath),
+                    isRecursive ? result.FullPath : string.Empty,
+                    result.FullPath,
+                    result.Score,
+                    addSelectedCount),
             ResultType.File =>
                 CreateFileResult(result.FullPath, isRecursive, result.Score, addSelectedCount),
             _ => throw new ArgumentOutOfRangeException(null)
         };
     }
 
-    internal static void ShowNativeContextMenu(string path, ResultType type, Point showPosition, bool showExtendedmenu)
+    internal static string GetDisplayName(string path)
+    {
+        string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+        return string.IsNullOrEmpty(name) ? path : name;
+    }
+
+    internal void ShowNativeContextMenu(string path, Point showPosition, bool showExtendedMenu)
     {
         System.Drawing.Point point = new((int)showPosition.X, (int)showPosition.Y);
 
         Application.Current.Dispatcher.BeginInvoke(() =>
         {
-            switch (type)
+            try
             {
-                case ResultType.File:
-                    var fileInfo = new FileInfo[] { new(path) };
-                    ShellContextMenu.ShowContextMenu(fileInfo, point, showExtendedmenu);
-                    break;
-
-                case ResultType.Folder:
-                    var folderInfo = new System.IO.DirectoryInfo[] { new(path) };
-                    ShellContextMenu.ShowContextMenu(folderInfo, point, showExtendedmenu);
-                    break;
-
-                case ResultType.Volume:
-                    var driveInfo = new DriveInfo[] { new(path) };
-                    ShellContextMenu.ShowContextMenu(driveInfo, point, showExtendedmenu);
-                    break;
+                ShellContextMenu.ShowContextMenu(path, point, showExtendedMenu);
+            }
+            catch (Exception e)
+            {
+                _context.Logger.LogError(e, $"Failed to show native context menu for {path}");
             }
         });
     }
@@ -122,8 +126,7 @@ public class ResultManager(Settings settings, PluginInitContext context)
         string subtitle = string.Empty;
         try
         {
-            var driveLetter = path[..1].ToUpperInvariant();
-            DriveInfo drv = new(driveLetter);
+            DriveInfo drv = new(path);
             if (drv.IsReady)
             {
                 var freespace = ToReadableSize(drv.AvailableFreeSpace);
@@ -158,7 +161,7 @@ public class ResultManager(Settings settings, PluginInitContext context)
         int unitIndex = 0;
         double readableSize = bytes;
 
-        while (readableSize > 1024.0 && unitIndex < SizeUnits.Length - 1)
+        while (readableSize >= 1024.0 && unitIndex < SizeUnits.Length - 1)
         {
             readableSize /= 1024.0;
             unitIndex++;
@@ -236,6 +239,10 @@ public class ResultManager(Settings settings, PluginInitContext context)
             // useShellExecute is needed to open all types of files (e.g. .sln)
             ProcessHelper.StartProcess(
                 filePath, workingDirectory: workingDir, useShellExecute: true, verb: verb);
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == ErrorCancelled)
+        {
+            // User canceled UAC or shell prompt
         }
         catch (Exception e)
         {

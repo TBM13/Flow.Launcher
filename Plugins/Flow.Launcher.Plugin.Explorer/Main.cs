@@ -1,5 +1,4 @@
 ﻿using System.IO;
-using System.Runtime.CompilerServices;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Flow.Launcher.Interop.Shell;
@@ -101,11 +100,11 @@ public class Main : ISettingProvider, IPlugin, IContextMenu, IMagicQueryProvider
             Description = "Opens the extended Windows File Explorer context menu for the selected item.",
             DefaultHotkey = new(Key.Right, ModifierKeys.Shift),
             CanExecute = static r => r.ContextData is SearchResult,
-            OnHotkeyTriggered = static (r, c) =>
+            OnHotkeyTriggered = (r, c) =>
             {
                 if (r.ContextData is SearchResult sr)
                 {
-                    ResultManager.ShowNativeContextMenu(sr.FullPath, sr.Type, c.ResultPosition, showExtendedmenu: true);
+                    _resultManager.ShowNativeContextMenu(sr.FullPath, c.ResultPosition, showExtendedMenu: true);
                 }
 
                 return false;
@@ -118,21 +117,16 @@ public class Main : ISettingProvider, IPlugin, IContextMenu, IMagicQueryProvider
         // Show Explorer's native context menu
         if (selectedResult.ContextData is SearchResult record)
         {
-            ResultManager.ShowNativeContextMenu(
-                record.FullPath, record.Type, context.ResultPosition,
-                showExtendedmenu: false);
+            _resultManager.ShowNativeContextMenu(
+                record.FullPath, context.ResultPosition,
+                showExtendedMenu: false);
         }
 
         return [];
     }
 
-    public async IAsyncEnumerable<Result> QueryAsync(
-        Query query,
-        [EnumeratorCancellation] CancellationToken token)
-    {
-        await foreach (Result result in _searchManager.SearchAsync(query, token).ConfigureAwait(false))
-            yield return result;
-    }
+    public IAsyncEnumerable<Result> QueryAsync(Query query, CancellationToken token)
+        => _searchManager.SearchAsync(query, token);
 
     public string? GenerateMagicQuery()
     {
