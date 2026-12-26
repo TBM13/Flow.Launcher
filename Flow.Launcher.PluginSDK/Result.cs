@@ -1,3 +1,4 @@
+﻿using System.Windows;
 ﻿using System.Windows.Controls;
 using System.Windows.Media;
 using Flow.Launcher.PluginSDK.Hotkeys;
@@ -43,6 +44,12 @@ public record Result
     /// (when no text is selected in the query box). When set, takes precedence over <see cref="CopyText"/>.
     /// </summary>
     public Action? CopyAction { get; set; }
+
+    /// <summary>
+    /// Optional factory invoked when the user drags this result out of Flow Launcher's results list.
+    /// When set, takes precedence over dragging <see cref="CopyText"/> as a file path.
+    /// </summary>
+    public Func<DataObject?>? CreateDragData { get; set; }
 
     /// <summary>
     /// When the user presses the autocomplete hotkey on this result (TAB by default),

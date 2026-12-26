@@ -4,7 +4,9 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Flow.Launcher.Interop.Shell;
+using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
+using Flow.Launcher.PluginSDK.Logging;
 using Flow.Launcher.ViewModel;
 
 namespace Flow.Launcher.Controls;
@@ -12,7 +14,7 @@ namespace Flow.Launcher.Controls;
 public partial class ResultListBox
 {
     private Point _lastpos, _dragStart;
-    private string? _path;
+    private Result? _dragResult;
     private bool _mouseDownOnResult;
 
     public ScrollViewer? ScrollViewer { get; private set; }
@@ -146,21 +148,21 @@ public partial class ResultListBox
         if (Mouse.DirectlyOver is not FrameworkElement { DataContext: ResultViewModel vm })
         {
             _mouseDownOnResult = false;
-            _path = null;
+            _dragResult = null;
             return;
         }
 
         _mouseDownOnResult = true;
-        _path = vm.Result.CopyText;
+        _dragResult = vm.Result;
         _dragStart = e.GetPosition(null);
     }
 
     private void ResultList_MouseMove(object sender, MouseEventArgs e)
     {
-        if (e.LeftButton != MouseButtonState.Pressed || _path is null)
+        if (e.LeftButton != MouseButtonState.Pressed || _dragResult is null)
         {
             _dragStart = default;
-            _path = null;
+            _dragResult = null;
             return;
         }
 
@@ -170,21 +172,48 @@ public partial class ResultListBox
             && Math.Abs(diff.Y) < SystemParameters.MinimumVerticalDragDistance)
             return;
 
-        if (!Path.Exists(_path))
+        Result result = _dragResult;
+        _dragResult = null;
+
+        DataObject? data;
+        DragDropEffects effects;
+        if (result.CreateDragData is { } createDragData)
         {
-            _path = null;
-            return;
+            try
+            {
+                data = createDragData();
+            }
+            catch (Exception ex)
+            {
+                Ioc.Default.GetService<Logger<ResultListBox>>()?.LogError(ex, $"Failed to create drag data for result '{result.Title}'");
+                return;
+            }
+
+            if (data is null)
+                return;
+
+            effects = DragDropEffects.Copy;
+        }
+        else
+        {
+            string path = result.CopyText;
+            if (!Path.Exists(path))
+                return;
+
+            data = new DataObject(DataFormats.FileDrop, new[] { path });
+            effects = DragDropEffects.Move | DragDropEffects.Copy;
         }
 
         _mouseDownOnResult = false;
         Ioc.Default.GetService<ILauncherAPI>()?.HideMainWindow();
-        DataObject data = new(DataFormats.FileDrop, new[]
+        try
         {
-            _path
-        });
-
-        _path = null;
-        DragDrop.DoDragDrop((DependencyObject)sender, data, DragDropEffects.Move | DragDropEffects.Copy);
+            DragDrop.DoDragDrop((DependencyObject)sender, data, effects);
+        }
+        catch (Exception ex)
+        {
+            Ioc.Default.GetService<Logger<ResultListBox>>()?.LogError(ex, $"Drag-and-drop failed for result '{result.Title}'");
+        }
     }
 
     private void ResultListBox_OnPreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
@@ -201,6 +230,7 @@ public partial class ResultListBox
     {
         bool wasDownOnResult = _mouseDownOnResult;
         _mouseDownOnResult = false;
+        _dragResult = null;
 
         if (wasDownOnResult && Mouse.DirectlyOver is FrameworkElement { DataContext: ResultViewModel vm })
         {
