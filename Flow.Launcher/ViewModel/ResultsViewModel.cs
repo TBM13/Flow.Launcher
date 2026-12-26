@@ -2,7 +2,7 @@
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Flow.Launcher.Core.Settings;
-using Flow.Launcher.Helper;
+using Flow.Launcher.PluginSDK.Collections;
 
 namespace Flow.Launcher.ViewModel;
 

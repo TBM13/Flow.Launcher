@@ -1,15 +1,28 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
-using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.Hotkeys;
-using Flow.Launcher.PluginSDK.UI;
 
-namespace Flow.Launcher.Helper;
+namespace Flow.Launcher.PluginSDK.UI;
 
-internal static class ResultContextMenuHelper
+public static class ResultContextMenuHelper
 {
+    /// <summary>
+    /// <see cref="CustomPopupPlacementCallback"/> that horizontally centers the context menu on its
+    /// target container (accounting for the menu's measured width) and vertically aligns its top edge
+    /// to the vertical midpoint of the target.
+    /// </summary>
+    public static CustomPopupPlacement[] CenterOnTargetPlacement(
+        Size popupSize,
+        Size targetSize,
+        Point offset)
+    {
+        double x = (targetSize.Width - popupSize.Width) / 2;
+        double y = targetSize.Height / 2;
+        return [new CustomPopupPlacement(new Point(x, y), PopupPrimaryAxis.Horizontal)];
+    }
     public static void PopulateItems(
         ItemCollection target,
         IReadOnlyList<ContextMenuItem> items,
@@ -61,7 +74,9 @@ internal static class ResultContextMenuHelper
             ToolTipService.SetVerticalOffset(menuItem, -6);
         }
 
-        if (item.Hotkey is { Hotkey.IsValid: true } hotkeyInfo)
+        if (!string.IsNullOrEmpty(item.InputGestureText))
+            menuItem.InputGestureText = item.InputGestureText;
+        else if (item.Hotkey is { Hotkey.IsValid: true } hotkeyInfo)
             menuItem.InputGestureText = hotkeyInfo.Hotkey.ToDisplayString();
 
         if (item.SubItems is { Count: > 0 } subItems)
@@ -160,6 +175,72 @@ internal static class ResultContextMenuHelper
 
                 return true;
             }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Handles Flow Launcher's configured navigation and dismissal hotkeys inside an open <see cref="ContextMenu"/>.
+    /// </summary>
+    public static bool HandlePreviewKeyDown(
+        ContextMenu menu,
+        KeyEventArgs e,
+        Func<string, Hotkey> getHotkey)
+    {
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key is Key.None or Key.ImeProcessed or Key.DeadCharProcessed || key.IsModifierKey())
+            return false;
+
+        Hotkey pressed = new(key, Keyboard.Modifiers);
+        bool isInSubmenu = Keyboard.FocusedElement is MenuItem focusedItem
+            && LogicalTreeHelper.GetParent(focusedItem) is MenuItem;
+
+        Hotkey hideMenuKey = getHotkey(CoreHotkeyIds.HideContextMenuId);
+        if (hideMenuKey.IsValid && pressed == hideMenuKey)
+        {
+            if (isInSubmenu && pressed == new Hotkey(Key.Left))
+                return false;
+
+            e.Handled = true;
+            menu.IsOpen = false;
+            return true;
+        }
+
+        Hotkey escapeKey = getHotkey(CoreHotkeyIds.EscapeId);
+        if (escapeKey.IsValid && pressed == escapeKey && pressed != new Hotkey(Key.Escape))
+        {
+            e.Handled = true;
+            menu.IsOpen = false;
+            return true;
+        }
+
+        ItemsControl activeMenu = isInSubmenu && Keyboard.FocusedElement is MenuItem subItem
+            ? (ItemsControl)LogicalTreeHelper.GetParent(subItem)
+            : menu;
+
+        Hotkey nextKey = getHotkey(CoreHotkeyIds.SelectNextResultId);
+        if (nextKey.IsValid && pressed == nextKey && pressed != new Hotkey(Key.Down))
+        {
+            e.Handled = true;
+            MoveFocus(activeMenu, +1);
+            return true;
+        }
+
+        Hotkey prevKey = getHotkey(CoreHotkeyIds.SelectPreviousResultId);
+        if (prevKey.IsValid && pressed == prevKey && pressed != new Hotkey(Key.Up))
+        {
+            e.Handled = true;
+            MoveFocus(activeMenu, -1);
+            return true;
+        }
+
+        Hotkey openKey = getHotkey(CoreHotkeyIds.OpenResultId);
+        if (openKey.IsValid && pressed == openKey && pressed != new Hotkey(Key.Return) && pressed != new Hotkey(Key.Space))
+        {
+            e.Handled = true;
+            InvokeFocusedItem(activeMenu);
+            return true;
         }
 
         return false;

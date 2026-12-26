@@ -16,6 +16,7 @@ using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Logging;
+using Flow.Launcher.PluginSDK.UI;
 using Flow.Launcher.ViewModel;
 using DataObject = System.Windows.DataObject;
 using Key = System.Windows.Input.Key;
@@ -419,13 +420,15 @@ public partial class MainWindow : Window
 
                 _openedResultContextMenuViaKeyboard = true;
                 _resultContextMenu.PlacementTarget = container;
-                _resultContextMenu.Placement = PlacementMode.Relative;
-                _resultContextMenu.HorizontalOffset = container.ActualWidth / 2;
-                _resultContextMenu.VerticalOffset = container.ActualHeight / 2;
+                _resultContextMenu.Placement = PlacementMode.Custom;
+                _resultContextMenu.CustomPopupPlacementCallback = ResultContextMenuHelper.CenterOnTargetPlacement;
+                _resultContextMenu.HorizontalOffset = 0;
+                _resultContextMenu.VerticalOffset = 0;
             }
             else if (clickRelativePoint is { } point)
             {
                 _openedResultContextMenuViaKeyboard = false;
+                _resultContextMenu.CustomPopupPlacementCallback = null;
                 _resultContextMenu.PlacementTarget = ResultListBox;
                 _resultContextMenu.Placement = PlacementMode.Relative;
                 _resultContextMenu.HorizontalOffset = point.X;
@@ -482,59 +485,10 @@ public partial class MainWindow : Window
 
     private void OnResultContextMenuPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (key is Key.None or Key.ImeProcessed or Key.DeadCharProcessed || key.IsModifierKey())
-            return;
-
-        Hotkey pressed = new(key, Keyboard.Modifiers);
-        bool isInSubmenu = Keyboard.FocusedElement is MenuItem focusedItem
-            && LogicalTreeHelper.GetParent(focusedItem) is MenuItem;
-
-        Hotkey hideMenuKey = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.HideContextMenuId).Hotkey;
-        if (hideMenuKey.IsValid && pressed == hideMenuKey)
-        {
-            if (isInSubmenu && pressed == new Hotkey(Key.Left))
-                return;
-
-            e.Handled = true;
-            _resultContextMenu.IsOpen = false;
-            return;
-        }
-
-        Hotkey escapeKey = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.EscapeId).Hotkey;
-        if (escapeKey.IsValid && pressed == escapeKey && pressed != new Hotkey(Key.Escape))
-        {
-            e.Handled = true;
-            _resultContextMenu.IsOpen = false;
-            return;
-        }
-
-        ItemsControl activeMenu = isInSubmenu && Keyboard.FocusedElement is MenuItem subItem
-            ? (ItemsControl)LogicalTreeHelper.GetParent(subItem)
-            : _resultContextMenu;
-
-        Hotkey nextKey = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.SelectNextResultId).Hotkey;
-        if (nextKey.IsValid && pressed == nextKey && pressed != new Hotkey(Key.Down))
-        {
-            e.Handled = true;
-            ResultContextMenuHelper.MoveFocus(activeMenu, +1);
-            return;
-        }
-
-        Hotkey prevKey = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.SelectPreviousResultId).Hotkey;
-        if (prevKey.IsValid && pressed == prevKey && pressed != new Hotkey(Key.Up))
-        {
-            e.Handled = true;
-            ResultContextMenuHelper.MoveFocus(activeMenu, -1);
-            return;
-        }
-
-        Hotkey openKey = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.OpenResultId).Hotkey;
-        if (openKey.IsValid && pressed == openKey && pressed != new Hotkey(Key.Return) && pressed != new Hotkey(Key.Space))
-        {
-            e.Handled = true;
-            ResultContextMenuHelper.InvokeFocusedItem(activeMenu);
-        }
+        ResultContextMenuHelper.HandlePreviewKeyDown(
+            _resultContextMenu,
+            e,
+            id => _hotkeyManager.GetHotkeyInformation(id).Hotkey);
     }
 
     private void OnResultContextMenuClosed(object sender, RoutedEventArgs e)

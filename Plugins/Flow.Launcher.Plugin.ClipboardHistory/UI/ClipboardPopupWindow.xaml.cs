@@ -5,13 +5,16 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using Flow.Launcher.Interop;
 using Flow.Launcher.Interop.Hardware;
 using Flow.Launcher.Plugin.ClipboardHistory.Core;
 using Flow.Launcher.Plugin.ClipboardHistory.Preview;
+using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Hotkeys;
+using Flow.Launcher.PluginSDK.UI;
 
 namespace Flow.Launcher.Plugin.ClipboardHistory.UI;
 
@@ -25,6 +28,7 @@ public partial class ClipboardPopupWindow : Window
 
     private readonly Func<IHotkeyAPI?> _getHotkeyApi;
     private readonly Func<ClipboardEntry, DataObject?> _createDragData;
+    private readonly ContextMenu _entryContextMenu;
     private HwndSource? _hwndSource;
     private ClipboardPreviewPanel? _activePreviewPanel;
     private bool _isArrowKeyPressed;
@@ -36,6 +40,7 @@ public partial class ClipboardPopupWindow : Window
     private Point _lastMousePos;
     private Point _dragStart;
     private ClipboardPopupItemViewModel? _dragCandidate;
+    private ClipboardPopupItemViewModel? _rightMouseDownItem;
 
     private bool IsInlinePreviewOpen => _activePreviewPanel is not null;
 
@@ -62,6 +67,7 @@ public partial class ClipboardPopupWindow : Window
         _createDragData = createDragData;
         DataContext = viewModel;
         InitializeComponent();
+        _entryContextMenu = (ContextMenu)FindResource("EntryContextMenu");
         WindowHelper.CloakUntilRendered(this);
 
         SetResourceReference(ThemeProbeBrushProperty, "TextFillColorPrimaryBrush");
@@ -173,11 +179,12 @@ public partial class ClipboardPopupWindow : Window
 
     public void HidePopup()
     {
+        CloseEntryContextMenu();
         CloseInlinePreview(restoreFocus: false);
         _isArrowKeyPressed = false;
-        _isContextMenuOpen = false;
         _mouseDownOnItem = false;
         _dragCandidate = null;
+        _rightMouseDownItem = null;
         ViewModel.IsPopupVisible = false;
         if (IsVisible)
             Hide();
@@ -255,6 +262,7 @@ public partial class ClipboardPopupWindow : Window
             return;
         }
 
+        CloseEntryContextMenu();
         CloseInlinePreview(restoreFocus: false);
         _hwndSource?.RemoveHook(WndProc);
         _hwndSource = null;
@@ -435,7 +443,7 @@ public partial class ClipboardPopupWindow : Window
 
     private void Window_PreviewMouseMove(object sender, MouseEventArgs e)
     {
-        if (_isArrowKeyPressed)
+        if (_isArrowKeyPressed || _isContextMenuOpen)
             e.Handled = true;
     }
 
@@ -615,6 +623,34 @@ public partial class ClipboardPopupWindow : Window
         _lastMousePos = Mouse.GetPosition(this);
     }
 
+    private void ListBoxItem_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement element)
+            return;
+
+        element.DataContextChanged -= ListBoxItem_DataContextChanged;
+        element.DataContextChanged += ListBoxItem_DataContextChanged;
+        LoadItemIcon(element);
+    }
+
+    private void ListBoxItem_Unloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement element)
+            element.DataContextChanged -= ListBoxItem_DataContextChanged;
+    }
+
+    private void ListBoxItem_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is FrameworkElement element)
+            LoadItemIcon(element);
+    }
+
+    private static void LoadItemIcon(FrameworkElement element)
+    {
+        if (element.DataContext is ClipboardPopupItemViewModel item)
+            _ = item.LoadFileIconAsync();
+    }
+
     private void ListBoxItem_MouseEnter(object sender, MouseEventArgs e)
     {
         _lastMousePos = e.GetPosition(this);
@@ -622,7 +658,7 @@ public partial class ClipboardPopupWindow : Window
 
     private void ListBoxItem_MouseMove(object sender, MouseEventArgs e)
     {
-        if (_isArrowKeyPressed)
+        if (_isArrowKeyPressed || _isContextMenuOpen)
             return;
 
         Point current = e.GetPosition(this);
@@ -719,13 +755,41 @@ public partial class ClipboardPopupWindow : Window
         }
     }
 
-    private void ListBoxItem_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    private void EntriesListBox_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
-        if (sender is ListBoxItem { DataContext: ClipboardPopupItemViewModel item })
+        // Suppress built-in descendant context menus (such as ScrollBar's default scroll menu)
+        e.Handled = true;
+    }
+
+    private void EntriesListBox_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        ClipboardPopupItemViewModel? item = FindPopupItemViewModel(e.OriginalSource as DependencyObject);
+        _rightMouseDownItem = item;
+        if (item is not null)
         {
             ViewModel.SelectedItem = item;
             ViewModel.SelectedIndex = ViewModel.Items.IndexOf(item);
         }
+
+        e.Handled = true;
+    }
+
+    private void EntriesListBox_PreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        ClipboardPopupItemViewModel? downItem = _rightMouseDownItem;
+        _rightMouseDownItem = null;
+        e.Handled = true;
+
+        if (downItem is null)
+            return;
+
+        ClipboardPopupItemViewModel? item = FindPopupItemViewModel(e.OriginalSource as DependencyObject);
+        if (item is null)
+            return;
+
+        ViewModel.SelectedItem = item;
+        ViewModel.SelectedIndex = ViewModel.Items.IndexOf(item);
+        OpenContextMenu(item, e.GetPosition(EntriesListBox), openedViaKeyboard: false);
     }
 
     private void ClearAllButton_Click(object sender, RoutedEventArgs e)
@@ -753,86 +817,158 @@ public partial class ClipboardPopupWindow : Window
         if (ViewModel.SelectedItem is not { } selected)
             return false;
 
-        EntriesListBox.ScrollIntoView(selected);
-        ListBoxItem? container = EntriesListBox.ItemContainerGenerator.ContainerFromItem(selected) as ListBoxItem;
-        if (container is null)
+        return OpenContextMenu(selected, clickRelativePoint: null, openedViaKeyboard: true);
+    }
+
+    private bool OpenContextMenu(
+        ClipboardPopupItemViewModel item,
+        Point? clickRelativePoint,
+        bool openedViaKeyboard)
+    {
+        string previewGesture = ResolveCoreHotkey(CoreHotkeyIds.TogglePreviewId, new Hotkey(Key.F1)).ToDisplayString();
+
+        ContextMenuItem[] menuItems =
+        [
+            new ContextMenuItem
+            {
+                Header = "Preview",
+                Glyph = "\uE890",
+                InputGestureText = previewGesture,
+                Action = _ =>
+                {
+                    OpenInlinePreview(item.Entry);
+                    return false;
+                }
+            },
+            new ContextMenuItem
+            {
+                Header = "Copy",
+                Glyph = "\uE8C8",
+                InputGestureText = "Ctrl+C",
+                Action = _ =>
+                {
+                    HidePopup();
+                    ViewModel.ActivateItem(item, copyOnly: true);
+                    return false;
+                }
+            },
+            ContextMenuItem.Separator,
+            new ContextMenuItem
+            {
+                Header = item.PinMenuHeader,
+                Glyph = item.IsPinned ? "\uE77A" : "\uE718",
+                InputGestureText = "Ctrl+P",
+                Action = _ =>
+                {
+                    ViewModel.TogglePin(item);
+                    return false;
+                }
+            },
+            new ContextMenuItem
+            {
+                Header = "Delete",
+                Glyph = "\uE74D",
+                InputGestureText = "Del",
+                Action = _ =>
+                {
+                    ViewModel.DeleteItem(item);
+                    return false;
+                }
+            }
+        ];
+
+        FontFamily? iconFontFamily = TryFindResource("MergedFluentIconsFontFamily") as FontFamily;
+        ResultContextMenuHelper.PopulateItems(
+            _entryContextMenu.Items,
+            menuItems,
+            static menuItem => _ = menuItem.ExecuteAsync(new ActionContext { ResultPosition = default }),
+            iconFontFamily);
+
+        if (_entryContextMenu.Items.Count == 0)
+            return false;
+
+        if (openedViaKeyboard)
         {
-            EntriesListBox.UpdateLayout();
-            container = EntriesListBox.ItemContainerGenerator.ContainerFromItem(selected) as ListBoxItem;
+            EntriesListBox.ScrollIntoView(item);
+            ListBoxItem? container = EntriesListBox.ItemContainerGenerator.ContainerFromItem(item) as ListBoxItem;
+            if (container is null)
+            {
+                EntriesListBox.UpdateLayout();
+                container = EntriesListBox.ItemContainerGenerator.ContainerFromItem(item) as ListBoxItem;
+            }
+
+            if (container is null)
+                return false;
+
+            _openedContextMenuViaKeyboard = true;
+            _entryContextMenu.PlacementTarget = container;
+            _entryContextMenu.Placement = PlacementMode.Custom;
+            _entryContextMenu.CustomPopupPlacementCallback = ResultContextMenuHelper.CenterOnTargetPlacement;
+            _entryContextMenu.HorizontalOffset = 0;
+            _entryContextMenu.VerticalOffset = 0;
+        }
+        else if (clickRelativePoint is { } point)
+        {
+            _openedContextMenuViaKeyboard = false;
+            _entryContextMenu.CustomPopupPlacementCallback = null;
+            _entryContextMenu.PlacementTarget = EntriesListBox;
+            _entryContextMenu.Placement = PlacementMode.Relative;
+            _entryContextMenu.HorizontalOffset = point.X;
+            _entryContextMenu.VerticalOffset = point.Y;
+        }
+        else
+        {
+            return false;
         }
 
-        if (container is null)
-            return false;
+        SyncStationaryMousePosition();
+        _isContextMenuOpen = true;
+        _entryContextMenu.IsOpen = true;
+        if (!_entryContextMenu.IsOpen)
+            _isContextMenuOpen = false;
 
-        ContextMenu? menu = FindDescendantContextMenu(container);
-        if (menu is null)
-            return false;
+        return _isContextMenuOpen;
+    }
 
-        _openedContextMenuViaKeyboard = true;
-        menu.PlacementTarget = container;
-        menu.Placement = PlacementMode.Right;
-        menu.IsOpen = true;
-        return true;
+    private void CloseEntryContextMenu()
+    {
+        if (_entryContextMenu.IsOpen)
+            _entryContextMenu.IsOpen = false;
+        _isContextMenuOpen = false;
+        _openedContextMenuViaKeyboard = false;
     }
 
     private void ItemContextMenu_Opened(object sender, RoutedEventArgs e)
     {
         _isContextMenuOpen = true;
 
-        if (sender is ContextMenu menu)
+        if (_openedContextMenuViaKeyboard)
         {
-            // Keep the Preview shortcut label synced with Flow Launcher's configured TogglePreview hotkey
-            string previewGesture = ResolveCoreHotkey(CoreHotkeyIds.TogglePreviewId, new Hotkey(Key.F1)).ToDisplayString();
-            foreach (object item in menu.Items)
-            {
-                if (item is MenuItem { Header: "Preview" } previewItem)
-                {
-                    previewItem.InputGestureText = previewGesture;
-                    break;
-                }
-            }
-
-            if (_openedContextMenuViaKeyboard)
-            {
-                _openedContextMenuViaKeyboard = false;
-                foreach (object item in menu.Items)
-                {
-                    if (item is MenuItem { IsEnabled: true } firstMenuItem)
-                    {
-                        firstMenuItem.Focus();
-                        break;
-                    }
-                }
-            }
+            _openedContextMenuViaKeyboard = false;
+            ResultContextMenuHelper.FocusFirstEnabledItem(_entryContextMenu);
         }
     }
 
     private void ItemContextMenu_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (key is Key.None or Key.ImeProcessed or Key.DeadCharProcessed || key.IsModifierKey())
-            return;
-
-        Hotkey pressed = new(key, Keyboard.Modifiers);
-        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.HideContextMenuId, new Hotkey(Key.Left))
-            || MatchesCoreHotkey(pressed, CoreHotkeyIds.EscapeId, new Hotkey(Key.Escape)))
-        {
-            e.Handled = true;
-            if (sender is ContextMenu menu)
-                menu.IsOpen = false;
-        }
+        ResultContextMenuHelper.HandlePreviewKeyDown(_entryContextMenu, e, ResolveCoreHotkeyForMenu);
     }
+
+    private Hotkey ResolveCoreHotkeyForMenu(string hotkeyId) => hotkeyId switch
+    {
+        CoreHotkeyIds.HideContextMenuId => ResolveCoreHotkey(hotkeyId, new Hotkey(Key.Left)),
+        CoreHotkeyIds.EscapeId => ResolveCoreHotkey(hotkeyId, new Hotkey(Key.Escape)),
+        CoreHotkeyIds.SelectNextResultId => ResolveCoreHotkey(hotkeyId, new Hotkey(Key.Down)),
+        CoreHotkeyIds.SelectPreviousResultId => ResolveCoreHotkey(hotkeyId, new Hotkey(Key.Up)),
+        CoreHotkeyIds.OpenResultId => ResolveCoreHotkey(hotkeyId, new Hotkey(Key.Return)),
+        _ => ResolveCoreHotkey(hotkeyId, default)
+    };
 
     private void ItemContextMenu_Closed(object sender, RoutedEventArgs e)
     {
+        SyncStationaryMousePosition();
         _isContextMenuOpen = false;
         _openedContextMenuViaKeyboard = false;
-
-        if (sender is ContextMenu menu)
-        {
-            menu.ClearValue(ContextMenu.PlacementProperty);
-            menu.ClearValue(ContextMenu.PlacementTargetProperty);
-        }
 
         if (!IsVisible)
             return;
@@ -843,44 +979,16 @@ public partial class ClipboardPopupWindow : Window
             FocusSearchBox();
     }
 
-    private void ContextMenuPreview_Click(object sender, RoutedEventArgs e)
+    private static ClipboardPopupItemViewModel? FindPopupItemViewModel(DependencyObject? source)
     {
-        if (sender is FrameworkElement { Tag: ClipboardPopupItemViewModel item })
-            OpenInlinePreview(item.Entry);
-    }
-
-    private void ContextMenuCopyOnly_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: ClipboardPopupItemViewModel item })
+        while (source is not null)
         {
-            HidePopup();
-            ViewModel.ActivateItem(item, copyOnly: true);
-        }
-    }
+            if (source is ListBoxItem { DataContext: ClipboardPopupItemViewModel item })
+                return item;
 
-    private void ContextMenuPin_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: ClipboardPopupItemViewModel item })
-            ViewModel.TogglePin(item);
-    }
-
-    private void ContextMenuDelete_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: ClipboardPopupItemViewModel item })
-            ViewModel.DeleteItem(item);
-    }
-
-    private static ContextMenu? FindDescendantContextMenu(DependencyObject root)
-    {
-        int count = VisualTreeHelper.GetChildrenCount(root);
-        for (int i = 0; i < count; i++)
-        {
-            DependencyObject child = VisualTreeHelper.GetChild(root, i);
-            if (child is FrameworkElement { ContextMenu: { } menu })
-                return menu;
-
-            if (FindDescendantContextMenu(child) is { } nested)
-                return nested;
+            source = source is Visual or Visual3D
+                ? VisualTreeHelper.GetParent(source)
+                : LogicalTreeHelper.GetParent(source);
         }
 
         return null;

@@ -1,9 +1,9 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
-namespace Flow.Launcher.Helper;
+namespace Flow.Launcher.PluginSDK.Collections;
 
 public class BulkObservableCollection<T> : ObservableCollection<T>
 {

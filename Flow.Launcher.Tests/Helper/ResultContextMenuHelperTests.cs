@@ -38,6 +38,13 @@ public class ResultContextMenuHelperTests
                     ToolTip = "Elevate",
                     Hotkey = hotkeyInfo
                 },
+                new ContextMenuItem
+                {
+                    Header = "Copy",
+                    Glyph = "\uE8C8",
+                    InputGestureText = "Ctrl+C",
+                    Hotkey = hotkeyInfo
+                },
                 ContextMenuItem.Separator,
                 ContextMenuItem.Separator,
                 new ContextMenuItem
@@ -55,15 +62,17 @@ public class ResultContextMenuHelperTests
 
             ResultContextMenuHelper.PopulateItems(menu.Items, items, item => invoked.Add(item.Header));
 
-            Assert.Equal(3, menu.Items.Count);
+            Assert.Equal(4, menu.Items.Count);
             MenuItem first = Assert.IsType<MenuItem>(menu.Items[0]);
-            Assert.IsType<Separator>(menu.Items[1]);
-            MenuItem parent = Assert.IsType<MenuItem>(menu.Items[2]);
+            MenuItem second = Assert.IsType<MenuItem>(menu.Items[1]);
+            Assert.IsType<Separator>(menu.Items[2]);
+            MenuItem parent = Assert.IsType<MenuItem>(menu.Items[3]);
 
             Assert.Equal("Run as administrator", first.Header);
             Assert.Equal("Elevate", first.ToolTip);
             Assert.Equal(PlacementMode.Right, ToolTipService.GetPlacement(first));
             Assert.Equal(hotkeyInfo.Hotkey.ToDisplayString(), first.InputGestureText);
+            Assert.Equal("Ctrl+C", second.InputGestureText);
             FontIcon firstIcon = Assert.IsType<FontIcon>(first.Icon);
             Assert.Equal("\uE7EF", firstIcon.Glyph);
 
@@ -147,9 +156,27 @@ public class ResultContextMenuHelperTests
                 Point expected2 = target.PointToScreen(new Point(150, 100));
                 Point actual2 = OpenAt(target, 150, 100);
 
-                // Keyboard open (center of child item container)
-                Point expected3 = childContainer.PointToScreen(new Point(childContainer.ActualWidth / 2, childContainer.ActualHeight / 2));
-                Point actual3 = OpenAt(childContainer, childContainer.ActualWidth / 2, childContainer.ActualHeight / 2);
+                // Keyboard open (horizontally centered on child container accounting for menu width, vertically at midpoint)
+                ResultContextMenuHelper.PopulateItems(
+                    menu.Items,
+                    [new ContextMenuItem { Header = "Keyboard Centered Item" }],
+                    static _ => { });
+                menu.PlacementTarget = childContainer;
+                menu.Placement = PlacementMode.Custom;
+                menu.CustomPopupPlacementCallback = ResultContextMenuHelper.CenterOnTargetPlacement;
+                menu.HorizontalOffset = 0;
+                menu.VerticalOffset = 0;
+                menu.IsOpen = true;
+                PumpDispatcher();
+
+                Point actual3 = menu.PointToScreen(new Point(0, 0));
+                double expectedCenteredX = childContainer.PointToScreen(
+                    new Point((childContainer.ActualWidth - menu.ActualWidth) / 2, 0)).X;
+                double expectedCenteredY = childContainer.PointToScreen(
+                    new Point(0, childContainer.ActualHeight / 2)).Y;
+                menu.IsOpen = false;
+                menu.CustomPopupPlacementCallback = null;
+                PumpDispatcher();
 
                 // Right-click 3 (back to list target)
                 Point expected4 = target.PointToScreen(new Point(80, 120));
@@ -159,8 +186,8 @@ public class ResultContextMenuHelperTests
                 Assert.InRange(Math.Abs(actual1.Y - expected1.Y), 0, 20);
                 Assert.InRange(Math.Abs(actual2.X - expected2.X), 0, 20);
                 Assert.InRange(Math.Abs(actual2.Y - expected2.Y), 0, 20);
-                Assert.InRange(Math.Abs(actual3.X - expected3.X), 0, 20);
-                Assert.InRange(Math.Abs(actual3.Y - expected3.Y), 0, 20);
+                Assert.InRange(Math.Abs(actual3.X - expectedCenteredX), 0, 20);
+                Assert.InRange(Math.Abs(actual3.Y - expectedCenteredY), 0, 20);
                 Assert.InRange(Math.Abs(actual4.X - expected4.X), 0, 20);
                 Assert.InRange(Math.Abs(actual4.Y - expected4.Y), 0, 20);
             }
@@ -172,6 +199,20 @@ public class ResultContextMenuHelperTests
                 Dispatcher.CurrentDispatcher.InvokeShutdown();
             }
         });
+    }
+
+    [Fact]
+    public void CenterOnTargetPlacement_CentersHorizontallyAndAlignsVerticallyToMidpoint()
+    {
+        CustomPopupPlacement[] placements = ResultContextMenuHelper.CenterOnTargetPlacement(
+            popupSize: new Size(180, 120),
+            targetSize: new Size(400, 58),
+            offset: default);
+
+        CustomPopupPlacement placement = Assert.Single(placements);
+        Assert.Equal(110, placement.Point.X);
+        Assert.Equal(29, placement.Point.Y);
+        Assert.Equal(PopupPrimaryAxis.Horizontal, placement.PrimaryAxis);
     }
 
     private static void PumpDispatcher()

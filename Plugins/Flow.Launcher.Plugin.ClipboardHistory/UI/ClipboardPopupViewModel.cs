@@ -1,8 +1,8 @@
-using System.Collections.ObjectModel;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Flow.Launcher.Plugin.ClipboardHistory.Core;
 using Flow.Launcher.PluginSDK.API;
+using Flow.Launcher.PluginSDK.Collections;
 
 namespace Flow.Launcher.Plugin.ClipboardHistory.UI;
 
@@ -13,8 +13,9 @@ public sealed partial class ClipboardPopupViewModel : ObservableObject
     private readonly ClipboardHistoryStore _store;
     private readonly Func<IStringMatcher?> _getStringMatcher;
     private readonly Action<ClipboardEntry, bool, nint> _onSelectEntry;
+    private readonly Func<IImageLoader?>? _getImageLoader;
 
-    public ObservableCollection<ClipboardPopupItemViewModel> Items { get; } = [];
+    public BulkObservableCollection<ClipboardPopupItemViewModel> Items { get; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSearchText))]
@@ -63,11 +64,13 @@ public sealed partial class ClipboardPopupViewModel : ObservableObject
     public ClipboardPopupViewModel(
         ClipboardHistoryStore store,
         Func<IStringMatcher?> getStringMatcher,
-        Action<ClipboardEntry, bool, nint> onSelectEntry)
+        Action<ClipboardEntry, bool, nint> onSelectEntry,
+        Func<IImageLoader?>? getImageLoader = null)
     {
         _store = store;
         _getStringMatcher = getStringMatcher;
         _onSelectEntry = onSelectEntry;
+        _getImageLoader = getImageLoader;
         _store.HistoryChanged += OnStoreHistoryChanged;
     }
 
@@ -96,10 +99,13 @@ public sealed partial class ClipboardPopupViewModel : ObservableObject
 
         IReadOnlyList<(ClipboardEntry Entry, int Score)> results = _store.Search(SearchText, _getStringMatcher());
         DateTimeOffset now = DateTimeOffset.Now;
+        IImageLoader? imageLoader = _getImageLoader?.Invoke();
 
-        Items.Clear();
-        foreach ((ClipboardEntry entry, _) in results)
-            Items.Add(new ClipboardPopupItemViewModel(entry, now));
+        ClipboardPopupItemViewModel[] newItems = new ClipboardPopupItemViewModel[results.Count];
+        for (int i = 0; i < results.Count; i++)
+            newItems[i] = new ClipboardPopupItemViewModel(results[i].Entry, now, imageLoader);
+
+        Items.ReplaceAll(newItems.AsSpan());
 
         HasItems = Items.Count > 0;
 

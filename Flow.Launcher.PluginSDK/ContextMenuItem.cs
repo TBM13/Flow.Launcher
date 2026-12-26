@@ -45,6 +45,12 @@ public sealed class ContextMenuItem
     public HotkeyInfo? Hotkey { get; init; }
 
     /// <summary>
+    /// Optional explicit input gesture text displayed on the menu item (e.g. "Ctrl+C").
+    /// When set, takes precedence over <see cref="Hotkey"/>.
+    /// </summary>
+    public string? InputGestureText { get; init; }
+
+    /// <summary>
     /// Whether the menu item can be invoked. Defaults to <see langword="true"/>.
     /// </summary>
     public bool IsEnabled { get; init; } = true;

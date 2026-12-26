@@ -285,6 +285,72 @@ public class ClipboardHistoryTests
     }
 
     [Fact]
+    public async Task PopupItemViewModel_LoadFileIconAsync_LoadsOnceAndKeepsFallbackOnAppIcon()
+    {
+        ImageSource expectedIcon = FakeImageLoader.CreateFrozenImage();
+        FakeImageLoader loader = new()
+        {
+            LoadHandler = (path, _) => ValueTask.FromResult(
+                path.EndsWith(".missing", StringComparison.Ordinal) ? Icons.App : expectedIcon)
+        };
+
+        ClipboardEntry filesEntry = ClipboardEntry.CreateFiles([@"C:\Temp\report.pdf", @"C:\Temp\notes.txt"]);
+        ClipboardPopupItemViewModel fileItem = new(filesEntry, DateTimeOffset.Now, loader);
+
+        Assert.Null(fileItem.FileIcon);
+        Assert.False(fileItem.HasFileIcon);
+        Assert.True(fileItem.ShowFallbackFileGlyph);
+
+        await fileItem.LoadFileIconAsync();
+        await fileItem.LoadFileIconAsync(); // idempotent
+
+        Assert.Same(expectedIcon, fileItem.FileIcon);
+        Assert.True(fileItem.HasFileIcon);
+        Assert.False(fileItem.ShowFallbackFileGlyph);
+        Assert.Single(loader.LoadRequests);
+        Assert.Equal((@"C:\Temp\report.pdf", false), loader.LoadRequests[0]);
+
+        // Fallback Icons.App leaves the crisp fallback glyph active
+        ClipboardEntry missingEntry = ClipboardEntry.CreateFiles([@"C:\Temp\deleted.missing"]);
+        ClipboardPopupItemViewModel missingItem = new(missingEntry, DateTimeOffset.Now, loader);
+        await missingItem.LoadFileIconAsync();
+        Assert.Null(missingItem.FileIcon);
+        Assert.True(missingItem.ShowFallbackFileGlyph);
+
+        // Non-file entries never invoke IImageLoader
+        int requestsBeforeText = loader.LoadRequests.Count;
+        ClipboardPopupItemViewModel textItem = new(ClipboardEntry.CreateText("hello"), DateTimeOffset.Now, loader);
+        await textItem.LoadFileIconAsync();
+        Assert.Equal(requestsBeforeText, loader.LoadRequests.Count);
+    }
+
+    [Fact]
+    public void PopupViewModel_RefreshItems_FiresSingleBulkResetNotification()
+    {
+        ClipboardHistoryStore store = new();
+        store.AddOrPromote(ClipboardEntry.CreateText("one"));
+        store.AddOrPromote(ClipboardEntry.CreateText("two"));
+        store.AddOrPromote(ClipboardEntry.CreateText("three"));
+
+        ClipboardPopupViewModel vm = new(
+            store,
+            () => new StringMatcher(),
+            static (_, _, _) => { },
+            getImageLoader: () => new FakeImageLoader());
+
+        List<System.Collections.Specialized.NotifyCollectionChangedAction> actions = [];
+        vm.Items.CollectionChanged += (_, e) => actions.Add(e.Action);
+
+        vm.ResetAndRefresh(0);
+
+        Assert.Equal(3, vm.Items.Count);
+        Assert.Single(actions);
+        Assert.Equal(System.Collections.Specialized.NotifyCollectionChangedAction.Reset, actions[0]);
+
+        vm.Detach();
+    }
+
+    [Fact]
     public void CreateFrozenThumbnailFromPng_KeepsMediumImagesSharpAndDownscalesLargeImages()
     {
         byte[] mediumPng = CreateValidPngBytes(481, 131);

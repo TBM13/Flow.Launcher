@@ -43,6 +43,14 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
 
+        <ContextMenu
+            x:Key="EntryContextMenu"
+            MinWidth="160"
+            Closed="ItemContextMenu_Closed"
+            FontSize="14"
+            Opened="ItemContextMenu_Opened"
+            PreviewKeyDown="ItemContextMenu_PreviewKeyDown" />
+
         <!--  Subtle icon action button in header & cards  -->
         <Style x:Key="PopupIconButtonStyle" TargetType="{x:Type Button}">
             <Setter Property="Width" Value="28" />
@@ -120,12 +128,13 @@
             <Setter Property="Padding" Value="0" />
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Cursor" Value="Hand" />
+            <EventSetter Event="Loaded" Handler="ListBoxItem_Loaded" />
+            <EventSetter Event="Unloaded" Handler="ListBoxItem_Unloaded" />
             <EventSetter Event="MouseEnter" Handler="ListBoxItem_MouseEnter" />
             <EventSetter Event="MouseMove" Handler="ListBoxItem_MouseMove" />
             <EventSetter Event="PreviewMouseLeftButtonDown" Handler="ListBoxItem_PreviewMouseLeftButtonDown" />
             <EventSetter Event="PreviewMouseMove" Handler="ListBoxItem_PreviewMouseMove" />
             <EventSetter Event="PreviewMouseLeftButtonUp" Handler="ListBoxItem_PreviewMouseLeftButtonUp" />
-            <EventSetter Event="PreviewMouseRightButtonDown" Handler="ListBoxItem_PreviewMouseRightButtonDown" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type ListBoxItem}">
@@ -336,9 +345,12 @@
                     x:Name="EntriesListBox"
                     Background="Transparent"
                     BorderThickness="0"
+                    ContextMenuOpening="EntriesListBox_ContextMenuOpening"
                     Focusable="False"
                     ItemContainerStyle="{StaticResource ClipboardListItemStyle}"
                     ItemsSource="{Binding Items}"
+                    PreviewMouseRightButtonDown="EntriesListBox_PreviewMouseRightButtonDown"
+                    PreviewMouseRightButtonUp="EntriesListBox_PreviewMouseRightButtonUp"
                     ScrollViewer.CanContentScroll="True"
                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                     ScrollViewer.VerticalScrollBarVisibility="Auto"
@@ -364,51 +376,6 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate DataType="{x:Type ui:ClipboardPopupItemViewModel}">
                             <Grid Background="Transparent">
-                                <Grid.ContextMenu>
-                                    <ContextMenu
-                                        Closed="ItemContextMenu_Closed"
-                                        Opened="ItemContextMenu_Opened"
-                                        PreviewKeyDown="ItemContextMenu_PreviewKeyDown">
-                                        <MenuItem
-                                            Click="ContextMenuPreview_Click"
-                                            Header="Preview"
-                                            InputGestureText="F1"
-                                            Tag="{Binding}">
-                                            <MenuItem.Icon>
-                                                <pluginsdk:FontIcon Glyph="&#xE890;" />
-                                            </MenuItem.Icon>
-                                        </MenuItem>
-                                        <MenuItem
-                                            Click="ContextMenuCopyOnly_Click"
-                                            Header="Copy"
-                                            InputGestureText="Ctrl+C"
-                                            Tag="{Binding}">
-                                            <MenuItem.Icon>
-                                                <pluginsdk:FontIcon Glyph="&#xE8C8;" />
-                                            </MenuItem.Icon>
-                                        </MenuItem>
-                                        <Separator />
-                                        <MenuItem
-                                            Click="ContextMenuPin_Click"
-                                            Header="{Binding PinMenuHeader}"
-                                            InputGestureText="Ctrl+P"
-                                            Tag="{Binding}">
-                                            <MenuItem.Icon>
-                                                <pluginsdk:FontIcon Glyph="&#xE718;" />
-                                            </MenuItem.Icon>
-                                        </MenuItem>
-                                        <MenuItem
-                                            Click="ContextMenuDelete_Click"
-                                            Header="Delete"
-                                            InputGestureText="Del"
-                                            Tag="{Binding}">
-                                            <MenuItem.Icon>
-                                                <pluginsdk:FontIcon Glyph="&#xE74D;" />
-                                            </MenuItem.Icon>
-                                        </MenuItem>
-                                    </ContextMenu>
-                                </Grid.ContextMenu>
-
                                 <StackPanel Margin="2 0">
                                     <!--  Text entry body  -->
                                     <TextBlock
@@ -442,23 +409,43 @@
 
                                     <!--  Files entry body  -->
                                     <StackPanel Visibility="{Binding IsFiles, Converter={StaticResource BoolToVis}}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <pluginsdk:FontIcon
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid
+                                                Grid.Column="0"
+                                                Width="18"
+                                                Height="18"
                                                 Margin="0 0 6 0"
-                                                VerticalAlignment="Center"
-                                                FontSize="14"
-                                                Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
-                                                Glyph="&#xE8A5;" />
+                                                VerticalAlignment="Center">
+                                                <Image
+                                                    Width="18"
+                                                    Height="18"
+                                                    RenderOptions.BitmapScalingMode="HighQuality"
+                                                    Source="{Binding FileIcon}"
+                                                    Stretch="Uniform"
+                                                    StretchDirection="{Binding FileIconStretchDirection}"
+                                                    Visibility="{Binding HasFileIcon, Converter={StaticResource BoolToVis}}" />
+                                                <pluginsdk:FontIcon
+                                                    VerticalAlignment="Center"
+                                                    FontSize="14"
+                                                    Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                                    Glyph="&#xE8A5;"
+                                                    Visibility="{Binding ShowFallbackFileGlyph, Converter={StaticResource BoolToVis}}" />
+                                            </Grid>
                                             <TextBlock
+                                                Grid.Column="1"
                                                 VerticalAlignment="Center"
                                                 FontSize="13"
                                                 FontWeight="Medium"
                                                 Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                                 Text="{Binding PrimaryText, Mode=OneTime}"
                                                 TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
+                                        </Grid>
                                         <TextBlock
-                                            Margin="20 2 0 0"
+                                            Margin="24 2 0 0"
                                             FontSize="11"
                                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                             MaxHeight="34"

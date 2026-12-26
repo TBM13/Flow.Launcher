@@ -1,5 +1,5 @@
 using System.Collections.Specialized;
-using Flow.Launcher.Helper;
+using Flow.Launcher.PluginSDK.Collections;
 
 namespace Flow.Launcher.Tests.Helper;
 

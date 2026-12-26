@@ -386,7 +386,8 @@ public sealed class Main : IPlugin, IContextMenu, IHotkeysProvider, ISettingProv
                             entry,
                             autoPaste: !copyOnly && _settings.AutoPaste,
                             targetForegroundHwnd: prevHwnd,
-                            waitForMainWindowHide: false));
+                            waitForMainWindowHide: false),
+                    getImageLoader: () => _context?.ImageLoader);
 
                 _popupWindow = new ClipboardPopupWindow(
                     vm,
