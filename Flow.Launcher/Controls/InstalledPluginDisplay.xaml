@@ -15,7 +15,7 @@
         x:Name="PluginExpander"
         Description="{Binding PluginMetadata.Description}"
         Header="{Binding PluginMetadata.Name}"
-        IsExpandable="{Binding PluginState}">
+        IsExpandable="{Binding CanExpand}">
 
         <pluginsdk:SettingsExpander.HeaderIcon>
             <Image Source="{Binding Image, Mode=OneWay}" />
@@ -24,6 +24,7 @@
         <pluginsdk:SettingsExpander.Content>
             <pluginsdk:ToggleSwitch
                 Margin="0 0 8 0"
+                IsEnabled="{Binding IsToggleEnabled}"
                 IsOn="{Binding PluginState}" />
         </pluginsdk:SettingsExpander.Content>
 

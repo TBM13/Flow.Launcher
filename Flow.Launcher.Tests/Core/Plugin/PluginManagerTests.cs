@@ -440,6 +440,87 @@ public class PluginManagerTests
         Assert.False(uninitializedPlugin.Disposed);
     }
 
+    [Fact]
+    public async Task SetPluginDisabledAsync_SkipsDisabledOnStartup_AndCallsDisposeAndInitOnToggle()
+    {
+        LifecycleTrackingPlugin disabledAtStart = new();
+        LifecycleTrackingPlugin enabledAtStart = new();
+        LifecycleTrackingPlugin failingOnEnable = new() { ThrowOnInit = true };
+
+        PluginMetadata mDisabled = CreateMetadata("p-dis", "Disabled Plugin", disabledAtStart, disabled: true);
+        PluginMetadata mEnabled = CreateMetadata("p-en", "Enabled Plugin", enabledAtStart, disabled: false);
+        PluginMetadata mFailing = CreateMetadata("p-fail", "Failing Plugin", failingOnEnable, disabled: true);
+
+        PluginsSettings settings = new()
+        {
+            Plugins =
+            {
+                ["p-dis"] = new Flow.Launcher.Core.UserSettings.Plugin { ID = "p-dis", Name = "Disabled Plugin", Version = "1.0.0", ActionKeywords = [], Disabled = true },
+                ["p-en"] = new Flow.Launcher.Core.UserSettings.Plugin { ID = "p-en", Name = "Enabled Plugin", Version = "1.0.0", ActionKeywords = [], Disabled = false },
+                ["p-fail"] = new Flow.Launcher.Core.UserSettings.Plugin { ID = "p-fail", Name = "Failing Plugin", Version = "1.0.0", ActionKeywords = [], Disabled = true },
+            }
+        };
+
+        FakeNotificationAPI notifications = new();
+        PluginContextServices services = TestFactory.CreateContextServices(notifications: notifications);
+
+        await using PluginManager manager = new(NullLoggerFactory.Instance, [mDisabled, mEnabled, mFailing]);
+        manager.LoadPlugins(settings);
+        await manager.InitializePluginsAsync(services);
+
+        // Disabled plugins are NOT initialized on startup
+        Assert.Equal(0, disabledAtStart.InitCount);
+        Assert.Equal(1, enabledAtStart.InitCount);
+        Assert.Equal(0, failingOnEnable.InitCount);
+        Assert.Single(manager.GetAllInitializedPlugins());
+
+        // Disabling an enabled plugin calls DisposeAsync and removes it from initialized plugins
+        Assert.True(await manager.SetPluginDisabledAsync("p-en", disabled: true));
+        Assert.True(mEnabled.Disabled);
+        Assert.True(settings.GetPluginSettings("p-en")!.Disabled);
+        Assert.Equal(1, enabledAtStart.DisposeCount);
+        Assert.Empty(manager.GetAllInitializedPlugins());
+
+        // Enabling a disabled plugin calls InitAsync
+        Assert.True(await manager.SetPluginDisabledAsync("p-dis", disabled: false));
+        Assert.False(mDisabled.Disabled);
+        Assert.False(settings.GetPluginSettings("p-dis")!.Disabled);
+        Assert.Equal(1, disabledAtStart.InitCount);
+        Assert.Single(manager.GetAllInitializedPlugins());
+
+        // Re-enabling previously disposed plugin calls InitAsync again
+        Assert.True(await manager.SetPluginDisabledAsync("p-en", disabled: false));
+        Assert.Equal(2, enabledAtStart.InitCount);
+        Assert.Equal(2, manager.GetAllInitializedPlugins().Count);
+
+        // Enabling a plugin that throws on InitAsync reverts to disabled and notifies
+        Assert.False(await manager.SetPluginDisabledAsync("p-fail", disabled: false));
+        Assert.True(mFailing.Disabled);
+        Assert.True(settings.GetPluginSettings("p-fail")!.Disabled);
+        Assert.Single(notifications.Messages);
+    }
+
+    private sealed class LifecycleTrackingPlugin : IPlugin
+    {
+        public bool ThrowOnInit { get; init; }
+        public int InitCount { get; private set; }
+        public int DisposeCount { get; private set; }
+
+        public ValueTask InitAsync(PluginInitContext context)
+        {
+            InitCount++;
+            if (ThrowOnInit)
+                throw new InvalidOperationException("Init boom");
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            DisposeCount++;
+            return ValueTask.CompletedTask;
+        }
+    }
+
     private static async Task<List<Result>> CollectAsync(IAsyncEnumerable<Result> source, CancellationToken token)
     {
         List<Result> results = [];

@@ -44,7 +44,6 @@ public class PluginViewModelTests
             new(NullLoggerFactory.Instance),
             new FakeImageLoader(),
             manager,
-            new FakeNotificationAPI(),
             pluginManager,
             plugin,
             new Flow.Launcher.Core.UserSettings.Plugin
@@ -103,7 +102,6 @@ public class PluginViewModelTests
             new(NullLoggerFactory.Instance),
             new FakeImageLoader(),
             manager,
-            new FakeNotificationAPI(),
             pluginManager,
             plugin,
             pluginSettings);

@@ -42,7 +42,7 @@ public partial class InstalledPluginDisplay
 
         PluginExpander.Expanded += (_, _) =>
         {
-            if (DataContext is PluginViewModel { PluginState: true } vm
+            if (DataContext is PluginViewModel { CanExpand: true } vm
                 && PluginSettingsControl.Content is null
                 && PluginExpander.IsExpanded)
             {
@@ -52,14 +52,14 @@ public partial class InstalledPluginDisplay
 
         PluginExpander.Collapsed += (_, _) =>
         {
-            if (DataContext is PluginViewModel { PluginState: false })
+            if (DataContext is PluginViewModel { CanExpand: false })
                 PluginSettingsControl.Content = null;
         };
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(PluginViewModel.PluginState) or ""
+        if (e.PropertyName is nameof(PluginViewModel.PluginState) or nameof(PluginViewModel.CanExpand) or ""
             && sender is PluginViewModel vm)
         {
             SyncSettingsState(vm);
@@ -68,7 +68,7 @@ public partial class InstalledPluginDisplay
 
     private void SyncSettingsState(PluginViewModel vm)
     {
-        if (!vm.PluginState)
+        if (!vm.CanExpand)
         {
             PluginExpander.IsExpanded = false;
             PluginSettingsControl.Content = null;

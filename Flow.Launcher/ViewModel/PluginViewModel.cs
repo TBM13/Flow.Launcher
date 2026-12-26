@@ -23,7 +23,6 @@ public partial class PluginViewModel : ObservableObject, IDisposable
     private readonly Logger<PluginViewModel> _logger;
     private readonly IImageLoader _imageLoader;
     private readonly HotkeyManager _hotkeyManager;
-    private readonly INotificationAPI _notifications;
     private readonly PluginManager _pluginManager;
     private readonly PluginSettingsObj _pluginSettingsObj;
     private bool _disposed;
@@ -36,29 +35,43 @@ public partial class PluginViewModel : ObservableObject, IDisposable
     public ObservableCollection<HotkeyInfo> Hotkeys { get; }
     public bool HasHotkeys => Hotkeys.Count > 0;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanExpand))]
+    [NotifyPropertyChangedFor(nameof(IsToggleEnabled))]
+    public partial bool IsTransitioning { get; private set; }
+
+    public bool CanExpand => PluginState && !IsTransitioning;
+    public bool IsToggleEnabled => !IsTransitioning;
+
     public bool PluginState
     {
         get => !PluginMetadata.Disabled;
         set
         {
-            if (PluginMetadata.Disabled == !value)
+            if (IsTransitioning || PluginMetadata.Disabled == !value)
                 return;
 
-            PluginMetadata.Disabled = !value;
-            _pluginSettingsObj.Disabled = !value;
+            _ = SetPluginStateAsync(value);
+        }
+    }
 
-            IReadOnlyList<HotkeyConflict> conflicts = _hotkeyManager.SetPluginHotkeysEnabled(PluginMetadata.ID, value);
-            if (conflicts.Count > 0)
-            {
-                string summary = string.Join(
-                    "\n",
-                    conflicts.Select(static c => $"{c.HotkeyName} ({c.ConflictingHotkey.ToDisplayString()}) - {c.Reason}"));
-                _notifications.Show(
-                    "Hotkey Conflict",
-                    $"Some hotkeys for {PluginMetadata.Name} were disabled due to conflicts:\n{summary}");
-            }
-
-            OnPropertyChanged();
+    private async Task SetPluginStateAsync(bool enabled)
+    {
+        IsTransitioning = true;
+        try
+        {
+            await _pluginManager.SetPluginDisabledAsync(PluginMetadata.ID, disabled: !enabled);
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, $"Failed to {(enabled ? "enable" : "disable")} plugin {PluginMetadata.Name}");
+        }
+        finally
+        {
+            _pluginSettingsObj.Disabled = PluginMetadata.Disabled;
+            IsTransitioning = false;
+            OnPropertyChanged(nameof(PluginState));
+            OnPropertyChanged(nameof(CanExpand));
         }
     }
 
@@ -86,7 +99,6 @@ public partial class PluginViewModel : ObservableObject, IDisposable
         Logger<PluginViewModel> logger,
         IImageLoader imageLoader,
         HotkeyManager hotkeyManager,
-        INotificationAPI notifications,
         PluginManager pluginManager,
         PluginMetadata plugin,
         PluginSettingsObj settingsObj)
@@ -94,7 +106,6 @@ public partial class PluginViewModel : ObservableObject, IDisposable
         _logger = logger;
         _imageLoader = imageLoader;
         _hotkeyManager = hotkeyManager;
-        _notifications = notifications;
         _pluginManager = pluginManager;
         PluginMetadata = plugin;
         _pluginSettingsObj = settingsObj;
@@ -198,7 +209,7 @@ public partial class PluginViewModel : ObservableObject, IDisposable
 
     public Control? TryCreateSettingPanel()
     {
-        if (!PluginState || PluginMetadata.Plugin is not ISettingProvider settingProvider)
+        if (!CanExpand || PluginMetadata.Plugin is not ISettingProvider settingProvider)
             return null;
 
         try

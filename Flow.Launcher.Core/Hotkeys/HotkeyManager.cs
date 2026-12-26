@@ -484,6 +484,48 @@ public sealed class HotkeyManager : IDisposable
         HotkeysChanged?.Invoke();
     }
 
+    /// <summary>
+    /// Unregisters all hotkeys belonging to the specified plugin while keeping any saved user bindings intact.
+    /// </summary>
+    public void UnregisterPluginHotkeys(string pluginId)
+    {
+        bool globalChanged = false;
+        List<HotkeyInfo> removedInfos = [];
+
+        lock (_lock)
+        {
+            for (int i = _orderedHotkeys.Count - 1; i >= 0; i--)
+            {
+                RegisteredHotkey entry = _orderedHotkeys[i];
+                if (!string.Equals(entry.PluginId, pluginId, StringComparison.Ordinal))
+                    continue;
+
+                _orderedHotkeys.RemoveAt(i);
+                _allHotkeys.Remove(entry.Info.Id);
+
+                if (entry.ActiveHotkey != default)
+                {
+                    DeactivateEntryNoLock(entry);
+                    if (entry.Info is GlobalHotkeyInfo)
+                        globalChanged = true;
+                }
+
+                removedInfos.Add(entry.Info);
+            }
+        }
+
+        if (removedInfos.Count == 0)
+            return;
+
+        foreach (HotkeyInfo info in removedInfos)
+            SetHotkeyProperty(info, default);
+
+        if (globalChanged)
+            SyncGlobalHotkeys();
+
+        HotkeysChanged?.Invoke();
+    }
+
     public bool UpdateHotkey(string hotkeyId, Hotkey newHotkey, out string? errorReason)
     {
         bool globalChanged = false;

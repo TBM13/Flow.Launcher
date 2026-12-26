@@ -41,6 +41,7 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
     private sealed class PluginEntry(PluginMetadata metadata)
     {
         public PluginMetadata Metadata { get; } = metadata;
+        public SemaphoreSlim LifecycleLock { get; } = new(1, 1);
         public volatile PluginInitState State = PluginInitState.Uninitialized;
     }
 
@@ -54,6 +55,7 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
     private readonly Lock _priorityLock = new();
 
     private PluginsSettings? _settings;
+    private PluginContextServices? _services;
     private ILauncherAPI? _launcher;
     private volatile PluginEntry[] _magicQueryEntries = [];
     private volatile FrozenDictionary<string, int> _pluginRanks = FrozenDictionary<string, int>.Empty;
@@ -107,10 +109,74 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
             PluginMetadata plugin = entry.Metadata;
             plugin.PluginSettingsDirectoryPath = Path.Combine(DataLocation.PluginSettingsDirectory, plugin.ID);
             plugin.PluginCacheDirectoryPath = Path.Combine(DataLocation.PluginCacheDirectory, plugin.ID);
-            entry.State = PluginInitState.Initializing;
+            entry.State = PluginInitState.Uninitialized;
         }
 
         RebuildActionKeywordCaches();
+    }
+
+    /// <summary>
+    /// Enables or disables a plugin at runtime, initializing it on enable (and registering its hotkeys)
+    /// or unregistering its hotkeys and disposing it via <see cref="IPlugin.DisposeAsync"/> on disable.
+    /// </summary>
+    /// <returns><see langword="true"/> if the plugin reached the requested state; <see langword="false"/> if re-initialization failed.</returns>
+    public async Task<bool> SetPluginDisabledAsync(string id, bool disabled)
+    {
+        if (!_pluginsById.TryGetValue(id, out PluginEntry? entry))
+            throw new KeyNotFoundException($"Plugin with ID '{id}' was not found.");
+
+        await entry.LifecycleLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            PluginMetadata metadata = entry.Metadata;
+            if (metadata.Disabled == disabled
+                && (disabled ? entry.State == PluginInitState.Uninitialized : entry.State == PluginInitState.Initialized))
+            {
+                return true;
+            }
+
+            if (disabled)
+            {
+                metadata.Disabled = true;
+                if (_settings?.GetPluginSettings(id) is { } pluginSettings)
+                    pluginSettings.Disabled = true;
+
+                _hotkeyManager?.UnregisterPluginHotkeys(id);
+
+                if (entry.State != PluginInitState.Uninitialized)
+                {
+                    entry.State = PluginInitState.Uninitialized;
+                    RebuildInitializedPluginsCache();
+                    await DisposeSinglePluginWithTimeoutAsync(metadata).ConfigureAwait(false);
+                }
+
+                return true;
+            }
+            else
+            {
+                metadata.Disabled = false;
+                if (_settings?.GetPluginSettings(id) is { } pluginSettings)
+                    pluginSettings.Disabled = false;
+
+                bool succeeded = await InitSinglePluginAsync(entry, _services).ConfigureAwait(false);
+                RebuildInitializedPluginsCache();
+
+                if (!succeeded)
+                {
+                    _services?.Notifications?.Show(
+                        "Fail to Init Plugins",
+                        $"Plugins: {metadata.Name} - fail to load and would be disabled, please contact plugin creator for help");
+                    return false;
+                }
+
+                RegisterPluginHotkeysAndNotify(entry, _services?.Notifications);
+                return true;
+            }
+        }
+        finally
+        {
+            entry.LifecycleLock.Release();
+        }
     }
 
     /// <summary>
@@ -167,15 +233,53 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
     public FrozenDictionary<string, int> GetPluginRanks() => _pluginRanks;
 
     /// <summary>
-    /// Initializes all loaded plugins asynchronously in parallel.
+    /// Initializes all enabled plugins asynchronously in parallel. Disabled plugins remain uninitialized until enabled.
     /// </summary>
     public async Task InitializePluginsAsync(PluginContextServices? services = null)
     {
+        _services = services;
         _launcher = services?.Launcher;
         INotificationAPI? notifications = services?.Notifications;
 
-        Task[] initTasks = [.. _entries.Select(entry => Task.Run(async () =>
+        Task[] initTasks =
+        [
+            .. _entries
+                .Where(static entry => !entry.Metadata.Disabled)
+                .Select(entry => Task.Run(async () =>
         {
+                    await entry.LifecycleLock.WaitAsync().ConfigureAwait(false);
+                    try
+                    {
+                        if (!entry.Metadata.Disabled)
+                            await InitSinglePluginAsync(entry, services).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        entry.LifecycleLock.Release();
+                    }
+                }))
+        ];
+
+        await Task.WhenAll(initTasks).ConfigureAwait(false);
+
+        RebuildInitializedPluginsCache();
+
+        RegisterInitializedPluginHotkeys(notifications);
+
+        List<string> failed = [.. _entries
+            .Where(p => p.State == PluginInitState.Failed)
+            .Select(p => p.Metadata.Name)];
+
+        if (failed.Count > 0)
+        {
+            notifications?.Show(
+                "Fail to Init Plugins",
+                $"Plugins: {string.Join(",", failed)} - fail to load and would be disabled, please contact plugin creator for help");
+        }
+    }
+
+    private async Task<bool> InitSinglePluginAsync(PluginEntry entry, PluginContextServices? services)
+    {
             PluginMetadata metadata = entry.Metadata;
             entry.State = PluginInitState.Initializing;
             ILogger rawLogger = _loggerFactory.CreateLogger(metadata.Name);
@@ -199,37 +303,29 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
                     };
 
                 await metadata.Plugin.InitAsync(context).ConfigureAwait(false);
-
                 entry.State = PluginInitState.Initialized;
+            return true;
             }
             catch (Exception e)
             {
                 _logger.LogError(e, $"Fail to Init plugin: {metadata.Name}");
-                if (metadata.Disabled)
-                {
-                    // If this plugin is already disabled, do not show error message again
-                    // Or else it will be shown every time
-                    _logger.LogDebug($"Skipped init for <{metadata.Name}> due to error");
-                }
-                else
-                {
                     metadata.Disabled = true;
 
                     if (_settings?.GetPluginSettings(metadata.ID) is { } pluginSettings)
                         pluginSettings.Disabled = true;
 
                     _logger.LogDebug($"Disable plugin <{metadata.Name}> because init failed");
-                }
-
                 entry.State = PluginInitState.Failed;
+            return false;
             }
-        }))];
+    }
 
-        await Task.WhenAll(initTasks).ConfigureAwait(false);
-
+    private void RebuildInitializedPluginsCache()
+    {
         _initializedPlugins = [.. _entries
-            .Where(e => e.State == PluginInitState.Initialized)
-            .Select(e => e.Metadata)];
+            .Where(static e => e.State == PluginInitState.Initialized)
+            .Select(static e => e.Metadata)];
+    }
 
         RegisterInitializedPluginHotkeys(notifications);
 
@@ -637,6 +733,27 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
             _logger.LogError(
                 new AggregateException(exceptions),
                 $"{exceptions.Count} plugin(s) failed to dispose");
+        }
+
+        foreach (PluginEntry entry in _entries)
+            entry.LifecycleLock.Dispose();
+    }
+
+    private async Task DisposeSinglePluginWithTimeoutAsync(PluginMetadata metadata)
+    {
+        Task disposeTask = DisposePluginAsync(metadata.Plugin);
+        try
+        {
+            await disposeTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            _logger.LogWarn($"Plugin timed out during disposal: {metadata.Name}");
+            _ = disposeTask.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, $"Plugin <{metadata.Name}> failed to dispose");
         }
     }
 

@@ -14,7 +14,7 @@ public sealed record HomeQueryPluginOption(string Id, string Name)
 
 public partial class SettingsPluginsViewModel(
     ILoggerFactory loggerFactory, ISettingsAPI settings, IImageLoader imageLoader,
-    PluginManager pluginManager, HotkeyManager hotkeyManager, INotificationAPI notifications) : BaseSettingsPageViewModel, IDisposable
+    PluginManager pluginManager, HotkeyManager hotkeyManager) : BaseSettingsPageViewModel, IDisposable
 {
     private IReadOnlyList<PluginViewModel>? _plugins;
     private IReadOnlyList<HomeQueryPluginOption>? _homeQueryPluginOptions;
@@ -53,7 +53,6 @@ public partial class SettingsPluginsViewModel(
                 new(loggerFactory),
                 imageLoader,
                 hotkeyManager,
-                notifications,
                 pluginManager,
                 plugin,
                 settings.PluginSettings.GetPluginSettings(plugin.ID)
