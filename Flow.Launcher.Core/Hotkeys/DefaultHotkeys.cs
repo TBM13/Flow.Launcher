@@ -24,6 +24,7 @@ public static class DefaultHotkeys
     public const string SelectFirstResultId = CoreHotkeyIds.SelectFirstResultId;
     public const string SelectLastResultId = CoreHotkeyIds.SelectLastResultId;
     public const string ShowContextMenuId = CoreHotkeyIds.ShowContextMenuId;
+    public const string ShowExtendedContextMenuId = CoreHotkeyIds.ShowExtendedContextMenuId;
     public const string HideContextMenuId = CoreHotkeyIds.HideContextMenuId;
     public const string RequeryId = CoreHotkeyIds.RequeryId;
     public const string CopyAlternativeId = CoreHotkeyIds.CopyAlternativeId;
@@ -145,6 +146,13 @@ public static class DefaultHotkeys
             Id = ShowContextMenuId,
             Name = "Show result context menu",
             DefaultHotkey = new(mainKey: Key.Right)
+        },
+        new()
+        {
+            Id = ShowExtendedContextMenuId,
+            Name = "Show extended context menu",
+            Description = "Opens the extended context menu for the selected result.",
+            DefaultHotkey = new(mainKey: Key.Right, modifiers: ModifierKeys.Shift)
         },
         new()
         {

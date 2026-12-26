@@ -5,7 +5,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using CommunityToolkit.Mvvm.DependencyInjection;
-using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Logging;
@@ -27,7 +26,7 @@ public partial class ResultListBox
     public Func<bool>? IsContextMenuOpen { get; set; }
 
     public event Action? ResultLeftClicked;
-    public event Action<ResultViewModel, Point, Point>? ResultRightClicked;
+    public event Action<ResultViewModel, Point>? ResultRightClicked;
 
     public ResultListBox()
     {
@@ -74,7 +73,7 @@ public partial class ResultListBox
 
     private void OnMouseMove(object sender, MouseEventArgs e)
     {
-        if (ShellContextMenu.IsContextMenuOpen || IsContextMenuOpen?.Invoke() == true)
+        if (IsContextMenuOpen?.Invoke() == true)
             return;
 
         Point p = e.GetPosition(this);
@@ -91,7 +90,7 @@ public partial class ResultListBox
     {
         // WPF tooltips use a topmost popup window. Don't let a result tooltip
         // overtake an open context menu.
-        if (ShellContextMenu.IsContextMenuOpen || IsContextMenuOpen?.Invoke() == true)
+        if (IsContextMenuOpen?.Invoke() == true)
         {
             CloseActiveToolTip();
             e.Handled = true;
@@ -273,9 +272,8 @@ public partial class ResultListBox
             return;
 
         SelectedItem = vm;
-        Point clickRelativePoint = e.GetPosition(this);
-        Point clickScreenPoint = PointToScreen(clickRelativePoint);
-        ResultRightClicked?.Invoke(vm, clickRelativePoint, clickScreenPoint);
+        Point clickScreenPoint = PointToScreen(e.GetPosition(this));
+        ResultRightClicked?.Invoke(vm, clickScreenPoint);
     }
 
     private void ResultListBox_OnPreviewMouseUp(object sender, MouseButtonEventArgs e)

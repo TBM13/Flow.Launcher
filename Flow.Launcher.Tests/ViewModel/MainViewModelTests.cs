@@ -215,25 +215,25 @@ public class MainViewModelTests
         selected.GetScreenCenterPoint = () => new Point(100, 200);
 
         // Keyboard trigger uses result center point
-        IReadOnlyList<ContextMenuItem> kbItems = await vm.GetContextMenuItemsAsync(
-            selected, positionOverride: null, TestContext.Current.CancellationToken);
+        using ContextMenuSession kbSession = await vm.GetContextMenuSessionAsync(
+            selected, positionOverride: null, showExtended: false, TestContext.Current.CancellationToken);
         Assert.Equal(new Point(100, 200), capturedLoadPosition);
-        Assert.Equal(2, kbItems.Count);
+        Assert.Equal(2, kbSession.Items.Count);
         Assert.Equal("report", vm.QueryText);
 
         // Right-click trigger forwards explicit click point
         Point clickPoint = new(450, 320);
-        IReadOnlyList<ContextMenuItem> clickItems = await vm.GetContextMenuItemsAsync(
-            selected, positionOverride: clickPoint, TestContext.Current.CancellationToken);
+        using ContextMenuSession clickSession = await vm.GetContextMenuSessionAsync(
+            selected, positionOverride: clickPoint, showExtended: false, TestContext.Current.CancellationToken);
         Assert.Equal(clickPoint, capturedLoadPosition);
 
         // Action returning false keeps window visible and passes click point
-        await vm.ExecuteContextMenuItemAsync(clickItems[0], selected, clickPoint);
+        await vm.ExecuteContextMenuItemAsync(clickSession.Items[0], selected, clickPoint);
         Assert.Equal(clickPoint, capturedActionPosition);
         Assert.True(vm.MainWindowVisibilityStatus);
 
         // Action returning true hides window without recording selection ranking
-        await vm.ExecuteContextMenuItemAsync(clickItems[1], selected, clickPoint);
+        await vm.ExecuteContextMenuItemAsync(clickSession.Items[1], selected, clickPoint);
         Assert.False(vm.MainWindowVisibilityStatus);
         Assert.Equal(0, storage.Data.GetSelectedCount(selected.Result, TestFactory.CreateQuery("report")));
     }

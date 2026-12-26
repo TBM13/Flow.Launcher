@@ -2,17 +2,21 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using Flow.Launcher.Interop;
 using Flow.Launcher.Interop.Files;
 using Flow.Launcher.Interop.Programs;
 using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.Plugin.Explorer.Views;
 using Flow.Launcher.PluginSDK;
+using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Plugins;
 
 namespace Flow.Launcher.Plugin.Explorer.Search;
 
 public class ResultManager(Settings settings, PluginInitContext context)
 {
+    private static readonly string CopyGestureText = new Hotkey(Key.C, ModifierKeys.Control).ToDisplayString();
     private const int ErrorCancelled = 1223;
     private static readonly string[] SizeUnits = ["B", "KB", "MB", "GB", "TB"];
 
@@ -82,21 +86,159 @@ public class ResultManager(Settings settings, PluginInitContext context)
         return string.IsNullOrEmpty(name) ? path : name;
     }
 
-    internal void ShowNativeContextMenu(string path, Point showPosition, bool showExtendedMenu)
+    internal IEnumerable<ContextMenuItem> LoadShellContextMenu(string path, ActionContext context)
     {
-        System.Drawing.Point point = new((int)showPosition.X, (int)showPosition.Y);
-
-        Application.Current.Dispatcher.BeginInvoke(() =>
+        ShellContextMenuSession? session = null;
+        try
         {
-            try
+            List<ContextMenuItem>? items = RunOnStaThread(() =>
             {
-                ShellContextMenu.ShowContextMenu(path, point, showExtendedMenu);
-            }
-            catch (Exception e)
+                session = ShellContextMenuSession.Create(path, context.ShowExtendedContextMenu);
+                if (session is null)
+                    return null;
+
+                return MapShellItems(session, session.Items, isTopLevel: true);
+            });
+
+            if (session is null || items is null)
+                return [];
+
+            if (items.Count == 0)
             {
-                _context.Logger.LogError(e, $"Failed to show native context menu for {path}");
+                DisposeSessionOnStaThread(session);
+                return [];
             }
-        });
+
+            return new OwnedContextMenuItems(items, new StaSessionGuard(session));
+        }
+        catch (Exception e)
+        {
+            if (session is not null)
+                DisposeSessionOnStaThread(session);
+
+            _context.Logger.LogError(e, $"Failed to load shell context menu for {path}");
+            return [];
+        }
+    }
+
+    private List<ContextMenuItem> MapShellItems(
+        ShellContextMenuSession session,
+        IReadOnlyList<ShellMenuItem> shellItems,
+        bool isTopLevel)
+    {
+        List<ContextMenuItem> mapped = new(shellItems.Count);
+        foreach (ShellMenuItem item in shellItems)
+        {
+            if (item.IsSeparator)
+            {
+                mapped.Add(ContextMenuItem.Separator);
+                continue;
+            }
+
+            if (item.HasSubMenu)
+            {
+                nint subMenuHandle = item.SubMenuHandle;
+                int subMenuPosition = item.SubMenuPosition;
+                mapped.Add(new ContextMenuItem
+                {
+                    Header = item.Header,
+                    InputGestureText = item.InputGestureText,
+                    Icon = item.Icon,
+                    IsEnabled = item.IsEnabled,
+                    IsBold = item.IsBold,
+                    IsChecked = item.IsChecked,
+                    LazySubItems = () => RunOnStaThread(() =>
+                        MapShellItems(session, session.GetSubMenuItems(subMenuHandle, subMenuPosition), isTopLevel: false))
+                });
+            }
+            else
+            {
+                uint cmdId = item.CommandId;
+                string? verb = isTopLevel ? session.TryGetVerb(cmdId) : null;
+                string? gestureText = ResolveShellInputGestureText(verb, item.InputGestureText);
+
+                mapped.Add(new ContextMenuItem
+                {
+                    Header = item.Header,
+                    InputGestureText = gestureText,
+                    Icon = item.Icon,
+                    IsEnabled = item.IsEnabled,
+                    IsBold = item.IsBold,
+                    IsChecked = item.IsChecked,
+                    Action = actionContext => InvokeShellCommand(session, cmdId, actionContext.ResultPosition)
+                });
+            }
+        }
+
+        return mapped;
+    }
+
+    internal string? ResolveShellInputGestureText(string? canonicalVerb, string? existingGestureText)
+    {
+        if (string.Equals(canonicalVerb, "open", StringComparison.OrdinalIgnoreCase))
+        {
+            Hotkey openHotkey = _context.Hotkeys.GetHotkey(CoreHotkeyIds.OpenResultId);
+            return openHotkey.IsValid ? openHotkey.ToDisplayString() : existingGestureText;
+        }
+
+        if (string.Equals(canonicalVerb, "copy", StringComparison.OrdinalIgnoreCase))
+            return CopyGestureText;
+
+        return existingGestureText;
+    }
+
+    private bool InvokeShellCommand(ShellContextMenuSession session, uint commandId, Point screenPosition)
+    {
+        try
+        {
+            return RunOnStaThread(() =>
+            {
+                System.Drawing.Point point = new((int)screenPosition.X, (int)screenPosition.Y);
+                nint ownerHwnd = Application.Current?.MainWindow is { } mainWindow
+                    ? WindowHelper.GetWindowHandle(mainWindow, false)
+                    : 0;
+
+                return session.InvokeCommand(commandId, point, ownerHwnd);
+            });
+        }
+        catch (Exception e)
+        {
+            _context.Logger.LogError(e, $"Failed to invoke shell context menu command {commandId}");
+            return false;
+        }
+        finally
+        {
+            DisposeSessionOnStaThread(session);
+        }
+    }
+
+    private static T RunOnStaThread<T>(Func<T> action)
+    {
+        if (Application.Current?.Dispatcher is { } dispatcher)
+            return dispatcher.CheckAccess() ? action() : dispatcher.Invoke(action);
+
+        return action();
+    }
+
+    private static void DisposeSessionOnStaThread(ShellContextMenuSession session)
+    {
+        if (Application.Current?.Dispatcher is { } dispatcher && !dispatcher.CheckAccess())
+            _ = dispatcher.BeginInvoke(session.Dispose);
+        else
+            session.Dispose();
+    }
+
+    private sealed class StaSessionGuard(ShellContextMenuSession session) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                return;
+
+            DisposeSessionOnStaThread(session);
+        }
     }
 
     internal Result CreateFolderResult(string title, string subtitle, string path, int score = 0, bool addSelectedCount = true)

@@ -15,4 +15,10 @@ public record ActionContext
     /// Useful to position a popup, such as a native shell context menu.
     /// </summary>
     public required Point ResultPosition { get; init; }
+
+    /// <summary>
+    /// <see langword="true"/> when the user requested the extended context menu
+    /// (for example via Shift+Right-click or the extended context menu hotkey).
+    /// </summary>
+    public bool ShowExtendedContextMenu { get; init; }
 }

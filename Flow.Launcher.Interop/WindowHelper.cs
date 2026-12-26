@@ -624,6 +624,44 @@ public static partial class WindowHelper
     public static void SetWindowPositionPhysical(nint hwnd, int x, int y, bool topmost = true)
         => SetWindowPosCore(hwnd, x, y, 0, 0, resize: false, topmost, noActivate: true);
 
+    /// <summary>
+    /// Places <paramref name="hwnd"/> immediately behind <paramref name="referenceHwnd"/> in Z-order
+    /// when their window rectangles do not overlap, preventing <paramref name="hwnd"/>'s outer DWM
+    /// drop shadow from rendering on top of <paramref name="referenceHwnd"/>.
+    /// </summary>
+    public static void PlaceBehindIfDisjoint(nint hwnd, nint referenceHwnd)
+    {
+        if (hwnd == 0 || referenceHwnd == 0 || hwnd == referenceHwnd)
+            return;
+
+        if (!PInvoke.GetWindowRect(new(hwnd), out RECT rect)
+            || !PInvoke.GetWindowRect(new(referenceHwnd), out RECT refRect))
+        {
+            return;
+        }
+
+        // Only move behind if the two windows are disjoint (touching edges allowed)
+        bool overlaps = rect.left < refRect.right
+            && rect.right > refRect.left
+            && rect.top < refRect.bottom
+            && rect.bottom > refRect.top;
+
+        if (overlaps)
+            return;
+
+        PInvoke.SetWindowPos(
+            new(hwnd),
+            new(referenceHwnd),
+            0,
+            0,
+            0,
+            0,
+            SET_WINDOW_POS_FLAGS.SWP_NOMOVE
+                | SET_WINDOW_POS_FLAGS.SWP_NOSIZE
+                | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE
+                | SET_WINDOW_POS_FLAGS.SWP_NOOWNERZORDER);
+    }
+
     private static void SetWindowPosCore(
         nint hwnd,
         int x,

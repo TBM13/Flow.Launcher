@@ -18,6 +18,7 @@ public static class CoreHotkeyIds
     public const string SelectFirstResultId = "SelectFirstResult";
     public const string SelectLastResultId = "SelectLastResult";
     public const string ShowContextMenuId = "ShowContextMenu";
+    public const string ShowExtendedContextMenuId = "ShowExtendedContextMenu";
     public const string HideContextMenuId = "HideContextMenu";
     public const string RequeryId = "Requery";
     public const string CopyAlternativeId = "CopyAlternative";

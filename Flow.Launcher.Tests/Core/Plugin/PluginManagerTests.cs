@@ -348,14 +348,35 @@ public class PluginManagerTests
             ResultPosition = new Point(0, 0)
         };
 
-        List<ContextMenuItem> goodMenus = await manager.GetContextMenusForPluginAsync("good", dummyResult, dummyContext, TestContext.Current.CancellationToken);
-        Assert.Equal(["Menu 1", "Menu 2"], goodMenus.Select(r => r.Header));
+        using ContextMenuSession goodMenus = await manager.GetContextMenusForPluginAsync("good", dummyResult, dummyContext, TestContext.Current.CancellationToken);
+        Assert.Equal(["Menu 1", "Menu 2"], goodMenus.Items.Select(r => r.Header));
 
-        List<ContextMenuItem> badMenus = await manager.GetContextMenusForPluginAsync("bad", dummyResult, dummyContext, TestContext.Current.CancellationToken);
-        Assert.Empty(badMenus);
+        using ContextMenuSession badMenus = await manager.GetContextMenusForPluginAsync("bad", dummyResult, dummyContext, TestContext.Current.CancellationToken);
+        Assert.Empty(badMenus.Items);
 
-        List<ContextMenuItem> noMenus = await manager.GetContextMenusForPluginAsync("nomenu", dummyResult, dummyContext, TestContext.Current.CancellationToken);
-        Assert.Empty(noMenus);
+        using ContextMenuSession noMenus = await manager.GetContextMenusForPluginAsync("nomenu", dummyResult, dummyContext, TestContext.Current.CancellationToken);
+        Assert.Empty(noMenus.Items);
+
+        // IsExtendedOnly items are filtered out unless ShowExtendedContextMenu is true
+        TestPlugin extendedPlugin = new()
+        {
+            ContextMenuItems =
+            [
+                new ContextMenuItem { Header = "Normal" },
+                new ContextMenuItem { Header = "Extended", IsExtendedOnly = true }
+            ]
+        };
+        PluginMetadata extendedMeta = CreateMetadata("extended", "Extended", extendedPlugin);
+        await using PluginManager extendedManager = new(NullLoggerFactory.Instance, [extendedMeta]);
+        await extendedManager.InitializePluginsAsync();
+
+        using ContextMenuSession normalSession = await extendedManager.GetContextMenusForPluginAsync(
+            "extended", dummyResult, new ActionContext { ResultPosition = default, ShowExtendedContextMenu = false }, TestContext.Current.CancellationToken);
+        Assert.Equal(["Normal"], normalSession.Items.Select(i => i.Header));
+
+        using ContextMenuSession extendedSession = await extendedManager.GetContextMenusForPluginAsync(
+            "extended", dummyResult, new ActionContext { ResultPosition = default, ShowExtendedContextMenu = true }, TestContext.Current.CancellationToken);
+        Assert.Equal(["Normal", "Extended"], extendedSession.Items.Select(i => i.Header));
     }
 
     [Fact]

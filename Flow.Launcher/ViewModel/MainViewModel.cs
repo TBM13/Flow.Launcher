@@ -129,16 +129,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _ = QueryResultsAsync(isReQuery: true, reSelect: reselect);
     }
 
-    internal async Task<IReadOnlyList<ContextMenuItem>> GetContextMenuItemsAsync(
+    internal async Task<ContextMenuSession> GetContextMenuSessionAsync(
         ResultViewModel selected,
         Point? positionOverride = null,
+        bool showExtended = false,
         CancellationToken token = default)
     {
         if (selected.PluginID is null
             || _pluginManager.GetPluginForId(selected.PluginID)?.Plugin is not IContextMenu)
-            return [];
+            return ContextMenuSession.Empty;
 
-        ActionContext context = CreateActionContext(selected, positionOverride);
+        ActionContext context = CreateActionContext(selected, positionOverride, showExtended);
         return await _pluginManager.GetContextMenusForPluginAsync(selected.PluginID, selected.Result, context, token);
     }
 
@@ -221,12 +222,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    internal ActionContext CreateActionContext(ResultViewModel selectedItem, Point? positionOverride = null)
+    internal ActionContext CreateActionContext(
+        ResultViewModel selectedItem,
+        Point? positionOverride = null,
+        bool showExtended = false)
     {
         Point position = positionOverride ?? selectedItem.GetScreenCenterPoint?.Invoke() ?? default;
         return new ActionContext
         {
-            ResultPosition = position
+            ResultPosition = position,
+            ShowExtendedContextMenu = showExtended
         };
     }
 

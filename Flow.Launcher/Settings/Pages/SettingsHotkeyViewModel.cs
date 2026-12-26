@@ -11,20 +11,23 @@ public sealed record HotkeyControlItem
     public Hotkey? StaticHotkey { get; }
     public string? Label { get; }
     public string ToolTipText { get; }
+    public bool HasLeadingSeparator { get; init; }
 
-    public HotkeyControlItem(HotkeyInfo hotkeyInfo, string? label = null)
+    public HotkeyControlItem(HotkeyInfo hotkeyInfo, string? label = null, bool hasLeadingSeparator = false)
     {
         HotkeyInfo = hotkeyInfo;
         Label = label;
+        HasLeadingSeparator = hasLeadingSeparator;
         ToolTipText = string.IsNullOrWhiteSpace(hotkeyInfo.Description)
             ? hotkeyInfo.Name
             : $"{hotkeyInfo.Name}\n\n{hotkeyInfo.Description}";
     }
 
-    public HotkeyControlItem(Hotkey staticHotkey, string toolTipText, string? label = null)
+    public HotkeyControlItem(Hotkey staticHotkey, string toolTipText, string? label = null, bool hasLeadingSeparator = false)
     {
         StaticHotkey = staticHotkey;
         Label = label;
+        HasLeadingSeparator = hasLeadingSeparator;
         ToolTipText = toolTipText;
     }
 }
@@ -33,19 +36,18 @@ public sealed record HotkeySettingItem(
     string Header,
     string? Description,
     string IconGlyph,
-    HotkeyControlItem Primary,
-    HotkeyControlItem? Secondary = null)
+    IReadOnlyList<HotkeyControlItem> Controls)
 {
-    public bool IsPaired => Secondary is not null;
+    public HotkeyControlItem Primary => Controls[0];
+    public bool IsGrouped => Controls.Count > 1;
 }
 
 public class SettingsHotkeyViewModel : BaseSettingsPageViewModel
 {
+    private sealed record HotkeyGroupMember(string Id, string Label);
+
     private sealed record HotkeyGroupSpec(
-        string PrimaryId,
-        string PrimaryLabel,
-        string SecondaryId,
-        string SecondaryLabel,
+        HotkeyGroupMember[] Members,
         string Header,
         string Description,
         string IconGlyph);
@@ -53,38 +55,51 @@ public class SettingsHotkeyViewModel : BaseSettingsPageViewModel
     private static readonly HotkeyGroupSpec[] AppHotkeyGroups =
     [
         new(
-            DefaultHotkeys.SelectPreviousResultId, "Previous",
-            DefaultHotkeys.SelectNextResultId, "Next",
+            [
+                new(DefaultHotkeys.SelectPreviousResultId, "Previous"),
+                new(DefaultHotkeys.SelectNextResultId, "Next")
+            ],
             "Navigate results",
             "Move selection up or down in the results list.",
             "\xe8cb"),
         new(
-            DefaultHotkeys.SelectPreviousPageId, "Previous",
-            DefaultHotkeys.SelectNextPageId, "Next",
+            [
+                new(DefaultHotkeys.SelectPreviousPageId, "Previous"),
+                new(DefaultHotkeys.SelectNextPageId, "Next")
+            ],
             "Navigate pages",
             "Jump one page up or down in the results list.",
             "\xe8cb"),
         new(
-            DefaultHotkeys.SelectFirstResultId, "First",
-            DefaultHotkeys.SelectLastResultId, "Last",
+            [
+                new(DefaultHotkeys.SelectFirstResultId, "First"),
+                new(DefaultHotkeys.SelectLastResultId, "Last")
+            ],
             "Jump to edge",
             "Select the first or last result.",
             "\xe8cb"),
         new(
-            DefaultHotkeys.HideContextMenuId, "Close",
-            DefaultHotkeys.ShowContextMenuId, "Open",
+            [
+                new(DefaultHotkeys.HideContextMenuId, "Close"),
+                new(DefaultHotkeys.ShowContextMenuId, "Open"),
+                new(DefaultHotkeys.ShowExtendedContextMenuId, "Extended")
+            ],
             "Result context menu",
-            "Close or open the context menu for the selected result.",
+            "Close, open, or open the extended context menu for the selected result.",
             "\xede3"),
         new(
-            DefaultHotkeys.DecreaseWindowWidthId, "Decrease",
-            DefaultHotkeys.IncreaseWindowWidthId, "Increase",
+            [
+                new(DefaultHotkeys.DecreaseWindowWidthId, "Decrease"),
+                new(DefaultHotkeys.IncreaseWindowWidthId, "Increase")
+            ],
             "Window width",
             "Adjust the width of the search window.",
             "\xe740"),
         new(
-            DefaultHotkeys.DecreaseMaxResultsId, "Decrease",
-            DefaultHotkeys.IncreaseMaxResultsId, "Increase",
+            [
+                new(DefaultHotkeys.DecreaseMaxResultsId, "Decrease"),
+                new(DefaultHotkeys.IncreaseMaxResultsId, "Increase")
+            ],
             "Window height",
             "Adjust the maximum number of visible results.",
             "\xe740"),
@@ -112,13 +127,13 @@ public class SettingsHotkeyViewModel : BaseSettingsPageViewModel
         foreach (AppHotkeyInfo info in hotkeys)
             byId[info.Id] = info;
 
-        Dictionary<string, HotkeyGroupSpec> groupByMemberId = new(groups.Length * 2, StringComparer.Ordinal);
+        Dictionary<string, HotkeyGroupSpec> groupByMemberId = new(StringComparer.Ordinal);
         foreach (HotkeyGroupSpec group in groups)
         {
-            if (byId.ContainsKey(group.PrimaryId) && byId.ContainsKey(group.SecondaryId))
+            if (group.Members.All(m => byId.ContainsKey(m.Id)))
             {
-                groupByMemberId[group.PrimaryId] = group;
-                groupByMemberId[group.SecondaryId] = group;
+                foreach (HotkeyGroupMember member in group.Members)
+                    groupByMemberId[member.Id] = group;
             }
         }
 
@@ -136,25 +151,29 @@ public class SettingsHotkeyViewModel : BaseSettingsPageViewModel
                     "Copy result",
                     "Copy the selected result (files/folders directly) or its text/path as plain text.",
                     GetIconGlyph(info.Id),
-                    new HotkeyControlItem(
-                        new Hotkey(Key.C, ModifierKeys.Control),
-                        "Copy selected result\n\nCopies a file/folder or text of the selected result. Cannot be edited.",
-                        "File / Text"),
-                    new HotkeyControlItem(info, "Plain text")));
+                    [
+                        new HotkeyControlItem(
+                            new Hotkey(Key.C, ModifierKeys.Control),
+                            "Copy selected result\n\nCopies a file/folder or text of the selected result. Cannot be edited.",
+                            "File / Text"),
+                        new HotkeyControlItem(info, "Plain text", hasLeadingSeparator: true)
+                    ]));
             }
             else if (groupByMemberId.TryGetValue(info.Id, out HotkeyGroupSpec? group))
             {
-                AppHotkeyInfo primary = byId[group.PrimaryId];
-                AppHotkeyInfo secondary = byId[group.SecondaryId];
-                consumed.Add(group.PrimaryId);
-                consumed.Add(group.SecondaryId);
+                HotkeyControlItem[] controls = new HotkeyControlItem[group.Members.Length];
+                for (int i = 0; i < group.Members.Length; i++)
+                {
+                    HotkeyGroupMember member = group.Members[i];
+                    consumed.Add(member.Id);
+                    controls[i] = new HotkeyControlItem(byId[member.Id], member.Label, hasLeadingSeparator: i > 0);
+                }
 
                 items.Add(new HotkeySettingItem(
                     group.Header,
                     group.Description,
                     group.IconGlyph,
-                    new HotkeyControlItem(primary, group.PrimaryLabel),
-                    new HotkeyControlItem(secondary, group.SecondaryLabel)));
+                    controls));
             }
             else
             {
@@ -169,7 +188,7 @@ public class SettingsHotkeyViewModel : BaseSettingsPageViewModel
         info.Name,
         info.Description,
         GetIconGlyph(info.Id),
-        new HotkeyControlItem(info));
+        [new HotkeyControlItem(info)]);
 
     private static string GetIconGlyph(string hotkeyId) => hotkeyId switch
     {
@@ -186,6 +205,7 @@ public class SettingsHotkeyViewModel : BaseSettingsPageViewModel
         DefaultHotkeys.SelectFirstResultId => "\xe74a",
         DefaultHotkeys.SelectLastResultId => "\xe74b",
         DefaultHotkeys.ShowContextMenuId => "\xede3",
+        DefaultHotkeys.ShowExtendedContextMenuId => "\xede3",
         DefaultHotkeys.HideContextMenuId => "\xede3",
         DefaultHotkeys.RequeryId => "\xe72c",
         DefaultHotkeys.CopyAlternativeId => "\xe8c8",

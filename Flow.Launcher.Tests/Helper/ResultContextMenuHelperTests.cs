@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Flow.Launcher.Helper;
+using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.UI;
@@ -63,10 +64,10 @@ public class ResultContextMenuHelperTests
             ResultContextMenuHelper.PopulateItems(menu.Items, items, item => invoked.Add(item.Header));
 
             Assert.Equal(4, menu.Items.Count);
-            MenuItem first = Assert.IsType<MenuItem>(menu.Items[0]);
-            MenuItem second = Assert.IsType<MenuItem>(menu.Items[1]);
+            MenuItem first = Assert.IsAssignableFrom<MenuItem>(menu.Items[0]);
+            MenuItem second = Assert.IsAssignableFrom<MenuItem>(menu.Items[1]);
             Assert.IsType<Separator>(menu.Items[2]);
-            MenuItem parent = Assert.IsType<MenuItem>(menu.Items[3]);
+            MenuItem parent = Assert.IsAssignableFrom<MenuItem>(menu.Items[3]);
 
             Assert.Equal("Run as administrator", first.Header);
             Assert.Equal("Elevate", first.ToolTip);
@@ -76,7 +77,7 @@ public class ResultContextMenuHelperTests
             FontIcon firstIcon = Assert.IsType<FontIcon>(first.Icon);
             Assert.Equal("\uE7EF", firstIcon.Glyph);
 
-            MenuItem subItem = Assert.IsType<MenuItem>(Assert.Single(parent.Items));
+            MenuItem subItem = Assert.IsAssignableFrom<MenuItem>(Assert.Single(parent.Items));
             Assert.Equal("Sub Action", subItem.Header);
 
             first.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, first));
@@ -202,6 +203,150 @@ public class ResultContextMenuHelperTests
     }
 
     [Fact]
+    public void PopulateItems_SupportsLazySubItemsIsBoldAndIsChecked()
+    {
+        StaThreadHelper.Run(() =>
+        {
+            ContextMenu menu = new();
+            int lazyLoadCalls = 0;
+            List<string> invoked = [];
+
+            ContextMenuItem[] items =
+            [
+                new ContextMenuItem
+                {
+                    Header = "Open_File",
+                    IsBold = true,
+                    IsChecked = true
+                },
+                new ContextMenuItem
+                {
+                    Header = "Send to",
+                    LazySubItems = () =>
+                    {
+                        lazyLoadCalls++;
+                        return
+                        [
+                            new ContextMenuItem { Header = "Desktop" }
+                        ];
+                    }
+                },
+                new ContextMenuItem
+                {
+                    Header = "Empty Submenu",
+                    LazySubItems = static () => []
+                }
+            ];
+
+            ResultContextMenuHelper.PopulateItems(menu.Items, items, item => invoked.Add(item.Header));
+
+            MenuItem openItem = Assert.IsAssignableFrom<MenuItem>(menu.Items[0]);
+            Assert.Equal("Open__File", openItem.Header);
+            Assert.Equal(FontWeights.SemiBold, openItem.FontWeight);
+            Assert.True(openItem.IsChecked);
+
+            MenuItem sendToItem = Assert.IsAssignableFrom<MenuItem>(menu.Items[1]);
+            Assert.Equal(0, lazyLoadCalls);
+            Assert.True(sendToItem.HasItems); // Placeholder ensures WPF renders submenu arrow
+
+            // Trigger SubmenuOpened twice — callback should run only once
+            sendToItem.RaiseEvent(new RoutedEventArgs(MenuItem.SubmenuOpenedEvent, sendToItem));
+            sendToItem.RaiseEvent(new RoutedEventArgs(MenuItem.SubmenuOpenedEvent, sendToItem));
+
+            Assert.Equal(1, lazyLoadCalls);
+            MenuItem desktopItem = Assert.IsAssignableFrom<MenuItem>(Assert.Single(sendToItem.Items));
+            Assert.Equal("Desktop", desktopItem.Header);
+            desktopItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, desktopItem));
+            Assert.Equal(["Desktop"], invoked);
+
+            MenuItem emptySubMenu = Assert.IsAssignableFrom<MenuItem>(menu.Items[2]);
+            emptySubMenu.RaiseEvent(new RoutedEventArgs(MenuItem.SubmenuOpenedEvent, emptySubMenu));
+            MenuItem emptyPlaceholder = Assert.IsAssignableFrom<MenuItem>(Assert.Single(emptySubMenu.Items));
+            Assert.False(emptyPlaceholder.IsEnabled);
+
+            // ShowKeyboardFocusVisual inherits from ContextMenu down through submenus
+            ResultContextMenuHelper.SetShowKeyboardFocusVisual(menu, true);
+            Assert.True(ResultContextMenuHelper.GetShowKeyboardFocusVisual(openItem));
+            Assert.True(ResultContextMenuHelper.GetShowKeyboardFocusVisual(desktopItem));
+
+            ResultContextMenuHelper.SetShowKeyboardFocusVisual(menu, false);
+            Assert.False(ResultContextMenuHelper.GetShowKeyboardFocusVisual(openItem));
+            Assert.False(ResultContextMenuHelper.GetShowKeyboardFocusVisual(desktopItem));
+        });
+    }
+
+    [Fact]
+    public void LazySubmenu_OpenedInKeyboardMode_FocusesFirstEnabledItemOnFirstLoad()
+    {
+        StaThreadHelper.Run(() =>
+        {
+            Window window = new()
+            {
+                Width = 300,
+                Height = 200,
+                Left = 100,
+                Top = 100,
+                WindowStyle = WindowStyle.None,
+                ShowInTaskbar = false
+            };
+
+            ContextMenu menu = new();
+            ResultContextMenuHelper.SetShowKeyboardFocusVisual(menu, true);
+
+            ResultContextMenuHelper.PopulateItems(
+                menu.Items,
+                [
+                    new ContextMenuItem
+                    {
+                        Header = "NanaZip",
+                        LazySubItems = static () =>
+                        [
+                            new ContextMenuItem { Header = "Disabled First", IsEnabled = false },
+                            new ContextMenuItem { Header = "Add to archive..." },
+                            new ContextMenuItem { Header = "CRC-32" }
+                        ]
+                    }
+                ],
+                static _ => { });
+
+            try
+            {
+                window.Show();
+                menu.PlacementTarget = window;
+                menu.IsOpen = true;
+                PumpDispatcher();
+
+                MenuItem parent = Assert.IsAssignableFrom<MenuItem>(Assert.Single(menu.Items));
+                parent.Focus();
+                parent.IsSubmenuOpen = true;
+                PumpDispatcher();
+
+                Assert.Equal(3, parent.Items.Count);
+                MenuItem firstEnabled = Assert.IsAssignableFrom<MenuItem>(parent.Items[1]);
+                Assert.True(firstEnabled.IsKeyboardFocused);
+
+                // Synthetic MouseEnter on a sibling while keyboard mode is active must not steal focus
+                MenuItem sibling = Assert.IsAssignableFrom<MenuItem>(parent.Items[2]);
+                sibling.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseEnterEvent });
+                Assert.True(firstEnabled.IsKeyboardFocused);
+                Assert.False(sibling.IsKeyboardFocused);
+
+                // Once mouse mode resumes (ShowKeyboardFocusVisual = false), moving the mouse selects the sibling
+                ResultContextMenuHelper.SetShowKeyboardFocusVisual(menu, false);
+                sibling.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseMoveEvent });
+                Assert.True(sibling.IsKeyboardFocused);
+            }
+            finally
+            {
+                menu.IsOpen = false;
+                window.Close();
+                PumpDispatcher();
+                Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
+        });
+    }
+
+    [Fact]
     public void CenterOnTargetPlacement_CentersHorizontallyAndAlignsVerticallyToMidpoint()
     {
         CustomPopupPlacement[] placements = ResultContextMenuHelper.CenterOnTargetPlacement(
@@ -213,6 +358,158 @@ public class ResultContextMenuHelperTests
         Assert.Equal(110, placement.Point.X);
         Assert.Equal(29, placement.Point.Y);
         Assert.Equal(PopupPrimaryAxis.Horizontal, placement.PrimaryAxis);
+    }
+
+    [Fact]
+    public void SubtractTaskbarFromWorkArea_SubtractsVisibleTaskbarAndIgnoresAutoHideEdge()
+    {
+        Rect screen = new(0, 0, 1920, 1080);
+
+        // Auto-hidden taskbar (2px edge strip) is ignored
+        Assert.Equal(screen, TaskbarHelper.SubtractTaskbarFromWorkArea(screen, new Rect(0, 1078, 1920, 60)));
+
+        // Visible bottom taskbar shrinks usable height to 1020
+        Assert.Equal(new Rect(0, 0, 1920, 1020), TaskbarHelper.SubtractTaskbarFromWorkArea(screen, new Rect(0, 1020, 1920, 60)));
+
+        // Visible top / left / right taskbars shrink their respective edges
+        Assert.Equal(new Rect(0, 60, 1920, 1020), TaskbarHelper.SubtractTaskbarFromWorkArea(screen, new Rect(0, 0, 1920, 60)));
+        Assert.Equal(new Rect(60, 0, 1860, 1080), TaskbarHelper.SubtractTaskbarFromWorkArea(screen, new Rect(0, 0, 60, 1080)));
+        Assert.Equal(new Rect(0, 0, 1860, 1080), TaskbarHelper.SubtractTaskbarFromWorkArea(screen, new Rect(1860, 0, 60, 1080)));
+    }
+
+    [Fact]
+    public void PlaceCenteredAndSubmenuInArea_ClampsAboveVisibleTaskbarAndFlipsSubmenuAtRightEdge()
+    {
+        Rect usableArea = new(0, 0, 1920, 1020);
+
+        // Tall context menu centered on item near bottom shifts up so bottom aligns with usableArea.Bottom (1020)
+        CustomPopupPlacement centered = Assert.Single(ResultContextMenuHelper.PlaceCenteredInArea(
+            popupSize: new Size(260, 600),
+            targetSize: new Size(600, 50),
+            targetScreenOrigin: new Point(400, 600),
+            usableArea));
+        Assert.Equal(170, centered.Point.X);
+        Assert.Equal(1020 - 600 - 600, centered.Point.Y); // screenY = 420, relative to targetY = 600 => -180
+
+        // Submenu near right edge flips left and clamps vertically above taskbar
+        CustomPopupPlacement flippedSubmenu = Assert.Single(ResultContextMenuHelper.PlaceSubmenuInArea(
+            popupSize: new Size(220, 300),
+            parentSize: new Size(260, 40),
+            parentScreenOrigin: new Point(1550, 800),
+            verticalOffset: -4,
+            usableArea));
+        Assert.Equal(-220, flippedSubmenu.Point.X); // left of parent
+        Assert.Equal(1020 - 300 - 800, flippedSubmenu.Point.Y); // screenY = 720, relative to 800 => -80
+    }
+
+    [Fact]
+    public void ContextMenuTypeAhead_MatchesIncrementalPrefixAndResetsAfterTimeout()
+    {
+        StaThreadHelper.Run(() =>
+        {
+            ContextMenu menu = new();
+            ResultContextMenuHelper.PopulateItems(
+                menu.Items,
+                [
+                    new ContextMenuItem { Header = "Abrir" },
+                    new ContextMenuItem { Header = "Crear acceso directo" },
+                    new ContextMenuItem { Header = "Cortar" },
+                    new ContextMenuItem { Header = "Copiar" },
+                    new ContextMenuItem { Header = "Disabled Item", IsEnabled = false },
+                    new ContextMenuItem { Header = "my_file" }
+                ],
+                static _ => { });
+
+            ContextMenuTypeAhead typeAhead = new(timeoutMs: 1000);
+
+            // 'c' jumps to first 'C' item ("Crear acceso directo")
+            MenuItem? m1 = typeAhead.HandleText(menu, "c", nowMs: 100);
+            Assert.Equal("Crear acceso directo", m1?.Header);
+
+            // 'o' extends buffer to "co" -> jumps to first "co" item ("Cortar")
+            MenuItem? m2 = typeAhead.HandleText(menu, "o", nowMs: 300);
+            Assert.Equal("Cortar", m2?.Header);
+
+            // 'p' extends buffer to "cop" -> jumps to "Copiar"
+            MenuItem? m3 = typeAhead.HandleText(menu, "p", nowMs: 500);
+            Assert.Equal("Copiar", m3?.Header);
+
+            // After timeout (> 1000ms), 'c' starts fresh at "Crear acceso directo"
+            MenuItem? m4 = typeAhead.HandleText(menu, "c", nowMs: 2000);
+            Assert.Equal("Crear acceso directo", m4?.Header);
+
+            // Unescaped underscore display text matches "my_"
+            typeAhead.Reset();
+            MenuItem? m5 = typeAhead.HandleText(menu, "my_", nowMs: 3000);
+            Assert.Equal("my__file", m5?.Header);
+
+            // Disabled items are skipped
+            typeAhead.Reset();
+            Assert.Null(typeAhead.HandleText(menu, "d", nowMs: 4000));
+
+            // Leading space on fresh search is ignored
+            typeAhead.Reset();
+            Assert.Null(typeAhead.HandleText(menu, " ", nowMs: 5000));
+        });
+    }
+
+    [Fact]
+    public void PopulateItems_FiltersIsExtendedOnlyItemsAcrossRootSubItemsAndLazySubItems()
+    {
+        StaThreadHelper.Run(() =>
+        {
+            ContextMenuItem[] items =
+            [
+                new ContextMenuItem { Header = "Normal" },
+                ContextMenuItem.Separator,
+                new ContextMenuItem { Header = "Extended Top", IsExtendedOnly = true },
+                new ContextMenuItem
+                {
+                    Header = "Extended-Only Submenu",
+                    SubItems = [new ContextMenuItem { Header = "Hidden Child", IsExtendedOnly = true }]
+                },
+                new ContextMenuItem
+                {
+                    Header = "Mixed Submenu",
+                    SubItems =
+                    [
+                        new ContextMenuItem { Header = "Always Child" },
+                        new ContextMenuItem { Header = "Extended Child", IsExtendedOnly = true }
+                    ]
+                },
+                new ContextMenuItem
+                {
+                    Header = "Lazy Submenu",
+                    LazySubItems = static () =>
+                    [
+                        new ContextMenuItem { Header = "Lazy Normal" },
+                        new ContextMenuItem { Header = "Lazy Extended", IsExtendedOnly = true }
+                    ]
+                }
+            ];
+
+            // Normal mode hides extended-only items and collapses empty submenus / redundant separators
+            ContextMenu normalMenu = new();
+            ResultContextMenuHelper.PopulateItems(normalMenu.Items, items, static _ => { }, showExtended: false);
+            Assert.Equal(4, normalMenu.Items.Count); // Normal, Separator, Mixed Submenu, Lazy Submenu
+            MenuItem normalMixed = Assert.IsAssignableFrom<MenuItem>(normalMenu.Items[2]);
+            Assert.Equal("Always Child", Assert.IsAssignableFrom<MenuItem>(Assert.Single(normalMixed.Items)).Header);
+
+            MenuItem normalLazy = Assert.IsAssignableFrom<MenuItem>(normalMenu.Items[3]);
+            normalLazy.RaiseEvent(new RoutedEventArgs(MenuItem.SubmenuOpenedEvent, normalLazy));
+            Assert.Equal("Lazy Normal", Assert.IsAssignableFrom<MenuItem>(Assert.Single(normalLazy.Items)).Header);
+
+            // Extended mode shows all items including extended-only top-level, eager submenu, and lazy submenu items
+            ContextMenu extendedMenu = new();
+            ResultContextMenuHelper.PopulateItems(extendedMenu.Items, items, static _ => { }, showExtended: true);
+            Assert.Equal(6, extendedMenu.Items.Count); // Normal, Separator, Extended Top, Extended-Only Submenu, Mixed Submenu, Lazy Submenu
+            MenuItem extendedMixed = Assert.IsAssignableFrom<MenuItem>(extendedMenu.Items[4]);
+            Assert.Equal(2, extendedMixed.Items.Count);
+
+            MenuItem extendedLazy = Assert.IsAssignableFrom<MenuItem>(extendedMenu.Items[5]);
+            extendedLazy.RaiseEvent(new RoutedEventArgs(MenuItem.SubmenuOpenedEvent, extendedLazy));
+            Assert.Equal(2, extendedLazy.Items.Count);
+        });
     }
 
     private static void PumpDispatcher()

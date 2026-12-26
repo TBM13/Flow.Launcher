@@ -34,6 +34,7 @@ public partial class MainWindow : Window
     private readonly Func<ActionContext> _createSelectedActionContext;
     private readonly Action _hideWindowAction;
     private readonly ContextMenu _resultContextMenu;
+    private readonly ContextMenuTypeAhead _contextMenuTypeAhead = new();
 
     private HwndSource? _hwndSource;
     private int _initialWidth;
@@ -45,7 +46,9 @@ public partial class MainWindow : Window
     private bool _taskbarShownByFlow = false;
     private bool _isResultContextMenuOpen = false;
     private bool _openedResultContextMenuViaKeyboard = false;
+    private (int X, int Y)? _contextMenuKeyboardCursorPos;
     private CancellationTokenSource? _contextMenuLoadCts;
+    private ContextMenuSession? _activeContextMenuSession;
     private double _lastDpiX;
     private double _lastDpiY;
 
@@ -149,7 +152,6 @@ public partial class MainWindow : Window
             DefaultHotkeys.ShowContextMenuId,
             onTriggeredAsync: () => OpenContextMenuAsync(
                 _vm.Results.SelectedItem,
-                clickRelativePoint: null,
                 clickScreenPoint: null,
                 openedViaKeyboard: true),
             canExecute: () =>
@@ -158,6 +160,25 @@ public partial class MainWindow : Window
                     return false;
 
                 Hotkey assigned = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.ShowContextMenuId).Hotkey;
+                if (assigned.Modifiers == ModifierKeys.None && assigned.MainKey == Key.Right)
+                    return QueryTextBox.CaretIndex == QueryTextBox.Text.Length;
+
+                return true;
+            });
+
+        _hotkeyManager.BindCoreAppHotkey(
+            DefaultHotkeys.ShowExtendedContextMenuId,
+            onTriggeredAsync: () => OpenContextMenuAsync(
+                _vm.Results.SelectedItem,
+                clickScreenPoint: null,
+                openedViaKeyboard: true,
+                showExtended: true),
+            canExecute: () =>
+            {
+                if (_isResultContextMenuOpen)
+                    return false;
+
+                Hotkey assigned = _hotkeyManager.GetHotkeyInformation(DefaultHotkeys.ShowExtendedContextMenuId).Hotkey;
                 if (assigned.Modifiers == ModifierKeys.None && assigned.MainKey == Key.Right)
                     return QueryTextBox.CaretIndex == QueryTextBox.Text.Length;
 
@@ -205,7 +226,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs _)
+    private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _settings.PropertyChanged += (o, e) =>
         {
@@ -366,16 +387,17 @@ public partial class MainWindow : Window
         _ = _vm.OpenResultAsync();
     }
 
-    private void OnResultRightClicked(ResultViewModel result, Point clickRelativePoint, Point clickScreenPoint)
+    private void OnResultRightClicked(ResultViewModel result, Point clickScreenPoint)
     {
-        _ = OpenContextMenuAsync(result, clickRelativePoint, clickScreenPoint, openedViaKeyboard: false);
+        bool showExtended = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        _ = OpenContextMenuAsync(result, clickScreenPoint, openedViaKeyboard: false, showExtended: showExtended);
     }
 
     private async ValueTask OpenContextMenuAsync(
         ResultViewModel? target,
-        Point? clickRelativePoint,
         Point? clickScreenPoint,
-        bool openedViaKeyboard)
+        bool openedViaKeyboard,
+        bool showExtended = false)
     {
         if (target is null)
             return;
@@ -387,70 +409,120 @@ public partial class MainWindow : Window
         CancellationTokenSource cts = new();
         _contextMenuLoadCts = cts;
 
+        ContextMenuSession? session = null;
+        bool transferredOwnership = false;
+
         try
         {
-            IReadOnlyList<ContextMenuItem> items = await _vm.GetContextMenuItemsAsync(
+            session = await _vm.GetContextMenuSessionAsync(
                 target,
                 clickScreenPoint,
+                showExtended,
                 cts.Token);
 
             if (cts.IsCancellationRequested
                 || !_vm.MainWindowVisibilityStatus
                 || !ReferenceEquals(_vm.Results.SelectedItem, target)
-                || items.Count == 0)
+                || session.Items.Count == 0)
             {
                 return;
             }
 
+            DisposeActiveContextMenuSession();
+            _activeContextMenuSession = session;
+            transferredOwnership = true;
+
             FontFamily? iconFontFamily = TryFindResource("MergedFluentIconsFontFamily") as FontFamily;
             ResultContextMenuHelper.PopulateItems(
                 _resultContextMenu.Items,
-                items,
+                session.Items,
                 item => _ = _vm.ExecuteContextMenuItemAsync(item, target, clickScreenPoint),
-                iconFontFamily);
+                iconFontFamily,
+                showExtended);
 
             if (_resultContextMenu.Items.Count == 0)
+            {
+                DisposeActiveContextMenuSession();
                 return;
+            }
+
+            DpiScale dpi = VisualTreeHelper.GetDpi(this);
 
             if (openedViaKeyboard)
             {
                 ListBoxItem? container = ResultListBox.GetContainerForItem(target);
                 if (container is null)
+                {
+                    DisposeActiveContextMenuSession();
                     return;
+                }
+
+                Point containerOrigin = container.PointToScreen(new Point(0, 0));
+                Rect usableArea = TaskbarHelper.GetUsableMonitorBoundsPhysical(containerOrigin);
+                _resultContextMenu.MaxHeight = usableArea.IsEmpty
+                    ? double.PositiveInfinity
+                    : Math.Max(100, usableArea.Height / dpi.DpiScaleY - 8);
 
                 _openedResultContextMenuViaKeyboard = true;
                 _resultContextMenu.PlacementTarget = container;
                 _resultContextMenu.Placement = PlacementMode.Custom;
-                _resultContextMenu.CustomPopupPlacementCallback = ResultContextMenuHelper.CenterOnTargetPlacement;
+                _resultContextMenu.CustomPopupPlacementCallback = (popupSize, targetSize, _) =>
+                    ResultContextMenuHelper.PlaceCenteredInArea(popupSize, targetSize, containerOrigin, usableArea);
                 _resultContextMenu.HorizontalOffset = 0;
                 _resultContextMenu.VerticalOffset = 0;
             }
-            else if (clickRelativePoint is { } point)
+            else if (clickScreenPoint is { } screenPt)
             {
+                Point listBoxOrigin = ResultListBox.PointToScreen(new Point(0, 0));
+                Rect usableArea = TaskbarHelper.GetUsableMonitorBoundsPhysical(screenPt);
+                _resultContextMenu.MaxHeight = usableArea.IsEmpty
+                    ? double.PositiveInfinity
+                    : Math.Max(100, usableArea.Height / dpi.DpiScaleY - 8);
+
+                Point desiredOffsetPhysical = new(screenPt.X - listBoxOrigin.X, screenPt.Y - listBoxOrigin.Y);
+
                 _openedResultContextMenuViaKeyboard = false;
-                _resultContextMenu.CustomPopupPlacementCallback = null;
                 _resultContextMenu.PlacementTarget = ResultListBox;
-                _resultContextMenu.Placement = PlacementMode.Relative;
-                _resultContextMenu.HorizontalOffset = point.X;
-                _resultContextMenu.VerticalOffset = point.Y;
+                _resultContextMenu.Placement = PlacementMode.Custom;
+                _resultContextMenu.CustomPopupPlacementCallback = (popupSize, _, _) =>
+                    ResultContextMenuHelper.PlaceClampedInArea(popupSize, listBoxOrigin, desiredOffsetPhysical, usableArea);
+                _resultContextMenu.HorizontalOffset = 0;
+                _resultContextMenu.VerticalOffset = 0;
             }
             else
             {
+                DisposeActiveContextMenuSession();
                 return;
             }
 
             ResultListBox.CloseActiveToolTip();
             ResultListBox.SyncStationaryMousePosition();
+            SetContextMenuKeyboardFocusMode(openedViaKeyboard);
             _isResultContextMenuOpen = true;
             _resultContextMenu.IsOpen = true;
             if (!_resultContextMenu.IsOpen)
+            {
                 _isResultContextMenuOpen = false;
+                DisposeActiveContextMenuSession();
+            }
         }
         finally
         {
+            if (!transferredOwnership)
+                session?.Dispose();
+
             if (ReferenceEquals(_contextMenuLoadCts, cts))
                 _contextMenuLoadCts = null;
             cts.Dispose();
+        }
+    }
+
+    private void DisposeActiveContextMenuSession()
+    {
+        if (_activeContextMenuSession is { } session)
+        {
+            _activeContextMenuSession = null;
+            session.Dispose();
         }
     }
 
@@ -459,6 +531,8 @@ public partial class MainWindow : Window
         CancelPendingContextMenuLoad();
         if (_resultContextMenu.IsOpen)
             _resultContextMenu.IsOpen = false;
+        else
+            DisposeActiveContextMenuSession();
         _isResultContextMenuOpen = false;
         _openedResultContextMenuViaKeyboard = false;
     }
@@ -475,20 +549,80 @@ public partial class MainWindow : Window
     private void OnResultContextMenuOpened(object sender, RoutedEventArgs e)
     {
         _isResultContextMenuOpen = true;
+        _contextMenuTypeAhead.Reset();
 
         if (_openedResultContextMenuViaKeyboard)
         {
             _openedResultContextMenuViaKeyboard = false;
+            SetContextMenuKeyboardFocusMode(true);
             ResultContextMenuHelper.FocusFirstEnabledItem(_resultContextMenu);
         }
     }
 
     private void OnResultContextMenuPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key is not (Key.None or Key.ImeProcessed or Key.DeadCharProcessed) && !key.IsModifierKey())
+            SetContextMenuKeyboardFocusMode(true);
+
+        if (key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Home or Key.End or Key.PageUp or Key.PageDown or Key.Escape or Key.Return or Key.Tab or Key.Back)
+            _contextMenuTypeAhead.Reset();
+
+        // While mid-word in type-ahead (e.g. "open i"), prevent Space from triggering MenuItem actions
+        if (key == Key.Space && _contextMenuTypeAhead.IsActive)
+        {
+            ItemsControl activeMenu = ResultContextMenuHelper.GetActiveMenu(_resultContextMenu);
+            if (_contextMenuTypeAhead.HandleText(activeMenu, " ") is { } spaceMatch)
+                spaceMatch.Focus();
+            e.Handled = true;
+            return;
+        }
+
         ResultContextMenuHelper.HandlePreviewKeyDown(
             _resultContextMenu,
             e,
             id => _hotkeyManager.GetHotkeyInformation(id).Hotkey);
+    }
+
+    private void OnResultContextMenuPreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0]))
+            return;
+
+        // Space is already handled in PreviewKeyDown when mid-word; ignore standalone Space here
+        if (e.Text == " ")
+            return;
+
+        SetContextMenuKeyboardFocusMode(true);
+
+        ItemsControl activeMenu = ResultContextMenuHelper.GetActiveMenu(_resultContextMenu);
+        if (_contextMenuTypeAhead.HandleText(activeMenu, e.Text) is { } match)
+            match.Focus();
+
+        e.Handled = true;
+    }
+
+    private void OnResultContextMenuPreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!ResultContextMenuHelper.GetShowKeyboardFocusVisual(_resultContextMenu))
+            return;
+
+        if (WindowHelper.TryGetCursorPositionPhysical(out int x, out int y))
+        {
+            if (_contextMenuKeyboardCursorPos is { } prev && prev.X == x && prev.Y == y)
+                return;
+        }
+
+        _contextMenuTypeAhead.Reset();
+        SetContextMenuKeyboardFocusMode(false);
+    }
+
+    private void SetContextMenuKeyboardFocusMode(bool enabled)
+    {
+        ResultContextMenuHelper.SetShowKeyboardFocusVisual(_resultContextMenu, enabled);
+        _contextMenuKeyboardCursorPos = enabled && WindowHelper.TryGetCursorPositionPhysical(out int x, out int y)
+            ? (x, y)
+            : null;
     }
 
     private void OnResultContextMenuClosed(object sender, RoutedEventArgs e)
@@ -496,6 +630,23 @@ public partial class MainWindow : Window
         ResultListBox.SyncStationaryMousePosition();
         _isResultContextMenuOpen = false;
         _openedResultContextMenuViaKeyboard = false;
+        _contextMenuKeyboardCursorPos = null;
+        _contextMenuTypeAhead.Reset();
+
+        // Defer session disposal and menu cleanup past Normal/Input priority so any clicked MenuItem's
+        // Click handler can still invoke its shell command before teardown.
+        ContextMenuSession? closingSession = _activeContextMenuSession;
+        _activeContextMenuSession = null;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            closingSession?.Dispose();
+            if (!_resultContextMenu.IsOpen && _activeContextMenuSession is null)
+            {
+                _resultContextMenu.Items.Clear();
+                _resultContextMenu.CustomPopupPlacementCallback = null;
+                _resultContextMenu.PlacementTarget = null;
+            }
+        });
 
         if (!_vm.MainWindowVisibilityStatus)
             return;
@@ -526,7 +677,7 @@ public partial class MainWindow : Window
 
     private void OnPreviewMouseMove(object sender, MouseEventArgs e)
     {
-        if (_isArrowKeyPressed || _isResultContextMenuOpen || ShellContextMenu.IsContextMenuOpen)
+        if (_isArrowKeyPressed || _isResultContextMenuOpen)
         {
             e.Handled = true; // Ignore mouse hover while navigating via keyboard or while a context menu is open
         }

@@ -90,4 +90,40 @@ public class PopupHelperTests
             Assert.Null(border.Effect);
         });
     }
+
+    [Fact]
+    public void UseSystemBackdrop_ConfiguresGridWrappedSubmenuBorder()
+    {
+        Assert.SkipUnless(WindowHelper.SupportsAcrylicPopup, "Acrylic popup backdrop is not supported on this OS version.");
+
+        StaThreadHelper.Run(() =>
+        {
+            Border submenuBorder = new()
+            {
+                Background = Brushes.White,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Margin = new Thickness(12, 10, 12, 18),
+                Effect = new DropShadowEffect()
+            };
+
+            Grid wrapper = new();
+            wrapper.Children.Add(submenuBorder);
+
+            Popup popup = new()
+            {
+                AllowsTransparency = true,
+                Child = wrapper
+            };
+
+            PopupHelper.SetUseSystemBackdrop(popup, true);
+
+            Assert.False(popup.AllowsTransparency);
+            Assert.Same(Brushes.Transparent, submenuBorder.Background);
+            Assert.Equal(new Thickness(0), submenuBorder.BorderThickness);
+            Assert.Equal(new CornerRadius(0), submenuBorder.CornerRadius);
+            Assert.Equal(new Thickness(0), submenuBorder.Margin);
+            Assert.Null(submenuBorder.Effect);
+        });
+    }
 }

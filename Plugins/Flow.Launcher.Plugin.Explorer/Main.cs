@@ -92,35 +92,12 @@ public class Main : ISettingProvider, IPlugin, IContextMenu, IMagicQueryProvider
                 return false;
             }
         };
-
-        yield return new ResultHotkeyInfo
-        {
-            Id = $"{pluginId}.OpenExtendedContextMenu",
-            Name = "Show extended context menu",
-            Description = "Opens the extended Windows File Explorer context menu for the selected item.",
-            DefaultHotkey = new(Key.Right, ModifierKeys.Shift),
-            CanExecute = static r => r.ContextData is SearchResult,
-            OnHotkeyTriggered = (r, c) =>
-            {
-                if (r.ContextData is SearchResult sr)
-                {
-                    _resultManager.ShowNativeContextMenu(sr.FullPath, c.ResultPosition, showExtendedMenu: true);
-                }
-
-                return false;
-            }
-        };
     }
 
     public IEnumerable<ContextMenuItem> LoadContextMenus(Result selectedResult, ActionContext context)
     {
-        // Show Explorer's native context menu
         if (selectedResult.ContextData is SearchResult record)
-        {
-            _resultManager.ShowNativeContextMenu(
-                record.FullPath, context.ResultPosition,
-                showExtendedMenu: false);
-        }
+            return _resultManager.LoadShellContextMenu(record.FullPath, context);
 
         return [];
     }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Windows.Input;
 using Flow.Launcher.Core.Text;
 using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.Plugin.Explorer;
@@ -7,6 +8,7 @@ using Flow.Launcher.Plugin.Explorer.Search.DirectoryInfo;
 using Flow.Launcher.Plugin.Explorer.Views;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
+using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.Tests.TestUtilities;
 
 namespace Flow.Launcher.Tests.Plugins.Explorer;
@@ -293,9 +295,9 @@ public sealed class ExplorerSearchTests : IDisposable
     [InlineData(@"C:\Users\Alice\notes.txt", @"C:\Users\Alice", "notes.txt")]
     [InlineData(@"C:\Users\Alice", @"C:\Users", "Alice")]
     [InlineData(@"C:\Users\Alice\", @"C:\Users", "Alice")]
-    public void ShellContextMenu_TrySplitPath_SplitsFilesAndFolders(string input, string expectedParent, string expectedName)
+    public void ShellContextMenuSession_TrySplitPath_SplitsFilesAndFolders(string input, string expectedParent, string expectedName)
     {
-        Assert.True(ShellContextMenu.TrySplitPath(input, out string? parent, out string? name));
+        Assert.True(ShellContextMenuSession.TrySplitPath(input, out string? parent, out string? name));
         Assert.Equal(expectedParent, parent);
         Assert.Equal(expectedName, name);
     }
@@ -303,9 +305,9 @@ public sealed class ExplorerSearchTests : IDisposable
     [Theory]
     [InlineData(@"C:\")]
     [InlineData("C:")]
-    public void ShellContextMenu_TrySplitPath_ResolvesDriveRootsUnderMyComputer(string input)
+    public void ShellContextMenuSession_TrySplitPath_ResolvesDriveRootsUnderMyComputer(string input)
     {
-        Assert.True(ShellContextMenu.TrySplitPath(input, out string? parent, out string? name));
+        Assert.True(ShellContextMenuSession.TrySplitPath(input, out string? parent, out string? name));
         Assert.StartsWith("::{", parent);
         Assert.Equal(@"C:\", name);
     }
@@ -314,8 +316,113 @@ public sealed class ExplorerSearchTests : IDisposable
     [InlineData("")]
     [InlineData("   ")]
     [InlineData(@"\\server\share")]
-    public void ShellContextMenu_TrySplitPath_RejectsEmptyAndUncRoots(string input)
+    public void ShellContextMenuSession_TrySplitPath_RejectsEmptyAndUncRoots(string input)
     {
-        Assert.False(ShellContextMenu.TrySplitPath(input, out _, out _));
+        Assert.False(ShellContextMenuSession.TrySplitPath(input, out _, out _));
+    }
+
+    [Theory]
+    [InlineData("&Open", "Open", null)]
+    [InlineData("Cu&t\tCtrl+X", "Cut", "Ctrl+X")]
+    [InlineData("Save && &Exit", "Save & Exit", null)]
+    [InlineData("my_file_name", "my_file_name", null)]
+    [InlineData("Trailing&", "Trailing", null)]
+    public void ShellContextMenuSession_ParseMenuText_StripsMnemonicsAndSplitsGesture(
+        string raw, string expectedHeader, string? expectedGesture)
+    {
+        ShellContextMenuSession.ParseMenuText(raw, out string header, out string? gesture);
+        Assert.Equal(expectedHeader, header);
+        Assert.Equal(expectedGesture, gesture);
+    }
+
+    [Fact]
+    public void ShellContextMenuSession_RecoverPorterDuffAlpha_RecoversTransparentOpaqueAndBlendedPixels()
+    {
+        // Pixel 0: transparent (0x000000 on black, 0xFFFFFF on white)
+        // Pixel 1: opaque black (0x000000 on black, 0x000000 on white)
+        // Pixel 2: opaque red (0xFF0000 on black, 0xFF0000 on white)
+        // Pixel 3: ~50% alpha black (0x000000 on black, 0x808080 on white -> alpha = 127, pr = 0)
+        uint[] black = [0x00000000u, 0x00000000u, 0x00FF0000u, 0x00000000u];
+        uint[] white = [0x00FFFFFFu, 0x00000000u, 0x00FF0000u, 0x00808080u];
+        uint[] output = new uint[4];
+
+        bool anyVisible = ShellContextMenuSession.RecoverPorterDuffAlpha(black, white, output);
+
+        Assert.True(anyVisible);
+        Assert.Equal(0u, output[0]);
+        Assert.Equal(0xFF000000u, output[1]);
+        Assert.Equal(0xFFFF0000u, output[2]);
+        Assert.Equal(127u, output[3] >> 24);
+        Assert.Equal(0u, output[3] & 0x00FFFFFFu);
+    }
+
+    [Fact]
+    public void ShellContextMenuSession_CreateOnTempFile_ExtractsShellItemsAndDisposesCleanly()
+    {
+        string testFile = Path.Combine(_rootDir, "readme.md");
+
+        StaThreadHelper.Run(() =>
+        {
+            using ShellContextMenuSession? session = ShellContextMenuSession.Create(testFile, showExtendedMenu: false);
+
+            Assert.NotNull(session);
+            Assert.NotEmpty(session.Items);
+
+            // Standard Windows file context menus should include non-separator actionable items with verbs
+            List<ShellMenuItem> actionable = session.Items.Where(i => !i.IsSeparator).ToList();
+            Assert.NotEmpty(actionable);
+            Assert.Contains(actionable, i => string.Equals(session.TryGetVerb(i.CommandId), "properties", StringComparison.OrdinalIgnoreCase));
+
+            // Exercising a lazy submenu (if present) should not throw
+            ShellMenuItem? firstSubMenu = actionable.FirstOrDefault(i => i.HasSubMenu);
+            if (firstSubMenu is not null)
+            {
+                IReadOnlyList<ShellMenuItem> subItems = session.GetSubMenuItems(firstSubMenu.SubMenuHandle, firstSubMenu.SubMenuPosition);
+                Assert.NotNull(subItems);
+            }
+        });
+    }
+
+    [Fact]
+    public void ResolveShellInputGestureText_MapsOpenAndCopyVerbsLanguageIndependently()
+    {
+        FakeHotkeyAPI hotkeys = new();
+        hotkeys.AssignedHotkeys[CoreHotkeyIds.OpenResultId] = new Hotkey(Key.Return);
+        var context = TestFactory.CreateInitContext(hotkeys: hotkeys);
+        var resultManager = new ResultManager(new Plugin.Explorer.Settings(), context);
+
+        Assert.Equal("Enter", resultManager.ResolveShellInputGestureText("open", null));
+        Assert.Equal("Enter", resultManager.ResolveShellInputGestureText("OPEN", null));
+        Assert.Equal("Ctrl+C", resultManager.ResolveShellInputGestureText("copy", null));
+        Assert.Equal("Ctrl+C", resultManager.ResolveShellInputGestureText("COPY", null));
+        Assert.Equal("Del", resultManager.ResolveShellInputGestureText("delete", "Del"));
+        Assert.Null(resultManager.ResolveShellInputGestureText("properties", null));
+        Assert.Null(resultManager.ResolveShellInputGestureText(null, null));
+
+        // Reflects custom user rebinding of OpenResult dynamically
+        hotkeys.AssignedHotkeys[CoreHotkeyIds.OpenResultId] = new Hotkey(Key.O, ModifierKeys.Control);
+        Assert.Equal("Ctrl+O", resultManager.ResolveShellInputGestureText("open", null));
+    }
+
+    [Fact]
+    public void LoadShellContextMenu_AssignsFlowHotkeysToOpenAndCopyItems()
+    {
+        string testFile = Path.Combine(_rootDir, "readme.md");
+        FakeHotkeyAPI hotkeys = new();
+        hotkeys.AssignedHotkeys[CoreHotkeyIds.OpenResultId] = new Hotkey(Key.Return);
+        var context = TestFactory.CreateInitContext(hotkeys: hotkeys);
+        var resultManager = new ResultManager(new Plugin.Explorer.Settings(), context);
+
+        StaThreadHelper.Run(() =>
+        {
+            IEnumerable<ContextMenuItem> raw = resultManager.LoadShellContextMenu(
+                testFile, new ActionContext { ResultPosition = default });
+
+            using IDisposable? owner = raw as IDisposable;
+            List<ContextMenuItem> items = [.. raw];
+
+            Assert.Contains(items, i => i.InputGestureText == "Enter");
+            Assert.Contains(items, i => i.InputGestureText == "Ctrl+C");
+        });
     }
 }

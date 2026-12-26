@@ -44,7 +44,9 @@
             Closed="OnResultContextMenuClosed"
             FontSize="14"
             Opened="OnResultContextMenuOpened"
-            PreviewKeyDown="OnResultContextMenuPreviewKeyDown" />
+            PreviewKeyDown="OnResultContextMenuPreviewKeyDown"
+            PreviewMouseMove="OnResultContextMenuPreviewMouseMove"
+            PreviewTextInput="OnResultContextMenuPreviewTextInput" />
     </Window.Resources>
 
     <Border

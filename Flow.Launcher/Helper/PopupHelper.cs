@@ -6,6 +6,8 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Flow.Launcher.Interop;
+using Flow.Launcher.Interop.Shell;
+using Flow.Launcher.PluginSDK.UI;
 
 namespace Flow.Launcher.Helper;
 
@@ -128,17 +130,61 @@ public static class PopupHelper
         if (!popup.IsOpen && popup.AllowsTransparency)
             popup.AllowsTransparency = false;
 
-        if (popup.Child is Border border)
+        if (FindPopupChromeBorder(popup.Child) is { } border)
         {
+            bool hadSubmenuMargin = border.Margin != default;
             border.Background = Brushes.Transparent;
             border.BorderThickness = new Thickness(0);
             border.CornerRadius = new CornerRadius(0);
             border.Margin = new Thickness(0);
             border.Effect = null;
+
+            // WPF Fluent MenuItem anchors PART_Popup to the inset MenuItemContent grid with a negative
+            // VerticalOffset sized for SubmenuBorder's drop-shadow Margin. Re-anchor to the full MenuItem
+            // once the shadow margin is removed so submenus open cleanly beside the parent menu and stay
+            // above any visible auto-hide taskbar.
+            if (hadSubmenuMargin && popup.TemplatedParent is MenuItem parentMenuItem)
+            {
+                double topPaddingDip = border.Padding.Top;
+                popup.PlacementTarget = parentMenuItem;
+                popup.Placement = PlacementMode.Custom;
+                popup.HorizontalOffset = 0;
+                popup.VerticalOffset = 0;
+                popup.CustomPopupPlacementCallback = (popupSize, targetSize, _) =>
+                {
+                    if (!parentMenuItem.IsLoaded || PresentationSource.FromVisual(parentMenuItem) is null)
+                        return [new CustomPopupPlacement(new Point(targetSize.Width, -topPaddingDip), PopupPrimaryAxis.Vertical)];
+
+                    DpiScale dpi = VisualTreeHelper.GetDpi(parentMenuItem);
+                    Point parentOrigin = parentMenuItem.PointToScreen(new Point(0, 0));
+                    Rect usableArea = TaskbarHelper.GetUsableMonitorBoundsPhysical(parentOrigin);
+                    return ResultContextMenuHelper.PlaceSubmenuInArea(
+                        popupSize,
+                        targetSize,
+                        parentOrigin,
+                        verticalOffset: -topPaddingDip * dpi.DpiScaleY,
+                        usableArea);
+                };
+            }
         }
 
         PresentationSource.RemoveSourceChangedHandler(popup.Child, OnChildSourceChanged);
         PresentationSource.AddSourceChangedHandler(popup.Child, OnChildSourceChanged);
+    }
+
+    private static Border? FindPopupChromeBorder(UIElement child)
+    {
+        if (child is Border directBorder)
+            return directBorder;
+
+        // WPF Fluent MenuItem submenus wrap SubmenuBorder inside a single-child Grid.
+        if (child is Panel { Children.Count: 1 } panel && panel.Children[0] is Border panelBorder)
+            return panelBorder;
+
+        if (child is Decorator { Child: Border decoratorBorder })
+            return decoratorBorder;
+
+        return null;
     }
 
     private static void OnPopupUnloaded(object sender, RoutedEventArgs e)
@@ -156,7 +202,31 @@ public static class PopupHelper
     private static void OnPopupOpened(object? sender, EventArgs e)
     {
         if (sender is Popup popup && popup.Child is not null and not ToolTip && PresentationSource.FromVisual(popup.Child) is HwndSource hs)
+        {
             ApplyBackdrop(hs, IsDarkTheme(popup));
+
+            if (popup.TemplatedParent is MenuItem parentMenuItem)
+            {
+                PlaceSubmenuBehindParent(popup, parentMenuItem);
+                popup.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+                {
+                    if (popup.IsOpen)
+                        PlaceSubmenuBehindParent(popup, parentMenuItem);
+                });
+            }
+        }
+    }
+
+    private static void PlaceSubmenuBehindParent(Popup submenuPopup, MenuItem parentMenuItem)
+    {
+        if (submenuPopup.Child is null
+            || PresentationSource.FromVisual(submenuPopup.Child) is not HwndSource subSource
+            || PresentationSource.FromVisual(parentMenuItem) is not HwndSource parentSource)
+        {
+            return;
+        }
+
+        WindowHelper.PlaceBehindIfDisjoint(subSource.Handle, parentSource.Handle);
     }
 
     private static void OnContextMenuOpened(object sender, RoutedEventArgs e)

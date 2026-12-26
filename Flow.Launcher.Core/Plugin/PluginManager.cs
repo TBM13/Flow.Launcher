@@ -599,7 +599,7 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
     public PluginMetadata? GetPluginForId(string id)
         => _pluginsById.TryGetValue(id, out PluginEntry? entry) ? entry.Metadata : null;
 
-    public async Task<List<ContextMenuItem>> GetContextMenusForPluginAsync(
+    public async Task<ContextMenuSession> GetContextMenusForPluginAsync(
         string pluginId,
         Result result,
         ActionContext context,
@@ -609,30 +609,42 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
             || entry.State != PluginInitState.Initialized
             || entry.Metadata.Plugin is not IContextMenu contextMenu)
         {
-            return [];
+            return ContextMenuSession.Empty;
         }
 
         try
         {
             return await Task.Run(() =>
             {
-                List<ContextMenuItem> items = [];
-                foreach (ContextMenuItem menu in contextMenu.LoadContextMenus(result, context))
+                IEnumerable<ContextMenuItem> raw = contextMenu.LoadContextMenus(result, context);
+                IDisposable? owner = raw as IDisposable;
+                try
                 {
-                    token.ThrowIfCancellationRequested();
-                    items.Add(menu);
+                    List<ContextMenuItem> items = [];
+                    foreach (ContextMenuItem menu in raw)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if (menu.IsExtendedOnly && !context.ShowExtendedContextMenu)
+                            continue;
+                        items.Add(menu);
+                    }
+                    return new ContextMenuSession(items, owner);
                 }
-                return items;
+                catch
+                {
+                    owner?.Dispose();
+                    throw;
+                }
             }, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
-            return [];
+            return ContextMenuSession.Empty;
         }
         catch (Exception e)
         {
             _logger.LogError(e, $"Can't load context menus for plugin <{entry.Metadata.Name}>");
-            return [];
+            return ContextMenuSession.Empty;
         }
     }
 

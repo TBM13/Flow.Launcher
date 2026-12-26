@@ -20,53 +20,59 @@
                 ToolTipService.ShowOnDisabled="True" />
         </DataTemplate>
 
-        <DataTemplate x:Key="PairedHotkeyContentTemplate" DataType="{x:Type local:HotkeySettingItem}">
-            <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" MinWidth="96" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" MinWidth="96" />
-                </Grid.ColumnDefinitions>
+        <DataTemplate x:Key="GroupedHotkeyContentTemplate" DataType="{x:Type local:HotkeySettingItem}">
+            <ItemsControl
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Focusable="False"
+                ItemsSource="{Binding Controls}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type local:HotkeyControlItem}">
+                        <StackPanel Orientation="Horizontal">
+                            <Rectangle
+                                Width="1"
+                                Margin="10 2"
+                                VerticalAlignment="Stretch"
+                                Fill="{DynamicResource SeparatorForeground}">
+                                <Rectangle.Style>
+                                    <Style TargetType="Rectangle">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasLeadingSeparator}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Rectangle.Style>
+                            </Rectangle>
 
-                <StackPanel Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <controls:HotkeyControl
-                        HorizontalAlignment="Center"
-                        DisplayHotkey="{Binding Primary.StaticHotkey}"
-                        HotkeyInfo="{Binding Primary.HotkeyInfo}"
-                        ToolTip="{Binding Primary.ToolTipText}"
-                        ToolTipService.ShowOnDisabled="True" />
-                    <TextBlock
-                        Margin="0 3 0 0"
-                        HorizontalAlignment="Center"
-                        FontSize="11"
-                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                        Text="{Binding Primary.Label}"
-                        TextAlignment="Center" />
-                </StackPanel>
-
-                <Rectangle
-                    Grid.Column="1"
-                    Width="1"
-                    Margin="10 2"
-                    VerticalAlignment="Stretch"
-                    Fill="{DynamicResource SeparatorForeground}" />
-
-                <StackPanel Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <controls:HotkeyControl
-                        HorizontalAlignment="Center"
-                        DisplayHotkey="{Binding Secondary.StaticHotkey}"
-                        HotkeyInfo="{Binding Secondary.HotkeyInfo}"
-                        ToolTip="{Binding Secondary.ToolTipText}"
-                        ToolTipService.ShowOnDisabled="True" />
-                    <TextBlock
-                        Margin="0 3 0 0"
-                        HorizontalAlignment="Center"
-                        FontSize="11"
-                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                        Text="{Binding Secondary.Label}"
-                        TextAlignment="Center" />
-                </StackPanel>
-            </Grid>
+                            <StackPanel
+                                MinWidth="88"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center">
+                                <controls:HotkeyControl
+                                    HorizontalAlignment="Center"
+                                    DisplayHotkey="{Binding StaticHotkey}"
+                                    HotkeyInfo="{Binding HotkeyInfo}"
+                                    ToolTip="{Binding ToolTipText}"
+                                    ToolTipService.ShowOnDisabled="True" />
+                                <TextBlock
+                                    Margin="0 3 0 0"
+                                    HorizontalAlignment="Center"
+                                    FontSize="11"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    Text="{Binding Label}"
+                                    TextAlignment="Center" />
+                            </StackPanel>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
         </DataTemplate>
 
         <DataTemplate x:Key="HotkeySettingCardTemplate" DataType="{x:Type local:HotkeySettingItem}">
@@ -77,7 +83,7 @@
                 <pluginsdk:SettingsCard.Style>
                     <Style BasedOn="{StaticResource {x:Type pluginsdk:SettingsCard}}" TargetType="{x:Type pluginsdk:SettingsCard}">
                         <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsPaired}" Value="True">
+                            <DataTrigger Binding="{Binding IsGrouped}" Value="True">
                                 <Setter Property="Padding" Value="16 10" />
                             </DataTrigger>
                         </Style.Triggers>
@@ -93,8 +99,8 @@
                         <Style TargetType="ContentControl">
                             <Setter Property="ContentTemplate" Value="{StaticResource SingleHotkeyContentTemplate}" />
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsPaired}" Value="True">
-                                    <Setter Property="ContentTemplate" Value="{StaticResource PairedHotkeyContentTemplate}" />
+                                <DataTrigger Binding="{Binding IsGrouped}" Value="True">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource GroupedHotkeyContentTemplate}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>

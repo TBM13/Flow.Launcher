@@ -56,9 +56,30 @@ public sealed class ContextMenuItem
     public bool IsEnabled { get; init; } = true;
 
     /// <summary>
-    /// Optional nested submenu items.
+    /// Whether this menu item's header is rendered bold.
+    /// </summary>
+    public bool IsBold { get; init; }
+
+    /// <summary>
+    /// Whether this menu item is displayed in a checked state.
+    /// </summary>
+    public bool IsChecked { get; init; }
+
+    /// <summary>
+    /// When <see langword="true"/>, this item is only shown when the extended context menu is opened.
+    /// </summary>
+    public bool IsExtendedOnly { get; init; }
+
+    /// <summary>
+    /// Optional nested submenu items populated eagerly.
     /// </summary>
     public IReadOnlyList<ContextMenuItem>? SubItems { get; init; }
+
+    /// <summary>
+    /// Optional callback that populates nested submenu items lazily when the submenu is first opened.
+    /// Takes precedence over <see cref="SubItems"/> when set.
+    /// </summary>
+    public Func<IReadOnlyList<ContextMenuItem>>? LazySubItems { get; init; }
 
     /// <summary>
     /// Synchronous action executed when this menu item is selected.
@@ -77,4 +98,31 @@ public sealed class ContextMenuItem
     /// </summary>
     public ValueTask<bool> ExecuteAsync(ActionContext context) =>
         AsyncAction?.Invoke(context) ?? ValueTask.FromResult(Action?.Invoke(context) ?? false);
+}
+
+/// <summary>
+/// A list of <see cref="ContextMenuItem"/>s paired with an <see cref="IDisposable"/> resource
+/// (such as a native shell <c>IContextMenu</c> session) that must stay alive while the menu is open
+/// and be disposed once the menu closes.
+/// </summary>
+public sealed class OwnedContextMenuItems(
+    IEnumerable<ContextMenuItem> items,
+    IDisposable resource) : List<ContextMenuItem>(items), IDisposable
+{
+    public void Dispose() => resource.Dispose();
+}
+
+/// <summary>
+/// Holds the loaded items for an open context menu together with an optional resource
+/// disposed after the menu closes.
+/// </summary>
+public sealed class ContextMenuSession(
+    IReadOnlyList<ContextMenuItem> items,
+    IDisposable? resource = null) : IDisposable
+{
+    public static ContextMenuSession Empty { get; } = new([]);
+
+    public IReadOnlyList<ContextMenuItem> Items { get; } = items;
+
+    public void Dispose() => resource?.Dispose();
 }

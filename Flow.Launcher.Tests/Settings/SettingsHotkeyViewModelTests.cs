@@ -43,7 +43,7 @@ public class SettingsHotkeyViewModelTests
         string[] expectedGlobalIds = [.. manager.GetCoreGlobalHotkeys().Select(h => h.Id)];
         string[] actualGlobalIds = [.. vm.GlobalHotkeys.SelectMany(GetIds)];
         Assert.Equal(expectedGlobalIds, actualGlobalIds);
-        Assert.All(vm.GlobalHotkeys, item => Assert.False(item.IsPaired));
+        Assert.All(vm.GlobalHotkeys, item => Assert.False(item.IsGrouped));
 
         HashSet<string> expectedAppIds = [.. manager.GetCoreAppHotkeys().Select(h => h.Id)];
         List<string> actualAppIds = [.. vm.AppHotkeys.SelectMany(GetIds)];
@@ -60,42 +60,51 @@ public class SettingsHotkeyViewModelTests
 
         Assert.Equal(12, vm.AppHotkeys.Count);
 
-        AssertPair(vm.AppHotkeys, DefaultHotkeys.SelectPreviousResultId, "Previous", DefaultHotkeys.SelectNextResultId, "Next");
-        AssertPair(vm.AppHotkeys, DefaultHotkeys.SelectPreviousPageId, "Previous", DefaultHotkeys.SelectNextPageId, "Next");
-        AssertPair(vm.AppHotkeys, DefaultHotkeys.SelectFirstResultId, "First", DefaultHotkeys.SelectLastResultId, "Last");
-        AssertPair(vm.AppHotkeys, DefaultHotkeys.HideContextMenuId, "Close", DefaultHotkeys.ShowContextMenuId, "Open");
-        AssertPair(vm.AppHotkeys, DefaultHotkeys.DecreaseWindowWidthId, "Decrease", DefaultHotkeys.IncreaseWindowWidthId, "Increase");
-        AssertPair(vm.AppHotkeys, DefaultHotkeys.DecreaseMaxResultsId, "Decrease", DefaultHotkeys.IncreaseMaxResultsId, "Increase");
+        AssertGroup(vm.AppHotkeys, (DefaultHotkeys.SelectPreviousResultId, "Previous"), (DefaultHotkeys.SelectNextResultId, "Next"));
+        AssertGroup(vm.AppHotkeys, (DefaultHotkeys.SelectPreviousPageId, "Previous"), (DefaultHotkeys.SelectNextPageId, "Next"));
+        AssertGroup(vm.AppHotkeys, (DefaultHotkeys.SelectFirstResultId, "First"), (DefaultHotkeys.SelectLastResultId, "Last"));
+        AssertGroup(
+            vm.AppHotkeys,
+            (DefaultHotkeys.HideContextMenuId, "Close"),
+            (DefaultHotkeys.ShowContextMenuId, "Open"),
+            (DefaultHotkeys.ShowExtendedContextMenuId, "Extended"));
+        AssertGroup(vm.AppHotkeys, (DefaultHotkeys.DecreaseWindowWidthId, "Decrease"), (DefaultHotkeys.IncreaseWindowWidthId, "Increase"));
+        AssertGroup(vm.AppHotkeys, (DefaultHotkeys.DecreaseMaxResultsId, "Decrease"), (DefaultHotkeys.IncreaseMaxResultsId, "Increase"));
 
-        HotkeySettingItem copyRow = Assert.Single(vm.AppHotkeys, i => i.Secondary?.HotkeyInfo?.Id == DefaultHotkeys.CopyAlternativeId);
-        Assert.True(copyRow.IsPaired);
-        Assert.Null(copyRow.Primary.HotkeyInfo);
-        Assert.Equal(new Hotkey(Key.C, ModifierKeys.Control), copyRow.Primary.StaticHotkey);
-        Assert.Equal("File / Text", copyRow.Primary.Label);
-        Assert.Equal("Plain text", copyRow.Secondary!.Label);
+        HotkeySettingItem copyRow = Assert.Single(vm.AppHotkeys, i => i.Controls.Any(c => c.HotkeyInfo?.Id == DefaultHotkeys.CopyAlternativeId));
+        Assert.True(copyRow.IsGrouped);
+        Assert.Equal(2, copyRow.Controls.Count);
+        Assert.Null(copyRow.Controls[0].HotkeyInfo);
+        Assert.Equal(new Hotkey(Key.C, ModifierKeys.Control), copyRow.Controls[0].StaticHotkey);
+        Assert.Equal("File / Text", copyRow.Controls[0].Label);
+        Assert.False(copyRow.Controls[0].HasLeadingSeparator);
+        Assert.Equal("Plain text", copyRow.Controls[1].Label);
+        Assert.True(copyRow.Controls[1].HasLeadingSeparator);
     }
 
     private static IEnumerable<string> GetIds(HotkeySettingItem item)
     {
-        if (item.Primary.HotkeyInfo is not null)
-            yield return item.Primary.HotkeyInfo.Id;
-        if (item.Secondary?.HotkeyInfo is not null)
-            yield return item.Secondary.HotkeyInfo.Id;
+        foreach (HotkeyControlItem control in item.Controls)
+        {
+            if (control.HotkeyInfo is not null)
+                yield return control.HotkeyInfo.Id;
+        }
     }
 
-    private static void AssertPair(
+    private static void AssertGroup(
         IReadOnlyList<HotkeySettingItem> items,
-        string primaryId,
-        string primaryLabel,
-        string secondaryId,
-        string secondaryLabel)
+        params (string Id, string Label)[] expectedMembers)
     {
-        HotkeySettingItem row = Assert.Single(items, i => i.Primary.HotkeyInfo?.Id == primaryId);
-        Assert.True(row.IsPaired);
-        Assert.Equal(primaryLabel, row.Primary.Label);
-        Assert.NotNull(row.Secondary);
-        Assert.NotNull(row.Secondary.HotkeyInfo);
-        Assert.Equal(secondaryId, row.Secondary.HotkeyInfo.Id);
-        Assert.Equal(secondaryLabel, row.Secondary.Label);
+        HotkeySettingItem row = Assert.Single(items, i => i.Primary.HotkeyInfo?.Id == expectedMembers[0].Id);
+        Assert.True(row.IsGrouped);
+        Assert.Equal(expectedMembers.Length, row.Controls.Count);
+
+        for (int i = 0; i < expectedMembers.Length; i++)
+        {
+            Assert.NotNull(row.Controls[i].HotkeyInfo);
+            Assert.Equal(expectedMembers[i].Id, row.Controls[i].HotkeyInfo!.Id);
+            Assert.Equal(expectedMembers[i].Label, row.Controls[i].Label);
+            Assert.Equal(i > 0, row.Controls[i].HasLeadingSeparator);
+        }
     }
 }
