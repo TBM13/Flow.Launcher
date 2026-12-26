@@ -553,6 +553,12 @@ public partial class MainWindow : Window
         var result = _vm.SelectedResults.SelectedItem?.Result;
         if (QueryTextBox.SelectionLength == 0 && result != null)
         {
+            if (result.CopyAction is not null)
+            {
+                result.CopyAction();
+                return;
+            }
+
             string copyText = result.CopyText;
             _clipboard.Copy(copyText, directCopy: true);
         }

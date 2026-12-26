@@ -39,6 +39,12 @@ public record Result
     }
 
     /// <summary>
+    /// Optional custom handler invoked when the user presses Ctrl+C on this result in the main window
+    /// (when no text is selected in the query box). When set, takes precedence over <see cref="CopyText"/>.
+    /// </summary>
+    public Action? CopyAction { get; set; }
+
+    /// <summary>
     /// When the user presses the autocomplete hotkey on this result (TAB by default),
     /// the query will be replaced with this text.
     /// <para/>
