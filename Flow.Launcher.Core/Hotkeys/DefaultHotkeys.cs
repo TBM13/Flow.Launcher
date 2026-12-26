@@ -13,20 +13,20 @@ public static class DefaultHotkeys
     public const string MagicQueryId = "MagicQuery";
 
     // App hotkey IDs
-    public const string OpenResultId = "OpenResult";
-    public const string EscapeId = "Escape";
-    public const string TogglePreviewId = "TogglePreview";
-    public const string AutocompleteId = "Autocomplete";
-    public const string SelectNextResultId = "SelectNextResult";
-    public const string SelectPreviousResultId = "SelectPreviousResult";
-    public const string SelectNextPageId = "SelectNextPage";
-    public const string SelectPreviousPageId = "SelectPreviousPage";
-    public const string SelectFirstResultId = "SelectFirstResult";
-    public const string SelectLastResultId = "SelectLastResult";
-    public const string ShowContextMenuId = "ShowContextMenu";
-    public const string HideContextMenuId = "HideContextMenu";
-    public const string RequeryId = "Requery";
-    public const string CopyAlternativeId = "CopyAlternative";
+    public const string OpenResultId = CoreHotkeyIds.OpenResultId;
+    public const string EscapeId = CoreHotkeyIds.EscapeId;
+    public const string TogglePreviewId = CoreHotkeyIds.TogglePreviewId;
+    public const string AutocompleteId = CoreHotkeyIds.AutocompleteId;
+    public const string SelectNextResultId = CoreHotkeyIds.SelectNextResultId;
+    public const string SelectPreviousResultId = CoreHotkeyIds.SelectPreviousResultId;
+    public const string SelectNextPageId = CoreHotkeyIds.SelectNextPageId;
+    public const string SelectPreviousPageId = CoreHotkeyIds.SelectPreviousPageId;
+    public const string SelectFirstResultId = CoreHotkeyIds.SelectFirstResultId;
+    public const string SelectLastResultId = CoreHotkeyIds.SelectLastResultId;
+    public const string ShowContextMenuId = CoreHotkeyIds.ShowContextMenuId;
+    public const string HideContextMenuId = CoreHotkeyIds.HideContextMenuId;
+    public const string RequeryId = CoreHotkeyIds.RequeryId;
+    public const string CopyAlternativeId = CoreHotkeyIds.CopyAlternativeId;
     public const string IncreaseWindowWidthId = "IncreaseWindowWidth";
     public const string DecreaseWindowWidthId = "DecreaseWindowWidth";
     public const string IncreaseMaxResultsId = "IncreaseMaxResults";

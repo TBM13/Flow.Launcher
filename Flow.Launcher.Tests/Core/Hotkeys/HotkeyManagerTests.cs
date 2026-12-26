@@ -429,6 +429,41 @@ public class HotkeyManagerTests
         Assert.DoesNotContain(combo, globalService.RegisteredHotkeys);
     }
 
+    [Fact]
+    public void UnregisterPluginHotkeys_RemovesOnlyPluginHotkeysAndPreservesSavedBindings()
+    {
+        FakeSettingsAPI settings = new();
+        var (manager, _, globalService) = CreateManager(settings);
+        using var scope = manager;
+
+        PluginMetadata pluginA = CreatePluginMetadata("pA", "Plugin A", new DummyPlugin());
+        PluginMetadata pluginB = CreatePluginMetadata("pB", "Plugin B", new DummyPlugin());
+
+        Hotkey customA = new(Key.K, ModifierKeys.Control | ModifierKeys.Alt);
+        Hotkey defaultB = new(Key.L, ModifierKeys.Control | ModifierKeys.Alt);
+
+        GlobalHotkeyInfo hkA = new() { Id = "pA.hk", Name = "A Hotkey", DefaultHotkey = default };
+        GlobalHotkeyInfo hkB = new() { Id = "pB.hk", Name = "B Hotkey", DefaultHotkey = defaultB };
+
+        Assert.Empty(manager.RegisterPluginHotkeys(pluginA, [hkA]));
+        Assert.Empty(manager.RegisterPluginHotkeys(pluginB, [hkB]));
+        Assert.True(manager.UpdateHotkey(hkA.Id, customA, out _));
+        Assert.Contains(customA, globalService.RegisteredHotkeys);
+
+        manager.UnregisterPluginHotkeys(pluginA.ID);
+        Assert.Empty(manager.GetPluginHotkeys(pluginA.ID));
+        Assert.Single(manager.GetPluginHotkeys(pluginB.ID));
+        Assert.DoesNotContain(customA, globalService.RegisteredHotkeys);
+        Assert.Contains(defaultB, globalService.RegisteredHotkeys);
+        Assert.True(settings.Hotkeys.ContainsKey(hkA.Id));
+
+        // Re-registering restores the user's saved binding
+        GlobalHotkeyInfo hkAReregistered = new() { Id = "pA.hk", Name = "A Hotkey", DefaultHotkey = default };
+        Assert.Empty(manager.RegisterPluginHotkeys(pluginA, [hkAReregistered]));
+        Assert.Equal(customA, hkAReregistered.Hotkey);
+        Assert.Contains(customA, globalService.RegisteredHotkeys);
+    }
+
     private sealed class DummyPlugin : IPlugin
     {
         public ValueTask InitAsync(PluginInitContext context) => ValueTask.CompletedTask;

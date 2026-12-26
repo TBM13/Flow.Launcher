@@ -29,4 +29,9 @@ public sealed class HotkeyAPIService(
 
     public void Unregister(string hotkeyId, bool removeSavedBinding = false)
         => hotkeyManager.UnregisterHotkey(hotkeyId, removeSavedBinding);
+
+    public Hotkey GetHotkey(string hotkeyId)
+        => hotkeyManager.TryGetHotkeyInformation(hotkeyId, out HotkeyInfo? info)
+            ? info.Hotkey
+            : default;
 }

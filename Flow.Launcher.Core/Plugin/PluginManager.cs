@@ -327,17 +327,33 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
             .Select(static e => e.Metadata)];
     }
 
-        RegisterInitializedPluginHotkeys(notifications);
+    private void RegisterPluginHotkeysAndNotify(PluginEntry entry, INotificationAPI? notifications)
+    {
+        if (_hotkeyManager is null || entry.State != PluginInitState.Initialized)
+            return;
 
-        List<string> failed = [.. _entries
-            .Where(p => p.State == PluginInitState.Failed)
-            .Select(p => p.Metadata.Name)];
+        if (entry.Metadata.Plugin is not IHotkeysProvider provider)
+            return;
 
-        if (failed.Count > 0)
+        try
         {
+            IEnumerable<HotkeyInfo> hotkeys = provider.RegisterHotkeys();
+            IReadOnlyList<HotkeyConflict> conflicts = _hotkeyManager.RegisterPluginHotkeys(entry.Metadata, hotkeys);
+            if (conflicts.Count > 0)
+            {
+                string summary = string.Join(
+                    "\n",
+                    conflicts.Select(static c =>
+                        $"{(c.PluginName is not null ? $"{c.PluginName}: " : string.Empty)}{c.HotkeyName} ({c.ConflictingHotkey.ToDisplayString()}) - {c.Reason}"));
+
             notifications?.Show(
-                "Fail to Init Plugins",
-                $"Plugins: {string.Join(",", failed)} - fail to load and would be disabled, please contact plugin creator for help");
+                    "Hotkey Conflict",
+                    $"Some plugin hotkeys were disabled due to conflicts:\n{summary}");
+            }
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, $"Failed to register hotkeys for plugin <{entry.Metadata.Name}>");
         }
     }
 

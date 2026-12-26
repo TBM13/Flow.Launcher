@@ -62,4 +62,20 @@ public class HotkeyAPIServiceTests
         GlobalHotkeyInfo hotkey = new() { Id = "unknown.hk", Name = "Unknown", DefaultHotkey = default };
         Assert.Throws<KeyNotFoundException>(() => service.Register("does-not-exist", hotkey));
     }
+
+    [Fact]
+    public async Task GetHotkey_ReturnsAssignedCoreHotkeyAndTracksUpdates()
+    {
+        FakeSettingsAPI settings = new();
+        using HotkeyManager hotkeyManager = new(new(NullLoggerFactory.Instance), settings, new NoOpGlobalHotkeyService());
+        await using PluginManager pluginManager = new(NullLoggerFactory.Instance, [], hotkeyManager);
+        HotkeyAPIService service = new(pluginManager, hotkeyManager, new FakeNotificationAPI());
+
+        Assert.Equal(new Hotkey(Key.Down), service.GetHotkey(CoreHotkeyIds.SelectNextResultId));
+        Assert.Equal(default, service.GetHotkey("non-existent-id"));
+
+        Hotkey customNext = new(Key.J, ModifierKeys.Control);
+        Assert.True(hotkeyManager.UpdateHotkey(CoreHotkeyIds.SelectNextResultId, customNext, out _));
+        Assert.Equal(customNext, service.GetHotkey(CoreHotkeyIds.SelectNextResultId));
+    }
 }

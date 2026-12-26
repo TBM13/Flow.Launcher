@@ -22,4 +22,10 @@ public interface IHotkeyAPI
     /// When <see langword="true"/>, also removes any saved user keybinding for this hotkey ID from settings.
     /// </param>
     void Unregister(string hotkeyId, bool removeSavedBinding = false);
+
+    /// <summary>
+    /// Returns the currently assigned <see cref="Hotkey"/> for a registered hotkey ID
+    /// (including built-in IDs from <see cref="CoreHotkeyIds"/>), or <see langword="default"/> if disabled or not found.
+    /// </summary>
+    Hotkey GetHotkey(string hotkeyId);
 }
