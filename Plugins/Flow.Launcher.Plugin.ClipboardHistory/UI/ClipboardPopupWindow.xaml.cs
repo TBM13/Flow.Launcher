@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using Flow.Launcher.Interop;
 using Flow.Launcher.Interop.Hardware;
 using Flow.Launcher.Plugin.ClipboardHistory.Core;
+using Flow.Launcher.Plugin.ClipboardHistory.Preview;
 using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Hotkeys;
 
@@ -25,14 +26,18 @@ public partial class ClipboardPopupWindow : Window
     private readonly Func<IHotkeyAPI?> _getHotkeyApi;
     private readonly Func<ClipboardEntry, DataObject?> _createDragData;
     private HwndSource? _hwndSource;
+    private ClipboardPreviewPanel? _activePreviewPanel;
     private bool _isArrowKeyPressed;
     private bool _isShowing;
     private bool _isContextMenuOpen;
     private bool _openedContextMenuViaKeyboard;
     private bool _isDragging;
     private bool _mouseDownOnItem;
+    private Point _lastMousePos;
     private Point _dragStart;
     private ClipboardPopupItemViewModel? _dragCandidate;
+
+    private bool IsInlinePreviewOpen => _activePreviewPanel is not null;
 
     public ClipboardPopupViewModel ViewModel { get; }
 
@@ -126,6 +131,7 @@ public partial class ClipboardPopupWindow : Window
         _isShowing = true;
         _isArrowKeyPressed = false;
         _isContextMenuOpen = false;
+        CloseInlinePreview(restoreFocus: false);
         try
         {
             ViewModel.IsPopupVisible = true;
@@ -156,13 +162,18 @@ public partial class ClipboardPopupWindow : Window
             {
                 _isShowing = false;
                 if (IsVisible)
-                    FocusSearchBox();
+                {
+                    _lastMousePos = Mouse.GetPosition(this);
+                    if (!IsInlinePreviewOpen)
+                        FocusSearchBox();
+                }
             });
         }
     }
 
     public void HidePopup()
     {
+        CloseInlinePreview(restoreFocus: false);
         _isArrowKeyPressed = false;
         _isContextMenuOpen = false;
         _mouseDownOnItem = false;
@@ -244,6 +255,7 @@ public partial class ClipboardPopupWindow : Window
             return;
         }
 
+        CloseInlinePreview(restoreFocus: false);
         _hwndSource?.RemoveHook(WndProc);
         _hwndSource = null;
         ViewModel.IsPopupVisible = false;
@@ -261,6 +273,9 @@ public partial class ClipboardPopupWindow : Window
 
     private void Window_PreviewTextInput(object sender, TextCompositionEventArgs e)
     {
+        if (IsInlinePreviewOpen)
+            return;
+
         if (!SearchTextBox.IsKeyboardFocusWithin)
             FocusSearchBox();
     }
@@ -272,6 +287,12 @@ public partial class ClipboardPopupWindow : Window
             return;
 
         Hotkey pressed = new(key, Keyboard.Modifiers);
+
+        if (IsInlinePreviewOpen)
+        {
+            HandleInlinePreviewKeyDown(pressed, e);
+            return;
+        }
 
         // Navigation & core action keys — read dynamically from Flow Launcher's configured hotkeys
         if (MatchesCoreHotkey(pressed, CoreHotkeyIds.EscapeId, new Hotkey(Key.Escape)))
@@ -286,6 +307,14 @@ public partial class ClipboardPopupWindow : Window
             {
                 HidePopup();
             }
+            return;
+        }
+
+        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.TogglePreviewId, new Hotkey(Key.F1)))
+        {
+            e.Handled = true;
+            if (ViewModel.SelectedItem is { } selected)
+                OpenInlinePreview(selected.Entry);
             return;
         }
 
@@ -304,6 +333,7 @@ public partial class ClipboardPopupWindow : Window
         {
             e.Handled = true;
             _isArrowKeyPressed = true;
+            SyncStationaryMousePosition();
             ViewModel.SelectNext();
             return;
         }
@@ -312,6 +342,7 @@ public partial class ClipboardPopupWindow : Window
         {
             e.Handled = true;
             _isArrowKeyPressed = true;
+            SyncStationaryMousePosition();
             ViewModel.SelectPrevious();
             return;
         }
@@ -319,6 +350,7 @@ public partial class ClipboardPopupWindow : Window
         if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectNextPageId, new Hotkey(Key.PageDown)))
         {
             e.Handled = true;
+            SyncStationaryMousePosition();
             ViewModel.SelectNextPage();
             return;
         }
@@ -326,6 +358,7 @@ public partial class ClipboardPopupWindow : Window
         if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectPreviousPageId, new Hotkey(Key.PageUp)))
         {
             e.Handled = true;
+            SyncStationaryMousePosition();
             ViewModel.SelectPreviousPage();
             return;
         }
@@ -333,6 +366,7 @@ public partial class ClipboardPopupWindow : Window
         if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectFirstResultId, new Hotkey(Key.Home)))
         {
             e.Handled = true;
+            SyncStationaryMousePosition();
             ViewModel.SelectFirst();
             return;
         }
@@ -340,6 +374,7 @@ public partial class ClipboardPopupWindow : Window
         if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectLastResultId, new Hotkey(Key.End)))
         {
             e.Handled = true;
+            SyncStationaryMousePosition();
             ViewModel.SelectLast();
             return;
         }
@@ -446,15 +481,160 @@ public partial class ClipboardPopupWindow : Window
             EntriesListBox.ScrollIntoView(EntriesListBox.SelectedItem);
     }
 
+    private void HandleInlinePreviewKeyDown(Hotkey pressed, KeyEventArgs e)
+    {
+        if (_activePreviewPanel is not { } panel)
+            return;
+
+        // Close inline preview via Escape (Close / Back) or TogglePreview (F1 by default)
+        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.EscapeId, new Hotkey(Key.Escape))
+            || MatchesCoreHotkey(pressed, CoreHotkeyIds.TogglePreviewId, new Hotkey(Key.F1)))
+        {
+            e.Handled = true;
+            CloseInlinePreview(restoreFocus: true);
+            return;
+        }
+
+        // Let Shift-modified navigation keys flow natively to the read-only TextBox for keyboard text selection
+        if (panel.IsTextPreview && pressed.Modifiers.HasFlag(ModifierKeys.Shift))
+            return;
+
+        // Scroll preview content using Flow Launcher's configured navigation hotkeys
+        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectNextResultId, new Hotkey(Key.Down)))
+        {
+            if (panel.ScrollDown())
+                e.Handled = true;
+            return;
+        }
+
+        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectPreviousResultId, new Hotkey(Key.Up)))
+        {
+            if (panel.ScrollUp())
+                e.Handled = true;
+            return;
+        }
+
+        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectNextPageId, new Hotkey(Key.PageDown)))
+        {
+            e.Handled = true;
+            panel.ScrollPageDown();
+            return;
+        }
+
+        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectPreviousPageId, new Hotkey(Key.PageUp)))
+        {
+            e.Handled = true;
+            panel.ScrollPageUp();
+            return;
+        }
+
+        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectFirstResultId, new Hotkey(Key.Home)))
+        {
+            e.Handled = true;
+            panel.ScrollToTop();
+            return;
+        }
+
+        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.SelectLastResultId, new Hotkey(Key.End)))
+        {
+            e.Handled = true;
+            panel.ScrollToBottom();
+            return;
+        }
+
+        if (MatchesCoreHotkey(pressed, CoreHotkeyIds.OpenResultId, new Hotkey(Key.Return)))
+        {
+            e.Handled = true;
+            ClipboardEntry entry = panel.Entry;
+            HidePopup();
+            ViewModel.ActivateItem(new ClipboardPopupItemViewModel(entry, DateTimeOffset.Now), copyOnly: false);
+            return;
+        }
+
+        if (pressed == new Hotkey(Key.C, ModifierKeys.Control))
+        {
+            if (panel.CopySelectedText())
+            {
+                e.Handled = true;
+                return;
+            }
+
+            e.Handled = true;
+            ClipboardEntry entry = panel.Entry;
+            HidePopup();
+            ViewModel.ActivateItem(new ClipboardPopupItemViewModel(entry, DateTimeOffset.Now), copyOnly: true);
+        }
+    }
+
+    private void OpenInlinePreview(ClipboardEntry entry)
+    {
+        ClipboardPreviewPanel panel = new(entry, contentMargin: new Thickness(10, 0, 10, 10));
+        _activePreviewPanel = panel;
+        InlinePreviewHost.Content = panel;
+        InlinePreviewTitle.Text = entry.Kind switch
+        {
+            ClipboardEntryKind.Image => "Image Preview",
+            ClipboardEntryKind.Files => "Files Preview",
+            _ => "Text Preview"
+        };
+
+        ListViewContainer.Visibility = Visibility.Collapsed;
+        InlinePreviewContainer.Visibility = Visibility.Visible;
+
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (ReferenceEquals(_activePreviewPanel, panel) && IsVisible)
+                panel.FocusForKeyboardNavigation();
+        });
+    }
+
+    private void CloseInlinePreview(bool restoreFocus)
+    {
+        if (_activePreviewPanel is null && InlinePreviewContainer.Visibility != Visibility.Visible)
+            return;
+
+        _activePreviewPanel = null;
+        InlinePreviewHost.Content = null;
+        InlinePreviewContainer.Visibility = Visibility.Collapsed;
+        ListViewContainer.Visibility = Visibility.Visible;
+
+        if (restoreFocus && IsVisible)
+        {
+            SyncStationaryMousePosition();
+            FocusSearchBox();
+        }
+    }
+
+    private void PreviewBackButton_Click(object sender, RoutedEventArgs e)
+    {
+        CloseInlinePreview(restoreFocus: true);
+    }
+
+    private void SyncStationaryMousePosition()
+    {
+        _lastMousePos = Mouse.GetPosition(this);
+    }
+
     private void ListBoxItem_MouseEnter(object sender, MouseEventArgs e)
+    {
+        _lastMousePos = e.GetPosition(this);
+    }
+
+    private void ListBoxItem_MouseMove(object sender, MouseEventArgs e)
     {
         if (_isArrowKeyPressed)
             return;
 
-        if (sender is ListBoxItem { DataContext: ClipboardPopupItemViewModel item })
+        Point current = e.GetPosition(this);
+        if (_lastMousePos != current && sender is ListBoxItem { DataContext: ClipboardPopupItemViewModel item })
         {
-            ViewModel.SelectedItem = item;
-            ViewModel.SelectedIndex = ViewModel.Items.IndexOf(item);
+            if (!ReferenceEquals(ViewModel.SelectedItem, item))
+            {
+                ViewModel.SelectedItem = item;
+                ViewModel.SelectedIndex = ViewModel.Items.IndexOf(item);
+            }
+
+            _lastMousePos = current;
         }
     }
 
@@ -550,6 +730,9 @@ public partial class ClipboardPopupWindow : Window
 
     private void ClearAllButton_Click(object sender, RoutedEventArgs e)
     {
+        if (IsInlinePreviewOpen)
+            CloseInlinePreview(restoreFocus: false);
+
         ViewModel.ClearAll();
         FocusSearchBox();
     }
@@ -596,15 +779,29 @@ public partial class ClipboardPopupWindow : Window
     {
         _isContextMenuOpen = true;
 
-        if (_openedContextMenuViaKeyboard && sender is ContextMenu menu)
+        if (sender is ContextMenu menu)
         {
-            _openedContextMenuViaKeyboard = false;
+            // Keep the Preview shortcut label synced with Flow Launcher's configured TogglePreview hotkey
+            string previewGesture = ResolveCoreHotkey(CoreHotkeyIds.TogglePreviewId, new Hotkey(Key.F1)).ToDisplayString();
             foreach (object item in menu.Items)
             {
-                if (item is MenuItem { IsEnabled: true } firstMenuItem)
+                if (item is MenuItem { Header: "Preview" } previewItem)
                 {
-                    firstMenuItem.Focus();
+                    previewItem.InputGestureText = previewGesture;
                     break;
+                }
+            }
+
+            if (_openedContextMenuViaKeyboard)
+            {
+                _openedContextMenuViaKeyboard = false;
+                foreach (object item in menu.Items)
+                {
+                    if (item is MenuItem { IsEnabled: true } firstMenuItem)
+                    {
+                        firstMenuItem.Focus();
+                        break;
+                    }
                 }
             }
         }
@@ -642,8 +839,14 @@ public partial class ClipboardPopupWindow : Window
 
         if (!IsActive)
             HidePopup();
-        else
+        else if (!IsInlinePreviewOpen)
             FocusSearchBox();
+    }
+
+    private void ContextMenuPreview_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: ClipboardPopupItemViewModel item })
+            OpenInlinePreview(item.Entry);
     }
 
     private void ContextMenuCopyOnly_Click(object sender, RoutedEventArgs e)

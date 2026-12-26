@@ -9,13 +9,13 @@
     d:DesignWidth="320"
     mc:Ignorable="d">
 
-    <Grid Margin="4 10 4 4">
+    <Grid x:Name="RootGrid" Margin="4 10 4 4">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!--  Text preview  -->
+        <!--  Text preview (read-only selectable TextBox)  -->
         <Border
             x:Name="TextPreviewContainer"
             Grid.Row="0"
@@ -25,16 +25,33 @@
             BorderThickness="1"
             CornerRadius="6"
             Visibility="Collapsed">
-            <ScrollViewer
+            <TextBox
+                x:Name="FullTextBox"
+                MinHeight="0"
+                Padding="0"
+                AcceptsReturn="True"
+                Background="Transparent"
+                BorderThickness="0"
+                CaretBrush="{DynamicResource TextFillColorPrimaryBrush}"
+                FontSize="13"
+                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                 HorizontalScrollBarVisibility="Disabled"
+                IsReadOnly="True"
+                IsReadOnlyCaretVisible="True"
+                SelectionBrush="{DynamicResource AccentFillColorSelectedTextBackgroundBrush}"
+                TextWrapping="Wrap"
                 VerticalScrollBarVisibility="Auto">
-                <TextBlock
-                    x:Name="FullTextBlock"
-                    FontSize="13"
-                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                    LineHeight="19"
-                    TextWrapping="Wrap" />
-            </ScrollViewer>
+                <TextBox.Template>
+                    <ControlTemplate TargetType="{x:Type TextBox}">
+                        <ScrollViewer
+                            x:Name="PART_ContentHost"
+                            Margin="0"
+                            Focusable="False"
+                            HorizontalScrollBarVisibility="{TemplateBinding HorizontalScrollBarVisibility}"
+                            VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}" />
+                    </ControlTemplate>
+                </TextBox.Template>
+            </TextBox>
         </Border>
 
         <!--  Image preview  -->
@@ -52,7 +69,8 @@
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 RenderOptions.BitmapScalingMode="HighQuality"
-                Stretch="Uniform" />
+                Stretch="Uniform"
+                StretchDirection="DownOnly" />
         </Border>
 
         <!--  Files preview  -->
@@ -66,6 +84,7 @@
             CornerRadius="6"
             Visibility="Collapsed">
             <ScrollViewer
+                x:Name="FilesScrollViewer"
                 HorizontalScrollBarVisibility="Disabled"
                 VerticalScrollBarVisibility="Auto">
                 <ItemsControl x:Name="FilesListControl">

@@ -121,6 +121,7 @@
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Cursor" Value="Hand" />
             <EventSetter Event="MouseEnter" Handler="ListBoxItem_MouseEnter" />
+            <EventSetter Event="MouseMove" Handler="ListBoxItem_MouseMove" />
             <EventSetter Event="PreviewMouseLeftButtonDown" Handler="ListBoxItem_PreviewMouseLeftButtonDown" />
             <EventSetter Event="PreviewMouseMove" Handler="ListBoxItem_PreviewMouseMove" />
             <EventSetter Event="PreviewMouseLeftButtonUp" Handler="ListBoxItem_PreviewMouseLeftButtonUp" />
@@ -231,9 +232,20 @@
                 </StackPanel>
             </Grid>
 
+            <!--  Main list view (search box + entries)  -->
+            <Grid
+                x:Name="ListViewContainer"
+                Grid.Row="1"
+                Grid.RowSpan="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
             <!--  Instant search box (hidden when clipboard is empty)  -->
             <Border
-                Grid.Row="1"
+                x:Name="SearchBoxContainer"
+                Grid.Row="0"
                 Margin="10 2 10 8"
                 Padding="8 0 4 0"
                 Height="34"
@@ -319,7 +331,7 @@
             </Border>
 
             <!--  Clipboard entries list  -->
-            <Grid Grid.Row="2" Margin="10 0 6 8">
+            <Grid x:Name="ListContainer" Grid.Row="1" Margin="10 0 6 8">
                 <ListBox
                     x:Name="EntriesListBox"
                     Background="Transparent"
@@ -357,6 +369,15 @@
                                         Closed="ItemContextMenu_Closed"
                                         Opened="ItemContextMenu_Opened"
                                         PreviewKeyDown="ItemContextMenu_PreviewKeyDown">
+                                        <MenuItem
+                                            Click="ContextMenuPreview_Click"
+                                            Header="Preview"
+                                            InputGestureText="F1"
+                                            Tag="{Binding}">
+                                            <MenuItem.Icon>
+                                                <pluginsdk:FontIcon Glyph="&#xE890;" />
+                                            </MenuItem.Icon>
+                                        </MenuItem>
                                         <MenuItem
                                             Click="ContextMenuCopyOnly_Click"
                                             Header="Copy"
@@ -506,6 +527,41 @@
                         TextAlignment="Center"
                         TextWrapping="Wrap" />
                 </StackPanel>
+            </Grid>
+            </Grid>
+
+            <!--  Inline preview view (same ClipboardPreviewPanel used in Flow results)  -->
+            <Grid
+                x:Name="InlinePreviewContainer"
+                Grid.Row="1"
+                Grid.RowSpan="2"
+                Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" Margin="8 0 10 6">
+                    <Button
+                        Click="PreviewBackButton_Click"
+                        DockPanel.Dock="Left"
+                        Style="{StaticResource PopupIconButtonStyle}"
+                        ToolTip="Back">
+                        <pluginsdk:FontIcon FontSize="12" Glyph="&#xE72B;" />
+                    </Button>
+                    <TextBlock
+                        x:Name="InlinePreviewTitle"
+                        Margin="6 0 0 0"
+                        VerticalAlignment="Center"
+                        FontSize="12"
+                        FontWeight="SemiBold"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="Preview" />
+                </DockPanel>
+
+                <ContentPresenter
+                    x:Name="InlinePreviewHost"
+                    Grid.Row="1" />
             </Grid>
         </Grid>
     </Border>
