@@ -22,7 +22,8 @@ public enum AdminHelperMessageType
     CapturedMouseButton,
     CapturedMouseWheel,
     CapturedKeyDown,
-    MoveCursor
+    MoveCursor,
+    SimulatePaste
 }
 
 public readonly record struct AdminHelperHotkey(int MainKey, int Modifiers, int Gesture = 0);

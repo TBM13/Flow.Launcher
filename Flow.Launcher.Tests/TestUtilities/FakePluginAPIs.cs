@@ -58,9 +58,12 @@ internal sealed class FakeNotificationAPI : INotificationAPI
 internal sealed class FakeClipboardAPI : IClipboardAPI
 {
     public List<(string Text, bool DirectCopy, bool ShowNotification)> CopiedTexts { get; } = [];
+    public int SimulatePasteCalls { get; private set; }
 
     public void Copy(string text, bool directCopy = false, bool showDefaultNotification = true)
         => CopiedTexts.Add((text, directCopy, showDefaultNotification));
+
+    public void SimulatePaste() => SimulatePasteCalls++;
 }
 
 internal sealed class FakeStorageAPI : IStorageAPI

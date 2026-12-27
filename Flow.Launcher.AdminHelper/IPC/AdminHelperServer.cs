@@ -121,6 +121,10 @@ public sealed class AdminHelperServer : IDisposable
                         var (cursorX, cursorY) = ScreenColorSampler.GetCursorPosition();
                         ScreenColorSampler.SetCursorPosition(cursorX + message.X, cursorY + message.Y);
                         break;
+
+                    case AdminHelperMessageType.SimulatePaste:
+                        KeyboardManager.SimulatePaste();
+                        break;
                 }
             }
         }

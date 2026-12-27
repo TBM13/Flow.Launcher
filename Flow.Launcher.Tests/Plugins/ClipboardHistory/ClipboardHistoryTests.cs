@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Flow.Launcher.AdminHelper.IPC;
 using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.Core.Text;
 using Flow.Launcher.Plugin.ClipboardHistory;
@@ -10,7 +11,9 @@ using Flow.Launcher.Plugin.ClipboardHistory.Core;
 using Flow.Launcher.Plugin.ClipboardHistory.UI;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.Hotkeys;
+using Flow.Launcher.PluginSDK.Logging;
 using Flow.Launcher.Tests.TestUtilities;
+using Microsoft.Extensions.Logging.Abstractions;
 using ClipboardSettings = Flow.Launcher.Plugin.ClipboardHistory.Settings;
 
 namespace Flow.Launcher.Tests.Plugins.ClipboardHistory;
@@ -621,5 +624,34 @@ public class ClipboardHistoryTests
             Assert.False(Directory.Exists(dragDir));
             Assert.True(File.Exists(realFile));
         });
+    }
+
+    [Fact]
+    public void AdminHelperProtocol_RoundTripsSimulatePasteMessage()
+    {
+        AdminHelperMessage simulatePaste = new()
+        {
+            Type = AdminHelperMessageType.SimulatePaste
+        };
+
+        AdminHelperMessage? roundTrip = AdminHelperProtocol.Deserialize(AdminHelperProtocol.Serialize(simulatePaste));
+        Assert.NotNull(roundTrip);
+        Assert.Equal(AdminHelperMessageType.SimulatePaste, roundTrip.Type);
+    }
+
+    [Fact]
+    public async Task WpfClipboardPlatformService_PasteToWindowAsync_DelegatesToClipboardApiAfterWaitingForHide()
+    {
+        FakeClipboardAPI clipboard = new();
+        WpfClipboardPlatformService service = new(new Logger(NullLogger.Instance), clipboard);
+
+        int visibilityChecks = 0;
+        await service.PasteToWindowAsync(
+            targetForegroundHwnd: 0,
+            waitForMainWindowHide: true,
+            isMainWindowVisible: () => ++visibilityChecks < 3);
+
+        Assert.Equal(3, visibilityChecks);
+        Assert.Equal(1, clipboard.SimulatePasteCalls);
     }
 }

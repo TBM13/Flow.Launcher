@@ -1,17 +1,21 @@
 using System.Collections.Specialized;
 using System.IO;
 using System.Windows;
+using Flow.Launcher.AdminHelper.IPC;
+using Flow.Launcher.Interop.Input;
 using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Logging;
 
 namespace Flow.Launcher.Services;
 
 /// <summary>
-/// Implements <see cref="IClipboardAPI"/> with retry handling for transient clipboard locks.
+/// Implements <see cref="IClipboardAPI"/> with retry handling for transient clipboard locks
+/// and elevated paste simulation via <see cref="AdminHelperClient"/>.
 /// </summary>
 public sealed class ClipboardService(
     Logger<ClipboardService> logger,
-    INotificationAPI notifications) : IClipboardAPI
+    INotificationAPI notifications,
+    AdminHelperClient adminHelperClient) : IClipboardAPI
 {
     public void Copy(string text, bool directCopy = false, bool showDefaultNotification = true)
     {
@@ -19,6 +23,24 @@ public sealed class ClipboardService(
             return;
 
         _ = CopyAsync(text, directCopy, showDefaultNotification);
+    }
+
+    public void SimulatePaste()
+    {
+        if (adminHelperClient.IsConnected)
+        {
+            try
+            {
+                adminHelperClient.SimulatePaste();
+                return;
+            }
+            catch (Exception ex)
+            {
+                logger.LogDebug($"Failed to delegate paste to AdminHelper, falling back to local SendInput: {ex.Message}");
+            }
+        }
+
+        KeyboardManager.SimulatePaste();
     }
 
     private async Task CopyAsync(string text, bool directCopy, bool showDefaultNotification)

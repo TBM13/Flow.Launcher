@@ -244,6 +244,19 @@ public sealed class AdminHelperClient : IDisposable
     }
 
     /// <summary>
+    /// Simulates a Ctrl+V paste keystroke from the elevated AdminHelper process,
+    /// bypassing UIPI blocks when an elevated window has foreground focus.
+    /// </summary>
+    public void SimulatePaste()
+    {
+        EnsureInitialized();
+        SendMessage(new AdminHelperMessage
+        {
+            Type = AdminHelperMessageType.SimulatePaste
+        });
+    }
+
+    /// <summary>
     /// Registers or unregisters the AdminHelper scheduled task.
     /// </summary>
     public void SetScheduledTask(bool enabled)

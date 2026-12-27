@@ -85,7 +85,7 @@ public sealed class Main : IPlugin, IContextMenu, IHotkeysProvider, ISettingProv
         _store.SetMaxItems(_settings.MaxHistoryCount);
         _dragDropHelper.CleanupTempFiles();
 
-        _platformService ??= new WpfClipboardPlatformService(context.Logger);
+        _platformService ??= new WpfClipboardPlatformService(context.Logger, context.Clipboard);
         _settingsViewModel?.Detach();
         _settingsViewModel = new SettingsViewModel(_settings, _store, SaveSettings);
         SubscribeHistoryChanged();

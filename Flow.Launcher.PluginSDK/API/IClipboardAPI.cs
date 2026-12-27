@@ -1,7 +1,7 @@
 namespace Flow.Launcher.PluginSDK.API;
 
 /// <summary>
-/// Copies text, files, or directories to the system clipboard.
+/// Interacts with the system clipboard, including copying content and simulating paste.
 /// </summary>
 public interface IClipboardAPI
 {
@@ -14,4 +14,10 @@ public interface IClipboardAPI
     /// <param name="directCopy">When <see langword="true"/>, copies existing file/folder paths as file drop entries.</param>
     /// <param name="showDefaultNotification">Whether to display a toast notification on success.</param>
     void Copy(string text, bool directCopy = false, bool showDefaultNotification = true);
+
+    /// <summary>
+    /// Simulates a Ctrl+V paste keystroke into the current foreground window via the elevated helper,
+    /// allowing pasting into elevated windows that would otherwise block non-elevated input via UIPI.
+    /// </summary>
+    void SimulatePaste();
 }

@@ -4,12 +4,12 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Flow.Launcher.Interop;
-using Flow.Launcher.Interop.Input;
+using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Logging;
 
 namespace Flow.Launcher.Plugin.ClipboardHistory.Core;
 
-internal sealed class WpfClipboardPlatformService(Logger logger) : IClipboardPlatformService
+internal sealed class WpfClipboardPlatformService(Logger logger, IClipboardAPI clipboard) : IClipboardPlatformService
 {
     private const int ThumbnailMaxWidth = 520;
     private const int ThumbnailMaxHeight = 200;
@@ -95,13 +95,13 @@ internal sealed class WpfClipboardPlatformService(Logger logger) : IClipboardPla
                 await Task.Delay(15).ConfigureAwait(false);
         }
 
-        if (targetForegroundHwnd != 0)
+        if (targetForegroundHwnd != 0 && WindowHelper.GetForegroundWindow() != targetForegroundHwnd)
             WindowHelper.SetForegroundWindow(targetForegroundHwnd);
 
         // Give Windows a brief moment to settle focus in the target app before simulating Ctrl+V
         await Task.Delay(55).ConfigureAwait(false);
 
-        KeyboardManager.SimulatePaste();
+        clipboard.SimulatePaste();
     }
 
     private (bool Succeeded, ClipboardEntry? Entry) TryReadClipboardOnUiThread()
