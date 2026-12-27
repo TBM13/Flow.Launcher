@@ -45,6 +45,12 @@ public static partial class WindowHelper
     }
 
     /// <summary>
+    /// Retrieves a handle to the given window if it has been created, or <c>0</c> otherwise.
+    /// </summary>
+    public static nint TryGetWindowHandle(Window? window) =>
+        window is not null ? new WindowInteropHelper(window).Handle : 0;
+
+    /// <summary>
     /// Retrieves a handle to the foreground window.
     /// </summary>
     /// <returns>The handle to the foreground window or zero.</returns>

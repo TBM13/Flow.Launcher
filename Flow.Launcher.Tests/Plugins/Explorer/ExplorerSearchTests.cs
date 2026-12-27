@@ -322,6 +322,29 @@ public sealed class ExplorerSearchTests : IDisposable
     }
 
     [Theory]
+    [InlineData(@"C:\Users\Alice\Desktop", true, "")]
+    [InlineData(@"C:\Users\Alice\Desktop\", true, "")]
+    [InlineData(@"c:\users\alice\desktop\videos", true, "videos")]
+    [InlineData(@"C:\Users\Alice\Desktop\videos\clips\", true, @"videos\clips")]
+    [InlineData(@"C:\Users\Public\Desktop", true, "")]
+    [InlineData(@"C:\Users\Public\Desktop\Sub", true, "Sub")]
+    [InlineData(@"C:\Users\Alice\Desktop2", false, null)]
+    [InlineData(@"C:\Users\Alice\Videos", false, null)]
+    [InlineData("", false, null)]
+    public void ShellContextMenuSession_TryGetDesktopRelativePath_MatchesOnlyDesktopAndDescendants(
+        string folderPath, bool expectedMatch, string? expectedRelative)
+    {
+        const string userDesktop = @"C:\Users\Alice\Desktop";
+        const string commonDesktop = @"C:\Users\Public\Desktop";
+
+        bool matched = ShellContextMenuSession.TryGetDesktopRelativePath(
+            folderPath, userDesktop, commonDesktop, out string? relative);
+
+        Assert.Equal(expectedMatch, matched);
+        Assert.Equal(expectedRelative, relative);
+    }
+
+    [Theory]
     [InlineData("&Open", "Open", null)]
     [InlineData("Cu&t\tCtrl+X", "Cut", "Ctrl+X")]
     [InlineData("Save && &Exit", "Save & Exit", null)]

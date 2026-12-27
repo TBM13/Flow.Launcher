@@ -84,19 +84,19 @@ public sealed unsafe class ShellContextMenuSession : IDisposable
     /// Must be called on an STA thread.
     /// Note that Windows disables third-party shell extensions when the app is running elevated.
     /// </remarks>
-    public static ShellContextMenuSession? Create(string path, bool showExtendedMenu)
+    public static ShellContextMenuSession? Create(string path, bool showExtendedMenu, nint ownerWindowHandle = 0)
     {
         if (!TrySplitPath(path, out string? parentPath, out string? itemName))
             return null;
 
+        HWND ownerWindow = new((void*)ownerWindowHandle);
         ITEMIDLIST* pidl = null;
         HMENU menu = default;
 
         try
         {
-            if (!TryGetParentFolder(parentPath, out IShellFolder? parentFolder, out string? parentFolderPath)
-                || !TryParseChildPidl(parentFolder, itemName, out pidl)
-                || !TryGetContextMenu(parentFolder, pidl, out IContextMenu? contextMenu))
+            if (!TryResolveShellItem(parentPath, itemName, out IShellFolder? parentFolder, out string? parentFolderPath, out pidl)
+                || !TryGetContextMenu(parentFolder, pidl, ownerWindow, out IContextMenu? contextMenu))
             {
                 return null;
             }
@@ -722,23 +722,88 @@ public sealed unsafe class ShellContextMenuSession : IDisposable
         return false;
     }
 
+    private static bool TryGetDesktopRelativePath(
+        string folderPath,
+        [NotNullWhen(true)] out string? relativePath)
+    {
+        relativePath = null;
+        if (string.IsNullOrWhiteSpace(folderPath) || folderPath.StartsWith("::", StringComparison.Ordinal))
+            return false;
+
+        ReadOnlySpan<char> normalizedFolder = Path.TrimEndingDirectorySeparator(folderPath.AsSpan());
+        return TryGetRelativePathUnderRoot(
+                normalizedFolder,
+                Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+                out relativePath)
+            || TryGetRelativePathUnderRoot(
+                normalizedFolder,
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory),
+                out relativePath);
+    }
+
+    internal static bool TryGetDesktopRelativePath(
+        string folderPath,
+        string userDesktopPath,
+        string commonDesktopPath,
+        [NotNullWhen(true)] out string? relativePath)
+    {
+        relativePath = null;
+        if (string.IsNullOrWhiteSpace(folderPath))
+            return false;
+
+        ReadOnlySpan<char> normalizedFolder = Path.TrimEndingDirectorySeparator(folderPath.AsSpan());
+        return TryGetRelativePathUnderRoot(normalizedFolder, userDesktopPath, out relativePath)
+            || TryGetRelativePathUnderRoot(normalizedFolder, commonDesktopPath, out relativePath);
+    }
+
+    private static bool TryGetRelativePathUnderRoot(
+        ReadOnlySpan<char> normalizedFolder,
+        string rootPath,
+        [NotNullWhen(true)] out string? relativePath)
+    {
+        relativePath = null;
+        if (string.IsNullOrWhiteSpace(rootPath))
+            return false;
+
+        ReadOnlySpan<char> normalizedRoot = Path.TrimEndingDirectorySeparator(rootPath.AsSpan());
+        if (normalizedFolder.Equals(normalizedRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            relativePath = string.Empty;
+            return true;
+        }
+
+        if (normalizedFolder.Length > normalizedRoot.Length
+            && normalizedFolder.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase)
+            && (normalizedFolder[normalizedRoot.Length] == Path.DirectorySeparatorChar
+                || normalizedFolder[normalizedRoot.Length] == Path.AltDirectorySeparatorChar))
+        {
+            relativePath = normalizedFolder[(normalizedRoot.Length + 1)..].ToString();
+            return true;
+        }
+
+        return false;
+    }
+
     private static bool TryGetContextMenu(
-        IShellFolder parentFolder, ITEMIDLIST* pidl, [NotNullWhen(true)] out IContextMenu? contextMenu)
+        IShellFolder parentFolder,
+        ITEMIDLIST* pidl,
+        HWND ownerWindow,
+        [NotNullWhen(true)] out IContextMenu? contextMenu)
     {
         contextMenu = null;
         try
         {
             ITEMIDLIST* pidlCopy = pidl;
             Guid iid = typeof(IContextMenu).GUID;
-            parentFolder.GetUIObjectOf(
-                HWND.Null,
+            HRESULT hr = parentFolder.GetUIObjectOf(
+                ownerWindow,
                 1,
                 &pidlCopy,
                 &iid,
                 null,
-                out object result).ThrowOnFailure();
+                out object result);
 
-            if (result is IContextMenu resultContextMenu)
+            if (hr.Succeeded && result is IContextMenu resultContextMenu)
             {
                 contextMenu = resultContextMenu;
                 return true;
@@ -746,10 +811,70 @@ public sealed unsafe class ShellContextMenuSession : IDisposable
         }
         catch
         {
-            // GetUIObjectOf throws on failure
+            // GetUIObjectOf may throw on marshaling or shell extension errors
         }
 
         return false;
+    }
+
+    private static bool TryResolveShellItem(
+        string parentPath,
+        string itemName,
+        [NotNullWhen(true)] out IShellFolder? parentFolder,
+        [NotNullWhen(true)] out string? parentFolderPath,
+        out ITEMIDLIST* childPidl)
+    {
+        parentFolder = null;
+        parentFolderPath = null;
+        childPidl = null;
+
+        if (PInvoke.SHGetDesktopFolder(out IShellFolder desktop).Failed)
+            return false;
+
+        // Items on or under the user/public Desktop should be resolved relative to the
+        // shell Desktop root (SHGetDesktopFolder) rather than via the full filesystem path
+        // ("This PC -> C: -> Users -> ... -> Desktop"), so Windows matches Desktop-rooted
+        // ShellBags and folder types (e.g. Directory.Video for "Cast to Device").
+        if (TryGetDesktopRelativePath(parentPath, out string? desktopRelativeParent))
+        {
+            if (desktopRelativeParent.Length == 0)
+            {
+                if (TryParseChildPidl(desktop, itemName, out ITEMIDLIST* desktopChildPidl))
+                {
+                    try
+                    {
+                        string expectedPath = Path.Combine(parentPath, itemName);
+                        if (TryGetParsingName(desktop, desktopChildPidl, out string? resolvedPath)
+                            && PathsEqual(resolvedPath, expectedPath))
+                        {
+                            parentFolder = desktop;
+                            parentFolderPath = parentPath;
+                            childPidl = desktopChildPidl;
+                            desktopChildPidl = null; // Ownership transferred to caller
+                            return true;
+                        }
+                    }
+                    finally
+                    {
+                        if (desktopChildPidl is not null)
+                            PInvoke.CoTaskMemFree(desktopChildPidl);
+                    }
+                }
+            }
+            else if (TryBindFolder(desktop, desktopRelativeParent, expectedPath: parentPath, out parentFolder, out parentFolderPath))
+            {
+                if (TryParseChildPidl(parentFolder, itemName, out childPidl))
+                    return true;
+
+                parentFolder = null;
+                parentFolderPath = null;
+            }
+        }
+
+        if (!TryBindFolder(desktop, parentPath, expectedPath: null, out parentFolder, out parentFolderPath))
+            return false;
+
+        return TryParseChildPidl(parentFolder, itemName, out childPidl);
     }
 
     private static bool TryParseChildPidl(IShellFolder parentFolder, string name, out ITEMIDLIST* pidl)
@@ -759,64 +884,91 @@ public sealed unsafe class ShellContextMenuSession : IDisposable
         {
             uint attrs = 0;
             ITEMIDLIST* parsedPidl = null;
-            parentFolder.ParseDisplayName(HWND.Null, null, pName, null, &parsedPidl, ref attrs)
-                .ThrowOnFailure();
-
-            if (parsedPidl is null)
+            HRESULT hr = parentFolder.ParseDisplayName(HWND.Null, null, pName, null, &parsedPidl, ref attrs);
+            if (hr.Failed || parsedPidl is null)
+            {
+                if (parsedPidl is not null)
+                    PInvoke.CoTaskMemFree(parsedPidl);
                 return false;
+            }
 
             pidl = parsedPidl;
             return true;
         }
     }
 
-    private static bool TryGetParentFolder(
-        string folderPath,
-        [NotNullWhen(true)] out IShellFolder? parentFolder,
-        [NotNullWhen(true)] out string? parentFolderPath)
+    private static bool TryBindFolder(
+        IShellFolder desktop,
+        string parsePath,
+        string? expectedPath,
+        [NotNullWhen(true)] out IShellFolder? folder,
+        [NotNullWhen(true)] out string? folderPath)
     {
-        parentFolder = null;
-        parentFolderPath = null;
+        folder = null;
+        folderPath = null;
 
-        PInvoke.SHGetDesktopFolder(out IShellFolder desktop).ThrowOnFailure();
-
-        fixed (char* pPath = folderPath)
+        ITEMIDLIST* pidl = null;
+        fixed (char* pPath = parsePath)
         {
-            ITEMIDLIST* pidl = null;
             uint attrs = 0;
-
-            desktop.ParseDisplayName(HWND.Null, null, pPath, null, &pidl, ref attrs)
-                .ThrowOnFailure();
-            if (pidl is null)
+            HRESULT hr = desktop.ParseDisplayName(HWND.Null, null, pPath, null, &pidl, ref attrs);
+            if (hr.Failed || pidl is null)
+            {
+                if (pidl is not null)
+                    PInvoke.CoTaskMemFree(pidl);
                 return false;
-
-            try
-            {
-                STRRET strRet = default;
-                desktop.GetDisplayNameOf(pidl, SHGDNF.SHGDN_FORPARSING, &strRet)
-                    .ThrowOnFailure();
-
-                PWSTR pName = default;
-                try
-                {
-                    PInvoke.StrRetToStr(&strRet, pidl, &pName).ThrowOnFailure();
-                    parentFolderPath = pName.ToString();
-                }
-                finally
-                {
-                    if (pName.Value is not null)
-                        PInvoke.CoTaskMemFree(pName.Value);
-                }
-
-                desktop.BindToObject(*pidl, null, out IShellFolder shellFolder)
-                    .ThrowOnFailure();
-                parentFolder = shellFolder;
-                return true;
-            }
-            finally
-            {
-                PInvoke.CoTaskMemFree(pidl);
             }
         }
+
+        try
+        {
+            if (!TryGetParsingName(desktop, pidl, out string? resolvedPath))
+                return false;
+
+            if (expectedPath is not null && !PathsEqual(resolvedPath, expectedPath))
+                return false;
+
+            if (desktop.BindToObject(*pidl, null, out IShellFolder shellFolder).Failed)
+                return false;
+
+            folder = shellFolder;
+            folderPath = resolvedPath;
+            return true;
+        }
+        finally
+        {
+            PInvoke.CoTaskMemFree(pidl);
+        }
     }
+
+    private static bool TryGetParsingName(
+        IShellFolder desktop,
+        ITEMIDLIST* pidl,
+        [NotNullWhen(true)] out string? parsingName)
+    {
+        parsingName = null;
+        STRRET strRet = default;
+        if (desktop.GetDisplayNameOf(pidl, SHGDNF.SHGDN_FORPARSING, &strRet).Failed)
+            return false;
+
+        PWSTR pName = default;
+        try
+        {
+            if (PInvoke.StrRetToStr(&strRet, pidl, &pName).Failed || pName.Value is null)
+                return false;
+
+            parsingName = pName.ToString();
+            return !string.IsNullOrEmpty(parsingName);
+        }
+        finally
+        {
+            if (pName.Value is not null)
+                PInvoke.CoTaskMemFree(pName.Value);
+        }
+    }
+
+    private static bool PathsEqual(ReadOnlySpan<char> left, ReadOnlySpan<char> right) =>
+        Path.TrimEndingDirectorySeparator(left).Equals(
+            Path.TrimEndingDirectorySeparator(right),
+            StringComparison.OrdinalIgnoreCase);
 }

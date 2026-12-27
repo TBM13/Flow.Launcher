@@ -11,6 +11,36 @@ namespace Flow.Launcher.Tests.Interop;
 public class WindowHelperTests
 {
     [Fact]
+    public void TryGetWindowHandle_ReturnsZeroForNullAndUnshownWindowAndHandleOnceCreated()
+    {
+        Assert.Equal(0, WindowHelper.TryGetWindowHandle(null));
+
+        StaThreadHelper.Run(() =>
+        {
+            Window window = new()
+            {
+                Width = 100,
+                Height = 100,
+                ShowActivated = false,
+                ShowInTaskbar = false
+            };
+
+            Assert.Equal(0, WindowHelper.TryGetWindowHandle(window));
+
+            try
+            {
+                nint ensured = WindowHelper.GetWindowHandle(window, ensure: true);
+                Assert.NotEqual(0, ensured);
+                Assert.Equal(ensured, WindowHelper.TryGetWindowHandle(window));
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void CloakUntilRendered_ThrowsOnNullWindow()
     {
         Assert.Throws<ArgumentNullException>(() => WindowHelper.CloakUntilRendered(null!));

@@ -93,7 +93,10 @@ public class ResultManager(Settings settings, PluginInitContext context)
         {
             List<ContextMenuItem>? items = RunOnStaThread(() =>
             {
-                session = ShellContextMenuSession.Create(path, context.ShowExtendedContextMenu);
+                session = ShellContextMenuSession.Create(
+                    path,
+                    context.ShowExtendedContextMenu,
+                    GetOwnerWindowHandle());
                 if (session is null)
                     return null;
 
@@ -191,11 +194,7 @@ public class ResultManager(Settings settings, PluginInitContext context)
             return RunOnStaThread(() =>
             {
                 System.Drawing.Point point = new((int)screenPosition.X, (int)screenPosition.Y);
-                nint ownerHwnd = Application.Current?.MainWindow is { } mainWindow
-                    ? WindowHelper.GetWindowHandle(mainWindow, false)
-                    : 0;
-
-                return session.InvokeCommand(commandId, point, ownerHwnd);
+                return session.InvokeCommand(commandId, point, GetOwnerWindowHandle());
             });
         }
         catch (Exception e)
@@ -208,6 +207,9 @@ public class ResultManager(Settings settings, PluginInitContext context)
             DisposeSessionOnStaThread(session);
         }
     }
+
+    private static nint GetOwnerWindowHandle() =>
+        WindowHelper.TryGetWindowHandle(Application.Current?.MainWindow);
 
     private static T RunOnStaThread<T>(Func<T> action)
     {
