@@ -201,12 +201,10 @@ public static class ResultContextMenuHelper
             // access-key underlines or single-letter keyboard activation.
             Header = item.Header.Contains('_') ? item.Header.Replace("_", "__") : item.Header,
             IsEnabled = item.IsEnabled,
+            FontWeight = item.IsBold ? FontWeights.SemiBold : FontWeights.Normal,
             Icon = CreateIcon(item, iconFontFamily),
             FocusVisualStyle = MenuItemFocusVisualStyle
         };
-
-        if (item.IsBold)
-            menuItem.FontWeight = FontWeights.SemiBold;
 
         if (item.IsCheckable)
             menuItem.IsCheckable = true;
@@ -497,6 +495,12 @@ public static class ResultContextMenuHelper
     private sealed class FlowMenuItem : MenuItem
     {
         private bool _suppressedMouseEnter;
+
+        public FlowMenuItem()
+        {
+            // Prevent TextElement.FontWeight from inheriting from a bold parent MenuItem into its submenu items.
+            FontWeight = FontWeights.Normal;
+        }
 
         protected override void OnMouseEnter(MouseEventArgs e)
         {

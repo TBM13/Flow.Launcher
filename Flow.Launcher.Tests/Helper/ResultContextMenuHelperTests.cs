@@ -344,4 +344,69 @@ public class ResultContextMenuHelperTests
             Assert.Equal(2, extendedLazy.Items.Count);
         });
     }
+
+    [Fact]
+    public void PopulateItems_BoldParentDoesNotPropagateBoldToSubmenuItems()
+    {
+        StaThreadHelper.Run(() =>
+        {
+            ContextMenu menu = new();
+
+            ContextMenuItem[] items =
+            [
+                new ContextMenuItem
+                {
+                    Header = "Open with",
+                    IsBold = true,
+                    SubItems =
+                    [
+                        new ContextMenuItem { Header = "Normal Child" },
+                        new ContextMenuItem { Header = "Bold Child", IsBold = true }
+                    ]
+                },
+                new ContextMenuItem
+                {
+                    Header = "Lazy Open with",
+                    IsBold = true,
+                    LazySubItems = static () =>
+                    [
+                        new ContextMenuItem { Header = "Lazy Normal Child" },
+                        new ContextMenuItem { Header = "Lazy Bold Child", IsBold = true }
+                    ]
+                },
+                new ContextMenuItem
+                {
+                    Header = "Lazy Empty",
+                    IsBold = true,
+                    LazySubItems = static () => []
+                }
+            ];
+
+            ResultContextMenuHelper.PopulateItems(menu.Items, items, static _ => { });
+
+            MenuItem eagerParent = Assert.IsAssignableFrom<MenuItem>(menu.Items[0]);
+            Assert.Equal(FontWeights.SemiBold, eagerParent.FontWeight);
+            MenuItem normalChild = Assert.IsAssignableFrom<MenuItem>(eagerParent.Items[0]);
+            MenuItem boldChild = Assert.IsAssignableFrom<MenuItem>(eagerParent.Items[1]);
+            Assert.Equal(FontWeights.Normal, normalChild.FontWeight);
+            Assert.Equal(FontWeights.SemiBold, boldChild.FontWeight);
+
+            MenuItem lazyParent = Assert.IsAssignableFrom<MenuItem>(menu.Items[1]);
+            Assert.Equal(FontWeights.SemiBold, lazyParent.FontWeight);
+            MenuItem loadingPlaceholder = Assert.IsAssignableFrom<MenuItem>(Assert.Single(lazyParent.Items));
+            Assert.Equal(FontWeights.Normal, loadingPlaceholder.FontWeight);
+
+            lazyParent.RaiseEvent(new RoutedEventArgs(MenuItem.SubmenuOpenedEvent, lazyParent));
+            MenuItem lazyNormalChild = Assert.IsAssignableFrom<MenuItem>(lazyParent.Items[0]);
+            MenuItem lazyBoldChild = Assert.IsAssignableFrom<MenuItem>(lazyParent.Items[1]);
+            Assert.Equal(FontWeights.Normal, lazyNormalChild.FontWeight);
+            Assert.Equal(FontWeights.SemiBold, lazyBoldChild.FontWeight);
+
+            MenuItem lazyEmptyParent = Assert.IsAssignableFrom<MenuItem>(menu.Items[2]);
+            Assert.Equal(FontWeights.SemiBold, lazyEmptyParent.FontWeight);
+            lazyEmptyParent.RaiseEvent(new RoutedEventArgs(MenuItem.SubmenuOpenedEvent, lazyEmptyParent));
+            MenuItem emptyPlaceholder = Assert.IsAssignableFrom<MenuItem>(Assert.Single(lazyEmptyParent.Items));
+            Assert.Equal(FontWeights.Normal, emptyPlaceholder.FontWeight);
+        });
+    }
 }
