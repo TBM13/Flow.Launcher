@@ -24,4 +24,6 @@ public partial class Settings : ObservableObject
 
     [ObservableProperty]
     public partial string PreviewPanelTimeFormat { get; set; } = "HH:mm";
+
+    public List<string> HiddenContextMenuItems { get; set; } = [];
 }

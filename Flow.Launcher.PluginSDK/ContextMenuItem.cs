@@ -61,9 +61,19 @@ public sealed class ContextMenuItem
     public bool IsBold { get; init; }
 
     /// <summary>
+    /// Whether this menu item can be checked/unchecked by the user.
+    /// </summary>
+    public bool IsCheckable { get; init; }
+
+    /// <summary>
     /// Whether this menu item is displayed in a checked state.
     /// </summary>
     public bool IsChecked { get; init; }
+
+    /// <summary>
+    /// When <see langword="true"/>, activating this item keeps the context menu open.
+    /// </summary>
+    public bool StaysOpenOnClick { get; init; }
 
     /// <summary>
     /// When <see langword="true"/>, this item is only shown when the extended context menu is opened.

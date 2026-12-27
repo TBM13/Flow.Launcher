@@ -513,6 +513,82 @@ public class ResultContextMenuHelperTests
         });
     }
 
+    [Fact]
+    public void PopulateItems_AndInvokeFocusedItem_SupportCheckableStaysOpenOnClickItems()
+    {
+        StaThreadHelper.Run(() =>
+        {
+            Window window = new()
+            {
+                Width = 300,
+                Height = 200,
+                Left = 100,
+                Top = 100,
+                WindowStyle = WindowStyle.None,
+                ShowInTaskbar = false
+            };
+
+            ContextMenu menu = new();
+            int invocations = 0;
+
+            ResultContextMenuHelper.PopulateItems(
+                menu.Items,
+                [
+                    new ContextMenuItem
+                    {
+                        Header = "Show Properties",
+                        IsCheckable = true,
+                        IsChecked = true,
+                        StaysOpenOnClick = true
+                    },
+                    new ContextMenuItem
+                    {
+                        Header = "Close Menu"
+                    }
+                ],
+                _ => invocations++);
+
+            MenuItem toggleItem = Assert.IsAssignableFrom<MenuItem>(menu.Items[0]);
+            MenuItem normalItem = Assert.IsAssignableFrom<MenuItem>(menu.Items[1]);
+            Assert.True(toggleItem.IsCheckable);
+            Assert.True(toggleItem.IsChecked);
+            Assert.True(toggleItem.StaysOpenOnClick);
+            Assert.False(normalItem.IsCheckable);
+            Assert.False(normalItem.StaysOpenOnClick);
+
+            try
+            {
+                window.Show();
+                menu.PlacementTarget = window;
+                menu.IsOpen = true;
+                PumpDispatcher();
+
+                toggleItem.Focus();
+                Assert.True(ResultContextMenuHelper.InvokeFocusedItem(menu, menu));
+                Assert.False(toggleItem.IsChecked);
+                Assert.True(menu.IsOpen);
+                Assert.Equal(1, invocations);
+
+                Assert.True(ResultContextMenuHelper.InvokeFocusedItem(menu, menu));
+                Assert.True(toggleItem.IsChecked);
+                Assert.True(menu.IsOpen);
+                Assert.Equal(2, invocations);
+
+                normalItem.Focus();
+                Assert.True(ResultContextMenuHelper.InvokeFocusedItem(menu, menu));
+                Assert.False(menu.IsOpen);
+                Assert.Equal(3, invocations);
+            }
+            finally
+            {
+                menu.IsOpen = false;
+                window.Close();
+                PumpDispatcher();
+                Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
+        });
+    }
+
     private static void PumpDispatcher()
     {
         DispatcherFrame frame = new();

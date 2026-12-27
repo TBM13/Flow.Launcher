@@ -447,4 +447,120 @@ public sealed class ExplorerSearchTests : IDisposable
             Assert.Contains(items, i => i.InputGestureText == "Ctrl+C");
         });
     }
+
+    [Theory]
+    [InlineData("open", "Abrir", "verb:open")]
+    [InlineData("  copy  ", "Copy", "verb:copy")]
+    [InlineData(null, "NanaZip", "header:NanaZip")]
+    [InlineData("   ", "Transmitir en dispositivo", "header:Transmitir en dispositivo")]
+    public void GetContextMenuItemKey_PrefersCanonicalVerbAndFallsBackToHeader(
+        string? verb, string header, string expected)
+    {
+        Assert.Equal(expected, ResultManager.GetContextMenuItemKey(verb, header));
+    }
+
+    [Fact]
+    public void ToggleHiddenContextMenuItem_PersistsCaseInsensitively()
+    {
+        FakeStorageAPI storage = new();
+        Plugin.Explorer.Settings settings = new();
+        var context = TestFactory.CreateInitContext(storage: storage);
+        var resultManager = new ResultManager(settings, context);
+
+        Assert.False(resultManager.IsContextMenuItemHidden("verb:copy"));
+
+        Assert.True(resultManager.ToggleHiddenContextMenuItem("verb:copy"));
+        Assert.True(resultManager.IsContextMenuItemHidden("VERB:COPY"));
+        Assert.Equal(["verb:copy"], settings.HiddenContextMenuItems);
+        Assert.Equal(1, storage.SaveSettingsCalls);
+
+        Assert.False(resultManager.ToggleHiddenContextMenuItem("VERB:COPY"));
+        Assert.False(resultManager.IsContextMenuItemHidden("verb:copy"));
+        Assert.Empty(settings.HiddenContextMenuItems);
+        Assert.Equal(2, storage.SaveSettingsCalls);
+    }
+
+    [Fact]
+    public void LoadShellContextMenu_ExtendedMenuProvidesLazyCustomizeSubmenuAndFiltersHiddenItems()
+    {
+        string testFile = Path.Combine(_rootDir, "readme.md");
+        FakeStorageAPI storage = new();
+        Plugin.Explorer.Settings settings = new();
+        var context = TestFactory.CreateInitContext(storage: storage);
+        var resultManager = new ResultManager(settings, context);
+
+        StaThreadHelper.Run(() =>
+        {
+            // Normal context menu should not include "Customize menu"
+            IEnumerable<ContextMenuItem> normalRaw = resultManager.LoadShellContextMenu(
+                testFile, new ActionContext { ResultPosition = default, ShowExtendedContextMenu = false });
+            List<ContextMenuItem> normalItems;
+            using (normalRaw as IDisposable)
+                normalItems = [.. normalRaw];
+
+            Assert.DoesNotContain(normalItems, i => i.Header == "Customize menu");
+            int initialNormalActionCount = normalItems.Count(i => !i.IsSeparator);
+            Assert.True(initialNormalActionCount > 0);
+
+            // Extended context menu appends a lazy "Customize menu" submenu
+            IEnumerable<ContextMenuItem> extendedRaw = resultManager.LoadShellContextMenu(
+                testFile, new ActionContext { ResultPosition = default, ShowExtendedContextMenu = true });
+            List<ContextMenuItem> extendedItems;
+            using (extendedRaw as IDisposable)
+            {
+                extendedItems = [.. extendedRaw];
+
+                ContextMenuItem customize = Assert.Single(extendedItems, i => i.Header == "Customize menu");
+                Assert.True(customize.IsExtendedOnly);
+                Assert.NotNull(customize.LazySubItems);
+
+                IReadOnlyList<ContextMenuItem> customizeEntries = customize.LazySubItems();
+                List<ContextMenuItem> checkableEntries = customizeEntries.Where(i => !i.IsSeparator).ToList();
+                Assert.NotEmpty(checkableEntries);
+                Assert.All(checkableEntries, e =>
+                {
+                    Assert.True(e.IsCheckable);
+                    Assert.True(e.IsChecked);
+                    Assert.True(e.StaysOpenOnClick);
+                });
+
+                // Toggle the first item (hide it) — action returns false so main window stays open
+                ContextMenuItem firstEntry = checkableEntries[0];
+                string hiddenHeader = firstEntry.Header;
+                Assert.NotNull(firstEntry.Action);
+                Assert.False(firstEntry.Action(new ActionContext { ResultPosition = default }));
+                Assert.Single(settings.HiddenContextMenuItems);
+                Assert.Equal(1, storage.SaveSettingsCalls);
+
+                // Subsequent normal menu hides that item
+                IEnumerable<ContextMenuItem> filteredNormalRaw = resultManager.LoadShellContextMenu(
+                    testFile, new ActionContext { ResultPosition = default, ShowExtendedContextMenu = false });
+                List<ContextMenuItem> filteredNormal;
+                using (filteredNormalRaw as IDisposable)
+                    filteredNormal = [.. filteredNormalRaw];
+
+                Assert.DoesNotContain(filteredNormal, i => i.Header == hiddenHeader);
+                Assert.Equal(initialNormalActionCount - 1, filteredNormal.Count(i => !i.IsSeparator));
+
+                // Subsequent extended menu hides it from top-level, but still shows it unchecked in Customize menu
+                IEnumerable<ContextMenuItem> filteredExtendedRaw = resultManager.LoadShellContextMenu(
+                    testFile, new ActionContext { ResultPosition = default, ShowExtendedContextMenu = true });
+                using (filteredExtendedRaw as IDisposable)
+                {
+                    List<ContextMenuItem> filteredExtended = [.. filteredExtendedRaw];
+                    Assert.DoesNotContain(filteredExtended, i => i.Header == hiddenHeader);
+
+                    ContextMenuItem customizeAfter = Assert.Single(filteredExtended, i => i.Header == "Customize menu");
+                    IReadOnlyList<ContextMenuItem> entriesAfter = customizeAfter.LazySubItems!();
+                    ContextMenuItem toggledEntry = Assert.Single(entriesAfter, i => !i.IsSeparator && i.Header == hiddenHeader);
+                    Assert.False(toggledEntry.IsChecked);
+
+                    // Toggle it back on (unhide)
+                    Assert.False(toggledEntry.Action!(new ActionContext { ResultPosition = default }));
+                    Assert.Empty(settings.HiddenContextMenuItems);
+                    Assert.Equal(2, storage.SaveSettingsCalls);
+                }
+            }
+        });
+    }
 }

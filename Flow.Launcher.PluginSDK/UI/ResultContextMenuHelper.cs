@@ -208,8 +208,14 @@ public static class ResultContextMenuHelper
         if (item.IsBold)
             menuItem.FontWeight = FontWeights.SemiBold;
 
+        if (item.IsCheckable)
+            menuItem.IsCheckable = true;
+
         if (item.IsChecked)
             menuItem.IsChecked = true;
+
+        if (item.StaysOpenOnClick)
+            menuItem.StaysOpenOnClick = true;
 
         if (!string.IsNullOrEmpty(item.ToolTip))
         {
@@ -449,7 +455,7 @@ public static class ResultContextMenuHelper
         if (menuItem.IsCheckable)
             menuItem.IsChecked = !menuItem.IsChecked;
 
-        if (rootMenu is not null)
+        if (rootMenu is not null && !menuItem.StaysOpenOnClick)
             rootMenu.IsOpen = false;
 
         menuItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, menuItem));

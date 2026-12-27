@@ -20,6 +20,11 @@ public class ResultManager(Settings settings, PluginInitContext context)
     private const int ErrorCancelled = 1223;
     private static readonly string[] SizeUnits = ["B", "KB", "MB", "GB", "TB"];
 
+    private readonly record struct CustomizableShellItem(string? Key, string? Header)
+    {
+        public bool IsSeparator => Key is null;
+    }
+
     private readonly Settings _settings = settings;
     private readonly PluginInitContext _context = context;
 
@@ -100,7 +105,28 @@ public class ResultManager(Settings settings, PluginInitContext context)
                 if (session is null)
                     return null;
 
-                return MapShellItems(session, session.Items, isTopLevel: true);
+                List<CustomizableShellItem>? customizableItems = context.ShowExtendedContextMenu ? [] : null;
+                List<ContextMenuItem> mapped = MapShellItems(
+                    session,
+                    session.Items,
+                    isTopLevel: true,
+                    customizableItems: customizableItems);
+
+                if (customizableItems is { Count: > 0 })
+                {
+                    if (mapped.Count > 0)
+                        mapped.Add(ContextMenuItem.Separator);
+
+                    mapped.Add(new ContextMenuItem
+                    {
+                        Header = "Customize menu",
+                        Glyph = "\uE713",
+                        IsExtendedOnly = true,
+                        LazySubItems = () => BuildCustomizeSubMenuItems(customizableItems)
+                    });
+                }
+
+                return mapped;
             });
 
             if (session is null || items is null)
@@ -127,15 +153,57 @@ public class ResultManager(Settings settings, PluginInitContext context)
     private List<ContextMenuItem> MapShellItems(
         ShellContextMenuSession session,
         IReadOnlyList<ShellMenuItem> shellItems,
-        bool isTopLevel)
+        bool isTopLevel,
+        List<CustomizableShellItem>? customizableItems = null)
     {
+        bool hasHiddenItems = isTopLevel && _settings.HiddenContextMenuItems.Count > 0;
+        bool needKey = isTopLevel && (hasHiddenItems || customizableItems is not null);
+        HashSet<string>? seenCustomizeKeys = customizableItems is not null
+            ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            : null;
+
         List<ContextMenuItem> mapped = new(shellItems.Count);
+        bool pendingSeparator = false;
+        bool hasAddedItem = false;
+        bool pendingCustomizeSeparator = false;
+        bool hasAddedCustomizeItem = false;
+
         foreach (ShellMenuItem item in shellItems)
         {
             if (item.IsSeparator)
             {
-                mapped.Add(ContextMenuItem.Separator);
+                if (hasAddedItem)
+                    pendingSeparator = true;
+                if (hasAddedCustomizeItem)
+                    pendingCustomizeSeparator = true;
                 continue;
+            }
+
+            string? verb = null;
+            if (isTopLevel && (!item.HasSubMenu || (needKey && item.CommandId != 0)))
+                verb = session.TryGetVerb(item.CommandId);
+
+            string? itemKey = needKey ? GetContextMenuItemKey(verb, item.Header) : null;
+
+            if (customizableItems is not null && itemKey is not null && seenCustomizeKeys!.Add(itemKey))
+            {
+                if (pendingCustomizeSeparator)
+                {
+                    customizableItems.Add(default);
+                    pendingCustomizeSeparator = false;
+                }
+
+                customizableItems.Add(new CustomizableShellItem(itemKey, item.Header));
+                hasAddedCustomizeItem = true;
+            }
+
+            if (hasHiddenItems && itemKey is not null && IsContextMenuItemHidden(itemKey))
+                continue;
+
+            if (pendingSeparator)
+            {
+                mapped.Add(ContextMenuItem.Separator);
+                pendingSeparator = false;
             }
 
             if (item.HasSubMenu)
@@ -157,7 +225,6 @@ public class ResultManager(Settings settings, PluginInitContext context)
             else
             {
                 uint cmdId = item.CommandId;
-                string? verb = isTopLevel ? session.TryGetVerb(cmdId) : null;
                 string? gestureText = ResolveShellInputGestureText(verb, item.InputGestureText);
 
                 mapped.Add(new ContextMenuItem
@@ -171,9 +238,76 @@ public class ResultManager(Settings settings, PluginInitContext context)
                     Action = actionContext => InvokeShellCommand(session, cmdId, actionContext.ResultPosition)
                 });
             }
+
+            hasAddedItem = true;
         }
 
         return mapped;
+    }
+
+    private List<ContextMenuItem> BuildCustomizeSubMenuItems(List<CustomizableShellItem> customizableItems)
+    {
+        List<ContextMenuItem> items = new(customizableItems.Count);
+        foreach (CustomizableShellItem entry in customizableItems)
+        {
+            if (entry.IsSeparator)
+            {
+                items.Add(ContextMenuItem.Separator);
+                continue;
+            }
+
+            string key = entry.Key!;
+            items.Add(new ContextMenuItem
+            {
+                Header = entry.Header!,
+                IsCheckable = true,
+                IsChecked = !IsContextMenuItemHidden(key),
+                StaysOpenOnClick = true,
+                Action = _ =>
+                {
+                    ToggleHiddenContextMenuItem(key);
+                    return false;
+                }
+            });
+        }
+
+        return items;
+    }
+
+    internal static string GetContextMenuItemKey(string? canonicalVerb, string header) =>
+        !string.IsNullOrWhiteSpace(canonicalVerb)
+            ? $"verb:{canonicalVerb.Trim()}"
+            : $"header:{header.Trim()}";
+
+    internal bool IsContextMenuItemHidden(string key)
+    {
+        foreach (string entry in _settings.HiddenContextMenuItems)
+        {
+            if (string.Equals(entry, key, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    internal bool ToggleHiddenContextMenuItem(string key)
+    {
+        int removed = _settings.HiddenContextMenuItems.RemoveAll(
+            entry => string.Equals(entry, key, StringComparison.OrdinalIgnoreCase));
+
+        bool isNowHidden;
+        if (removed > 0)
+        {
+            isNowHidden = false;
+        }
+        else
+        {
+            _settings.HiddenContextMenuItems.Add(key);
+            isNowHidden = true;
+        }
+
+        _context.Storage.SaveSettings<Settings>();
+        return isNowHidden;
     }
 
     internal string? ResolveShellInputGestureText(string? canonicalVerb, string? existingGestureText)
