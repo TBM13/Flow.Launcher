@@ -298,6 +298,7 @@ public class PluginManager : IPluginAPI, IAsyncDisposable
                     Clipboard = null!,
                     Storage = null!,
                     Hotkeys = null!,
+                    InputCapture = null!,
                     Plugins = this,
                     ImageLoader = null!,
                     StringMatcher = null!

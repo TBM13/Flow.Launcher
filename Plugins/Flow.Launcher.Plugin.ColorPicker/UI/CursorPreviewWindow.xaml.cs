@@ -9,12 +9,28 @@ namespace Flow.Launcher.Plugin.ColorPicker.UI;
 
 public partial class CursorPreviewWindow : Window
 {
+    private static readonly SolidColorBrush LightSwatchOutline = CreateFrozenBrush(90, 0, 0, 0);
+    private static readonly SolidColorBrush DarkSwatchOutline = CreateFrozenBrush(70, 255, 255, 255);
+    private static readonly SolidColorBrush DarkNameForeground = CreateFrozenBrush(0xCC, 0xFF, 0xFF, 0xFF);
+    private static readonly SolidColorBrush LightValueForeground = CreateFrozenBrush(0xFF, 0x1B, 0x1B, 0x1B);
+    private static readonly SolidColorBrush LightNameForeground = CreateFrozenBrush(0xB8, 0x1B, 0x1B, 0x1B);
+    private static readonly SolidColorBrush DarkFallbackBackground = CreateFrozenBrush(0xEC, 0x20, 0x20, 0x20);
+    private static readonly SolidColorBrush LightFallbackBackground = CreateFrozenBrush(0xF2, 0xF9, 0xF9, 0xF9);
+    private static readonly SolidColorBrush DarkFallbackBorder = CreateFrozenBrush(0x38, 0xFF, 0xFF, 0xFF);
+    private static readonly SolidColorBrush LightFallbackBorder = CreateFrozenBrush(0x28, 0x00, 0x00, 0x00);
+
+    private static SolidColorBrush CreateFrozenBrush(byte a, byte r, byte g, byte b)
+    {
+        SolidColorBrush brush = new(Color.FromArgb(a, r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
     private readonly bool _useAcrylicBackdrop;
     private readonly SolidColorBrush _swatchBrush = new(Colors.Black);
-    private readonly SolidColorBrush _lightSwatchOutline = new(Color.FromArgb(90, 0, 0, 0));
-    private readonly SolidColorBrush _darkSwatchOutline = new(Color.FromArgb(70, 255, 255, 255));
     private nint _hwnd;
     private bool _isCloaked;
+    private bool? _lastSwatchIsLight;
     private int _lastX = int.MinValue;
     private int _lastY = int.MinValue;
 
@@ -86,12 +102,12 @@ public partial class CursorPreviewWindow : Window
         if (isDark)
         {
             ColorValueText.Foreground = Brushes.White;
-            ColorNameText.Foreground = new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF));
+            ColorNameText.Foreground = DarkNameForeground;
         }
         else
         {
-            ColorValueText.Foreground = new SolidColorBrush(Color.FromRgb(0x1B, 0x1B, 0x1B));
-            ColorNameText.Foreground = new SolidColorBrush(Color.FromArgb(0xB8, 0x1B, 0x1B, 0x1B));
+            ColorValueText.Foreground = LightValueForeground;
+            ColorNameText.Foreground = LightNameForeground;
         }
 
         if (_useAcrylicBackdrop)
@@ -103,12 +119,8 @@ public partial class CursorPreviewWindow : Window
         }
         else
         {
-            CardBorder.Background = isDark
-                ? new SolidColorBrush(Color.FromArgb(0xEC, 0x20, 0x20, 0x20))
-                : new SolidColorBrush(Color.FromArgb(0xF2, 0xF9, 0xF9, 0xF9));
-            CardBorder.BorderBrush = isDark
-                ? new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF))
-                : new SolidColorBrush(Color.FromArgb(0x28, 0x00, 0x00, 0x00));
+            CardBorder.Background = isDark ? DarkFallbackBackground : LightFallbackBackground;
+            CardBorder.BorderBrush = isDark ? DarkFallbackBorder : LightFallbackBorder;
             CardBorder.BorderThickness = new Thickness(1);
             CardBorder.CornerRadius = new CornerRadius(AllowsTransparency ? 8 : 0);
         }
@@ -117,7 +129,14 @@ public partial class CursorPreviewWindow : Window
     public void UpdateColor(ColorModel color, string formattedValue, string? colorName)
     {
         _swatchBrush.Color = color.ToOpaqueMediaColor();
-        SwatchBorder.BorderBrush = color.IsLight ? _lightSwatchOutline : _darkSwatchOutline;
+
+        bool isLight = color.IsLight;
+        if (_lastSwatchIsLight != isLight)
+        {
+            _lastSwatchIsLight = isLight;
+            SwatchBorder.BorderBrush = isLight ? LightSwatchOutline : DarkSwatchOutline;
+        }
+
         ColorValueText.Text = formattedValue;
 
         if (!string.IsNullOrEmpty(colorName))

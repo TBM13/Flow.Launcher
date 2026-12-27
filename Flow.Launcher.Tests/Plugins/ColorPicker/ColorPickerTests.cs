@@ -1,8 +1,12 @@
 using System.Windows.Input;
+using System.Windows.Threading;
+using Flow.Launcher.AdminHelper.IPC;
+using Flow.Launcher.Interop;
 using Flow.Launcher.Plugin.ColorPicker;
 using Flow.Launcher.Plugin.ColorPicker.Core;
 using Flow.Launcher.Plugin.ColorPicker.UI;
 using Flow.Launcher.PluginSDK;
+using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.Tests.TestUtilities;
 using ColorPickerSettings = Flow.Launcher.Plugin.ColorPicker.Settings;
@@ -143,6 +147,172 @@ public class ColorPickerTests
         // Standard discrete mouse wheel detent triggers 1 step immediately
         Assert.Equal(1, ColorPickerSession.AccumulateWheelDelta(ref acc, 120));
         Assert.Equal(0, acc);
+    }
+
+    [Fact]
+    public void AdminHelperProtocol_RoundTripsInputCaptureMessages()
+    {
+        AdminHelperMessage setCapture = new()
+        {
+            Type = AdminHelperMessageType.SetInputCapture,
+            Enabled = true,
+            CaptureMouse = true,
+            CaptureKeys = [(int)Key.Escape, (int)Key.Enter, (int)Key.Left]
+        };
+        AdminHelperMessage? roundTripSet = AdminHelperProtocol.Deserialize(AdminHelperProtocol.Serialize(setCapture));
+        Assert.NotNull(roundTripSet);
+        Assert.Equal(AdminHelperMessageType.SetInputCapture, roundTripSet.Type);
+        Assert.True(roundTripSet.Enabled);
+        Assert.True(roundTripSet.CaptureMouse);
+        Assert.NotNull(roundTripSet.CaptureKeys);
+        Assert.Equal([(int)Key.Escape, (int)Key.Enter, (int)Key.Left], roundTripSet.CaptureKeys);
+
+        AdminHelperMessage mouseBtn = new()
+        {
+            Type = AdminHelperMessageType.CapturedMouseButton,
+            MouseButton = (int)CapturedMouseButton.Middle,
+            IsDown = true,
+            X = 320,
+            Y = 240
+        };
+        AdminHelperMessage? roundTripBtn = AdminHelperProtocol.Deserialize(AdminHelperProtocol.Serialize(mouseBtn));
+        Assert.NotNull(roundTripBtn);
+        Assert.Equal(AdminHelperMessageType.CapturedMouseButton, roundTripBtn.Type);
+        Assert.Equal((int)CapturedMouseButton.Middle, roundTripBtn.MouseButton);
+        Assert.True(roundTripBtn.IsDown);
+        Assert.Equal(320, roundTripBtn.X);
+        Assert.Equal(240, roundTripBtn.Y);
+
+        AdminHelperMessage wheel = new()
+        {
+            Type = AdminHelperMessageType.CapturedMouseWheel,
+            WheelDelta = -120,
+            X = 100,
+            Y = 200
+        };
+        AdminHelperMessage? roundTripWheel = AdminHelperProtocol.Deserialize(AdminHelperProtocol.Serialize(wheel));
+        Assert.NotNull(roundTripWheel);
+        Assert.Equal(AdminHelperMessageType.CapturedMouseWheel, roundTripWheel.Type);
+        Assert.Equal(-120, roundTripWheel.WheelDelta);
+
+        AdminHelperMessage keyDown = new()
+        {
+            Type = AdminHelperMessageType.CapturedKeyDown,
+            MainKey = (int)Key.OemPlus,
+            Modifiers = (int)ModifierKeys.Shift
+        };
+        AdminHelperMessage? roundTripKey = AdminHelperProtocol.Deserialize(AdminHelperProtocol.Serialize(keyDown));
+        Assert.NotNull(roundTripKey);
+        Assert.Equal(AdminHelperMessageType.CapturedKeyDown, roundTripKey.Type);
+        Assert.Equal((int)Key.OemPlus, roundTripKey.MainKey);
+        Assert.Equal((int)ModifierKeys.Shift, roundTripKey.Modifiers);
+
+        AdminHelperMessage moveCursor = new()
+        {
+            Type = AdminHelperMessageType.MoveCursor,
+            X = -1,
+            Y = 1
+        };
+        AdminHelperMessage? roundTripMove = AdminHelperProtocol.Deserialize(AdminHelperProtocol.Serialize(moveCursor));
+        Assert.NotNull(roundTripMove);
+        Assert.Equal(AdminHelperMessageType.MoveCursor, roundTripMove.Type);
+        Assert.Equal(-1, roundTripMove.X);
+        Assert.Equal(1, roundTripMove.Y);
+    }
+
+    [Fact]
+    public void ColorPickerSession_InputCaptureDrivenSession_PreservesForegroundWindowAndHandlesInput()
+    {
+        StaThreadHelper.Run(() =>
+        {
+            nint foregroundBefore = WindowHelper.GetForegroundWindow();
+
+            // Middle-click copies without altering foreground window and disposes the capture handle
+            FakeInputCaptureAPI middleCapture = new();
+            ColorPickResult? middleResult = null;
+            using (ColorPickerSession session = new(new ColorPickerSettings(), middleCapture, r => middleResult = r))
+            {
+                session.Start();
+                Assert.True(middleCapture.IsCapturing);
+                Assert.True(middleCapture.LastOptions.CaptureMouse);
+                Assert.Equal(ColorPickerSession.InterceptedKeys, middleCapture.LastOptions.InterceptedKeys);
+                Assert.True(session.IsActive);
+                Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
+
+                // Wheel zoom stays non-activating
+                middleCapture.RaiseWheel(120);
+                FlushDispatcher();
+                Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
+
+                // Middle-click down+up completes with CopyOnly
+                middleCapture.RaiseMouseButton(CapturedMouseButton.Middle, isDown: true, 10, 10);
+                middleCapture.RaiseMouseButton(CapturedMouseButton.Middle, isDown: false, 10, 10);
+                FlushDispatcher();
+
+                Assert.NotNull(middleResult);
+                Assert.Equal(ColorPickOutcome.CopyOnly, middleResult.Value.Outcome);
+                Assert.False(session.IsActive);
+                Assert.True(middleCapture.Disposed);
+                Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
+            }
+
+            // Left-click completes with CopyAndOpenEditor
+            FakeInputCaptureAPI leftCapture = new();
+            ColorPickResult? leftResult = null;
+            using (ColorPickerSession session = new(new ColorPickerSettings(), leftCapture, r => leftResult = r))
+            {
+                session.Start();
+                leftCapture.RaiseMouseButton(CapturedMouseButton.Left, isDown: true, 15, 15);
+                leftCapture.RaiseMouseButton(CapturedMouseButton.Left, isDown: false, 15, 15);
+                FlushDispatcher();
+
+                Assert.NotNull(leftResult);
+                Assert.Equal(ColorPickOutcome.CopyAndOpenEditor, leftResult.Value.Outcome);
+                Assert.True(leftCapture.Disposed);
+            }
+
+            // Escape cancels cleanly without altering focus
+            FakeInputCaptureAPI escCapture = new();
+            ColorPickResult? escResult = null;
+            using (ColorPickerSession session = new(new ColorPickerSettings(), escCapture, r => escResult = r))
+            {
+                session.Start();
+                escCapture.RaiseKeyDown(Key.Escape);
+                FlushDispatcher();
+
+                Assert.NotNull(escResult);
+                Assert.Equal(ColorPickOutcome.Cancelled, escResult.Value.Outcome);
+                Assert.True(escCapture.Disposed);
+                Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
+            }
+
+            // Capture start failure cancels cleanly instead of leaving an active session
+            FakeInputCaptureAPI failingCapture = new() { ThrowOnStart = true };
+            ColorPickResult? failResult = null;
+            using (ColorPickerSession session = new(new ColorPickerSettings(), failingCapture, r => failResult = r))
+            {
+                session.Start();
+
+                Assert.NotNull(failResult);
+                Assert.Equal(ColorPickOutcome.Cancelled, failResult.Value.Outcome);
+                Assert.False(session.IsActive);
+            }
+
+            // Unexpected helper disconnect cancels the active session cleanly
+            FakeInputCaptureAPI disconnectCapture = new();
+            ColorPickResult? disconnectResult = null;
+            using (ColorPickerSession session = new(new ColorPickerSettings(), disconnectCapture, r => disconnectResult = r))
+            {
+                session.Start();
+                disconnectCapture.RaiseCancelled();
+                FlushDispatcher();
+
+                Assert.NotNull(disconnectResult);
+                Assert.Equal(ColorPickOutcome.Cancelled, disconnectResult.Value.Outcome);
+                Assert.False(session.IsActive);
+                Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
+            }
+        });
     }
 
     [Fact]
@@ -357,5 +527,14 @@ public class ColorPickerTests
         await foreach (Result item in stream)
             results.Add(item);
         return results;
+    }
+
+    private static void FlushDispatcher()
+    {
+        DispatcherFrame frame = new();
+        Dispatcher.CurrentDispatcher.BeginInvoke(
+            DispatcherPriority.Background,
+            new Action(() => frame.Continue = false));
+        Dispatcher.PushFrame(frame);
     }
 }

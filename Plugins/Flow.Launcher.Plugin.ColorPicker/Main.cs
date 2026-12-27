@@ -272,14 +272,14 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
 
     private void StartPicker(bool fromEditor)
     {
-        if (_activeSession is { IsActive: true })
+        if (_activeSession is { IsActive: true } || _context is null)
             return;
 
         _reopenEditorOnCancel = fromEditor;
         if (_editorWindow is { IsVisible: true })
             _editorWindow.Hide();
 
-        _activeSession = new ColorPickerSession(_settings, OnPickCompleted);
+        _activeSession = new ColorPickerSession(_settings, _context.InputCapture, OnPickCompleted, _context.Logger);
         _activeSession.Start();
     }
 

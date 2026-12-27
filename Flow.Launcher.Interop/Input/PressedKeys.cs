@@ -45,6 +45,23 @@ public readonly struct PressedKeys : IEquatable<PressedKeys>
         }
     }
 
+    public ModifierKeys PressedModifiers
+    {
+        get
+        {
+            ModifierKeys modifiers = ModifierKeys.None;
+            if (KeyPressed((uint)VIRTUAL_KEY.VK_LMENU) || KeyPressed((uint)VIRTUAL_KEY.VK_RMENU))
+                modifiers |= ModifierKeys.Alt;
+            if (KeyPressed((uint)VIRTUAL_KEY.VK_LCONTROL) || KeyPressed((uint)VIRTUAL_KEY.VK_RCONTROL))
+                modifiers |= ModifierKeys.Control;
+            if (KeyPressed((uint)VIRTUAL_KEY.VK_LSHIFT) || KeyPressed((uint)VIRTUAL_KEY.VK_RSHIFT))
+                modifiers |= ModifierKeys.Shift;
+            if (KeyPressed((uint)VIRTUAL_KEY.VK_LWIN) || KeyPressed((uint)VIRTUAL_KEY.VK_RWIN))
+                modifiers |= ModifierKeys.Windows;
+            return modifiers;
+        }
+    }
+
     private PressedKeys(ulong b0, ulong b1, ulong b2, ulong b3)
     {
         _b0 = b0;

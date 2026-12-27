@@ -17,6 +17,17 @@ namespace Flow.Launcher.Interop.Input;
 public sealed class KeyboardManager : IDisposable
 {
     /// <summary>
+    /// Invoked on non-modifier KeyDown (including key repeats) before global hotkey evaluation.
+    /// <para/>
+    /// If the subscriber returns true, the KeyDown (and its matching KeyUp) will be blocked
+    /// from reaching the OS and other apps.
+    /// </summary>
+    /// <remarks>
+    /// Invoked from the hook callback directly, so subscribers must execute as quickly as possible.
+    /// </remarks>
+    public event Func<Key, ModifierKeys, bool>? OnKeyDownIntercept;
+
+    /// <summary>
     /// Invoked on non-repeat KeyDown for modifier + main-key combinations.
     /// <para/>
     /// If the subscriber returns true, the KeyDown (along with repeats and matching KeyUp)
@@ -189,8 +200,12 @@ public sealed class KeyboardManager : IDisposable
         uint msg = (uint)wParam.Value;
         if (msg is PInvoke.WM_KEYDOWN or PInvoke.WM_SYSKEYDOWN)
         {
+            bool isModifier = key.IsModifierKey();
             Hotkey keyDownHotkey = default;
+            ModifierKeys activeModifiers = ModifierKeys.None;
             bool shouldEvaluateKeyDown = false;
+            bool isRepeat = false;
+            bool repeatWasSuppressed = false;
 
             lock (_pressedKeysLock)
             {
@@ -228,29 +243,47 @@ public sealed class KeyboardManager : IDisposable
                 // Windows sends continuous KEYDOWN events when a key is held down
                 if (_pressedKeys.KeyPressed(vkCode))
                 {
-                    return _suppressedKeys.KeyPressed(vkCode)
-                        ? new LRESULT(1)
-                        : PInvoke.CallNextHookEx(default, nCode, wParam, lParam);
+                    isRepeat = true;
+                    repeatWasSuppressed = _suppressedKeys.KeyPressed(vkCode);
+                    activeModifiers = _pressedKeys.PressedModifiers;
                 }
-
-                _pressedKeys = _pressedKeys.PressKey(vkCode);
-                if (key.IsModifierKey() && _pressedKeys.PressedModifiersCount < _pressedKeys.PressedCount)
-                    _modifierPressedAfterKey = true;
-
-                // Whatever key from the previous hotkey is still being pressed
-                // will now be part of a new hotkey
-                _lastHotkeyKeys = default;
-
-                if (!key.IsModifierKey() && !_modifierPressedAfterKey)
+                else
                 {
-                    keyDownHotkey = _pressedKeys.ToHotkey();
-                    shouldEvaluateKeyDown = keyDownHotkey.IsValid
-                        && keyDownHotkey.Modifiers != ModifierKeys.None
-                        && keyDownHotkey.MainKey != Key.None;
+                    _pressedKeys = _pressedKeys.PressKey(vkCode);
+                    activeModifiers = _pressedKeys.PressedModifiers;
+                    if (isModifier && _pressedKeys.PressedModifiersCount < _pressedKeys.PressedCount)
+                        _modifierPressedAfterKey = true;
+
+                    // Whatever key from the previous hotkey is still being pressed
+                    // will now be part of a new hotkey
+                    _lastHotkeyKeys = default;
+
+                    if (!isModifier && !_modifierPressedAfterKey)
+                    {
+                        keyDownHotkey = _pressedKeys.ToHotkey();
+                        shouldEvaluateKeyDown = keyDownHotkey.IsValid
+                            && keyDownHotkey.Modifiers != ModifierKeys.None
+                            && keyDownHotkey.MainKey != Key.None;
+                    }
                 }
             }
 
-            if (shouldEvaluateKeyDown && (OnKeyDownHotkey?.Invoke(keyDownHotkey) ?? false))
+            if (isRepeat)
+            {
+                if (repeatWasSuppressed)
+                {
+                    if (!isModifier)
+                        OnKeyDownIntercept?.Invoke(key, activeModifiers);
+                    return new LRESULT(1);
+                }
+
+                return PInvoke.CallNextHookEx(default, nCode, wParam, lParam);
+            }
+
+            bool suppress = (!isModifier && (OnKeyDownIntercept?.Invoke(key, activeModifiers) ?? false))
+                || (shouldEvaluateKeyDown && (OnKeyDownHotkey?.Invoke(keyDownHotkey) ?? false));
+
+            if (suppress)
             {
                 lock (_pressedKeysLock)
                 {

@@ -1,9 +1,10 @@
-using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Flow.Launcher.Interop;
 using Flow.Launcher.Interop.Hardware;
 using Flow.Launcher.Plugin.ColorPicker.Core;
+using Flow.Launcher.PluginSDK.API;
+using Flow.Launcher.PluginSDK.Logging;
 
 namespace Flow.Launcher.Plugin.ColorPicker.UI;
 
@@ -17,26 +18,46 @@ public enum ColorPickOutcome
 public readonly record struct ColorPickResult(ColorPickOutcome Outcome, ColorModel Color);
 
 /// <summary>
-/// Manages an active screen color-picking session with per-monitor capture overlays,
-/// a floating cursor preview pill, and a scroll-wheel zoom magnifier.
+/// Manages an active screen color-picking session using elevated global input capture via AdminHelper,
+/// a non-activating floating cursor preview pill, and a scroll-wheel zoom magnifier
+/// without altering the foreground window's focus.
 /// </summary>
 public sealed class ColorPickerSession : IDisposable
 {
     private static readonly int[] ZoomLevels = [1, 2, 3, 4, 6, 8, 10, 12, 16];
     public const int WheelDeltaPerStep = 120;
+    private const int MovePollIntervalMs = 14;
+    private const int StationaryRefreshIntervalMs = 45;
+
+    public static readonly Key[] InterceptedKeys =
+    [
+        Key.Escape,
+        Key.Enter,
+        Key.Add,
+        Key.OemPlus,
+        Key.Subtract,
+        Key.OemMinus,
+        Key.Left,
+        Key.Right,
+        Key.Up,
+        Key.Down
+    ];
 
     private readonly Settings _settings;
+    private readonly IInputCaptureAPI _inputCapture;
     private readonly Action<ColorPickResult> _onCompleted;
+    private readonly Logger? _logger;
+    private readonly Dispatcher _dispatcher;
     private readonly ScreenColorSampler _sampler = new();
-    private readonly List<ScreenCaptureOverlayWindow> _overlayWindows = [];
-    private readonly CursorPreviewWindow _previewWindow = new();
-    private readonly MagnifierWindow _magnifierWindow = new();
     private readonly DispatcherTimer _refreshTimer;
 
+    private CursorPreviewWindow? _previewWindow;
+    private MagnifierWindow? _magnifierWindow;
+    private IDisposable? _captureHandle;
     private List<MonitorInfo> _monitors = [];
     private int _zoomIndex;
     private int _wheelDeltaAccumulator;
-    private long _lastMoveSampleTicks;
+    private long _lastSampleTicks;
     private int _lastSampledX = int.MinValue;
     private int _lastSampledY = int.MinValue;
     private int _lastSampledZoom = -1;
@@ -44,22 +65,29 @@ public sealed class ColorPickerSession : IDisposable
     private byte[] _zoomBuffer = [];
     private ColorModel _currentColor;
     private ColorModel _pendingColor;
-    private MouseButton? _pendingButton;
-    private bool _completed;
-    private bool _disposed;
+    private CapturedMouseButton? _pendingButton;
+    private volatile bool _completed;
+    private volatile bool _disposed;
 
     public bool IsActive => !_completed && !_disposed;
 
-    public ColorPickerSession(Settings settings, Action<ColorPickResult> onCompleted)
+    public ColorPickerSession(
+        Settings settings,
+        IInputCaptureAPI inputCapture,
+        Action<ColorPickResult> onCompleted,
+        Logger? logger = null)
     {
         _settings = settings;
+        _inputCapture = inputCapture;
         _onCompleted = onCompleted;
+        _logger = logger;
+        _dispatcher = Dispatcher.CurrentDispatcher;
 
-        _refreshTimer = new DispatcherTimer(DispatcherPriority.Render)
+        _refreshTimer = new DispatcherTimer(DispatcherPriority.Render, _dispatcher)
         {
-            Interval = TimeSpan.FromMilliseconds(45)
+            Interval = TimeSpan.FromMilliseconds(MovePollIntervalMs)
         };
-        _refreshTimer.Tick += (_, _) => SampleAtCurrentCursor();
+        _refreshTimer.Tick += OnRefreshTimerTick;
     }
 
     public void Start()
@@ -82,44 +110,30 @@ public sealed class ColorPickerSession : IDisposable
 
         _monitors = monitors;
 
-        MonitorInfo? cursorMonitor = null;
         try
         {
-            cursorMonitor = MonitorHelper.GetCursorDisplayMonitor();
+            _captureHandle = _inputCapture.StartCapture(
+                new InputCaptureOptions(CaptureMouse: true, InterceptedKeys: InterceptedKeys),
+                onMouseButton: OnCapturedMouseButton,
+                onMouseWheel: OnCapturedMouseWheel,
+                onKeyDown: OnCapturedKeyDown,
+                onCancelled: OnCaptureCancelled);
         }
-        catch { }
-
-        bool anyActivated = false;
-        foreach (MonitorInfo monitor in monitors)
+        catch (Exception ex)
         {
-            bool shouldActivate = !anyActivated && (cursorMonitor is null || monitor.Bounds == cursorMonitor.Bounds);
-            if (shouldActivate)
-                anyActivated = true;
-
-            ScreenCaptureOverlayWindow overlay = new(monitor.Bounds, shouldActivate);
-            overlay.PreviewMouseMove += OnOverlayMouseMove;
-            overlay.PreviewMouseDown += OnOverlayMouseDown;
-            overlay.PreviewMouseUp += OnOverlayMouseUp;
-            overlay.PreviewMouseWheel += OnOverlayMouseWheel;
-            overlay.PreviewKeyDown += OnOverlayKeyDown;
-            _overlayWindows.Add(overlay);
-            overlay.Show();
+            _logger?.LogError(ex, $"Failed to start color picker input capture");
+            Cancel();
+            return;
         }
 
         // Populate and position preview window while cloaked, then reveal cleanly at the cursor
-        _previewWindow.Show();
+        CursorPreviewWindow previewWindow = new();
+        _previewWindow = previewWindow;
+        previewWindow.Show();
         SampleAtCurrentCursor();
-        _previewWindow.UpdateLayout();
+        previewWindow.UpdateLayout();
         SampleAtCurrentCursor();
-        _previewWindow.Reveal();
-
-        if (_overlayWindows.Count > 0)
-        {
-            ScreenCaptureOverlayWindow activeOverlay = _overlayWindows.FirstOrDefault(w => w.ShowActivated)
-                ?? _overlayWindows[0];
-            activeOverlay.Activate();
-            activeOverlay.Focus();
-        }
+        previewWindow.Reveal();
 
         _refreshTimer.Start();
     }
@@ -129,66 +143,96 @@ public sealed class ColorPickerSession : IDisposable
         Complete(new ColorPickResult(ColorPickOutcome.Cancelled, default));
     }
 
-    private void OnOverlayMouseMove(object sender, MouseEventArgs e)
+    private void OnRefreshTimerTick(object? sender, EventArgs e)
     {
-        // Cap move-driven Acrylic SetWindowPos calls to ~60Hz to keep cursor movement lag-free
-        long now = Environment.TickCount64;
-        if (now - _lastMoveSampleTicks < 14)
+        if (_completed || _disposed)
             return;
 
-        _lastMoveSampleTicks = now;
-        SampleAtCurrentCursor();
+        var (cursorX, cursorY) = ScreenColorSampler.GetCursorPosition();
+        bool moved = cursorX != _lastSampledX || cursorY != _lastSampledY;
+
+        // Track cursor smoothly (~60Hz) when moving, and re-sample stationary pixels every 45ms for animated content
+        if (!moved && Environment.TickCount64 - _lastSampleTicks < StationaryRefreshIntervalMs)
+            return;
+
+        SampleAtPoint(cursorX, cursorY);
     }
 
-    private void OnOverlayMouseDown(object sender, MouseButtonEventArgs e)
+    private void OnCapturedMouseButton(CapturedMouseButtonEvent e)
     {
-        e.Handled = true;
-        if (_pendingButton is not null)
+        if (_completed || _disposed)
             return;
 
-        if (e.ChangedButton is MouseButton.Left or MouseButton.Middle or MouseButton.Right)
-        {
-            SampleAtCurrentCursor();
-            _pendingButton = e.ChangedButton;
-            _pendingColor = _currentColor;
-            if (sender is UIElement element)
-                element.CaptureMouse();
-        }
+        if (e.IsDown)
+            _dispatcher.BeginInvoke(DispatcherPriority.Input, () => HandleMouseDown(e.Button, e.X, e.Y));
+        else
+            _dispatcher.BeginInvoke(DispatcherPriority.Input, () => HandleMouseUp(e.Button));
     }
 
-    private void OnOverlayMouseUp(object sender, MouseButtonEventArgs e)
+    private void OnCapturedMouseWheel(CapturedMouseWheelEvent e)
     {
-        e.Handled = true;
-        if (sender is UIElement element && element.IsMouseCaptured)
-            element.ReleaseMouseCapture();
-
-        if (_pendingButton != e.ChangedButton)
+        if (_completed || _disposed)
             return;
 
-        MouseButton button = e.ChangedButton;
+        _dispatcher.BeginInvoke(DispatcherPriority.Input, () => HandleMouseWheel(e.Delta));
+    }
+
+    private void OnCapturedKeyDown(CapturedKeyEvent e)
+    {
+        if (_completed || _disposed)
+            return;
+
+        _dispatcher.BeginInvoke(DispatcherPriority.Input, () => HandleKeyDown(e.Key));
+    }
+
+    private void OnCaptureCancelled()
+    {
+        if (_completed || _disposed)
+            return;
+
+        _dispatcher.BeginInvoke(DispatcherPriority.Input, Cancel);
+    }
+
+    private void HandleMouseDown(CapturedMouseButton button, int x, int y)
+    {
+        if (_completed || _disposed || _pendingButton is not null)
+            return;
+
+        SampleAtPoint(x, y);
+        _pendingButton = button;
+        _pendingColor = _currentColor;
+    }
+
+    private void HandleMouseUp(CapturedMouseButton button)
+    {
+        if (_completed || _disposed || _pendingButton != button)
+            return;
+
         ColorModel picked = _pendingColor;
         _pendingButton = null;
 
         switch (button)
         {
-            case MouseButton.Left:
+            case CapturedMouseButton.Left:
                 Complete(new ColorPickResult(ColorPickOutcome.CopyAndOpenEditor, picked));
                 break;
 
-            case MouseButton.Middle:
+            case CapturedMouseButton.Middle:
                 Complete(new ColorPickResult(ColorPickOutcome.CopyOnly, picked));
                 break;
 
-            case MouseButton.Right:
+            case CapturedMouseButton.Right:
                 Complete(new ColorPickResult(ColorPickOutcome.Cancelled, default));
                 break;
         }
     }
 
-    private void OnOverlayMouseWheel(object sender, MouseWheelEventArgs e)
+    private void HandleMouseWheel(int delta)
     {
-        e.Handled = true;
-        int steps = AccumulateWheelDelta(ref _wheelDeltaAccumulator, e.Delta);
+        if (_completed || _disposed)
+            return;
+
+        int steps = AccumulateWheelDelta(ref _wheelDeltaAccumulator, delta);
         if (steps != 0)
             AdjustZoom(steps);
     }
@@ -210,48 +254,43 @@ public sealed class ColorPickerSession : IDisposable
         return steps;
     }
 
-    private void OnOverlayKeyDown(object sender, KeyEventArgs e)
+    private void HandleKeyDown(Key key)
     {
-        switch (e.Key)
+        if (_completed || _disposed)
+            return;
+
+        switch (key)
         {
             case Key.Escape:
-                e.Handled = true;
                 Cancel();
                 break;
 
             case Key.Enter:
-                e.Handled = true;
                 SampleAtCurrentCursor();
                 Complete(new ColorPickResult(ColorPickOutcome.CopyAndOpenEditor, _currentColor));
                 break;
 
             case Key.Add or Key.OemPlus:
-                e.Handled = true;
                 AdjustZoom(1);
                 break;
 
             case Key.Subtract or Key.OemMinus:
-                e.Handled = true;
                 AdjustZoom(-1);
                 break;
 
             case Key.Left:
-                e.Handled = true;
                 NudgeCursor(-1, 0);
                 break;
 
             case Key.Right:
-                e.Handled = true;
                 NudgeCursor(1, 0);
                 break;
 
             case Key.Up:
-                e.Handled = true;
                 NudgeCursor(0, -1);
                 break;
 
             case Key.Down:
-                e.Handled = true;
                 NudgeCursor(0, 1);
                 break;
         }
@@ -273,26 +312,37 @@ public sealed class ColorPickerSession : IDisposable
         bool revealMagnifier = false;
         if (ZoomLevels[_zoomIndex] > 1)
         {
+            _magnifierWindow ??= new MagnifierWindow();
             if (!_magnifierWindow.IsVisible)
             {
                 _magnifierWindow.Show();
                 revealMagnifier = true;
             }
         }
-        else if (_magnifierWindow.IsVisible)
+        else if (_magnifierWindow is { IsVisible: true })
         {
             _magnifierWindow.Hide();
         }
 
         SampleAtCurrentCursor();
         if (revealMagnifier)
-            _magnifierWindow.Reveal();
+            _magnifierWindow?.Reveal();
     }
 
     private void NudgeCursor(int dx, int dy)
     {
         var (x, y) = ScreenColorSampler.GetCursorPosition();
-        ScreenColorSampler.SetCursorPosition(x + dx, y + dy);
+        int targetX = x + dx;
+        int targetY = y + dy;
+
+        if (!ScreenColorSampler.SetCursorPosition(targetX, targetY)
+            || ScreenColorSampler.GetCursorPosition() == (x, y))
+        {
+            // Elevated foreground windows block non-elevated SetCursorPos via UIPI; delegate to AdminHelper
+            _inputCapture.MoveCursor(dx, dy);
+            return;
+        }
+
         SampleAtCurrentCursor();
     }
 
@@ -302,6 +352,15 @@ public sealed class ColorPickerSession : IDisposable
             return;
 
         var (cursorX, cursorY) = ScreenColorSampler.GetCursorPosition();
+        SampleAtPoint(cursorX, cursorY);
+    }
+
+    private void SampleAtPoint(int cursorX, int cursorY)
+    {
+        if (_completed || _disposed)
+            return;
+
+        _lastSampleTicks = Environment.TickCount64;
         int zoom = ZoomLevels[_zoomIndex];
 
         if (zoom > 1)
@@ -319,7 +378,7 @@ public sealed class ColorPickerSession : IDisposable
                     _zoomBuffer[centerOffset + 1],
                     _zoomBuffer[centerOffset]);
 
-                _magnifierWindow.UpdateZoom(cursorX, cursorY, zoom, sampleSize, _zoomBuffer, _currentColor);
+                _magnifierWindow?.UpdateZoom(cursorX, cursorY, zoom, sampleSize, _zoomBuffer, _currentColor);
             }
         }
         else
@@ -339,7 +398,7 @@ public sealed class ColorPickerSession : IDisposable
                 ? ColorNameHelper.GetNearestColorName(_currentColor)
                 : null;
 
-            _previewWindow.UpdateColor(_currentColor, formatted, colorName);
+            _previewWindow?.UpdateColor(_currentColor, formatted, colorName);
         }
 
         if (positionOrZoomChanged)
@@ -349,8 +408,10 @@ public sealed class ColorPickerSession : IDisposable
             _lastSampledZoom = zoom;
 
             MonitorInfo? monitor = FindMonitorForPoint(cursorX, cursorY);
-            int extraOffset = zoom > 1 ? _magnifierWindow.PhysicalRadiusPx + 6 : 0;
-            _previewWindow.PositionNearCursor(cursorX, cursorY, monitor, extraOffset);
+            int extraOffset = zoom > 1 && _magnifierWindow is not null
+                ? _magnifierWindow.PhysicalRadiusPx + 6
+                : 0;
+            _previewWindow?.PositionNearCursor(cursorX, cursorY, monitor, extraOffset);
         }
     }
 
@@ -381,33 +442,37 @@ public sealed class ColorPickerSession : IDisposable
             return;
 
         _completed = true;
-        CleanupWindows();
+        CleanupSession();
         _onCompleted(result);
     }
 
-    private void CleanupWindows()
+    private void CleanupSession()
     {
         _refreshTimer.Stop();
+        _refreshTimer.Tick -= OnRefreshTimerTick;
 
-        if (_magnifierWindow.IsVisible)
-            _magnifierWindow.Hide();
-        _magnifierWindow.Close();
+        IDisposable? captureHandle = _captureHandle;
+        _captureHandle = null;
+        captureHandle?.Dispose();
 
-        if (_previewWindow.IsVisible)
-            _previewWindow.Hide();
-        _previewWindow.Close();
-
-        foreach (ScreenCaptureOverlayWindow overlay in _overlayWindows)
+        if (_magnifierWindow is { } magnifier)
         {
-            overlay.PreviewMouseMove -= OnOverlayMouseMove;
-            overlay.PreviewMouseDown -= OnOverlayMouseDown;
-            overlay.PreviewMouseUp -= OnOverlayMouseUp;
-            overlay.PreviewMouseWheel -= OnOverlayMouseWheel;
-            overlay.PreviewKeyDown -= OnOverlayKeyDown;
-            overlay.Close();
+            _magnifierWindow = null;
+            if (magnifier.IsVisible)
+                magnifier.Hide();
+            magnifier.Close();
         }
 
-        _overlayWindows.Clear();
+        if (_previewWindow is { } preview)
+        {
+            _previewWindow = null;
+            if (preview.IsVisible)
+                preview.Hide();
+            preview.Close();
+        }
+
+        _zoomBuffer = [];
+        _sampler.Dispose();
     }
 
     public void Dispose()
@@ -419,9 +484,7 @@ public sealed class ColorPickerSession : IDisposable
         if (!_completed)
         {
             _completed = true;
-            CleanupWindows();
+            CleanupSession();
         }
-
-        _sampler.Dispose();
     }
 }

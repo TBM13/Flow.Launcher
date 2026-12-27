@@ -29,7 +29,11 @@ public partial class MagnifierWindow : Window
     private bool _isCloaked;
     private WriteableBitmap? _bitmap;
     private int _bitmapSize;
+    private int _lastZoomFactor = -1;
     private int _lastGridSampleSize;
+    private bool? _lastCenterIsLight;
+    private int _lastX = int.MinValue;
+    private int _lastY = int.MinValue;
 
     public int PhysicalRadiusPx
     {
@@ -94,33 +98,43 @@ public partial class MagnifierWindow : Window
 
         _bitmap.WritePixels(new Int32Rect(0, 0, sampleSize, sampleSize), bgraPixels, sampleSize * 4, 0);
 
-        ZoomBadgeText.Text = $"{zoomFactor}x";
+        if (_lastZoomFactor != zoomFactor)
+        {
+            _lastZoomFactor = zoomFactor;
+            ZoomBadgeText.Text = $"{zoomFactor}x";
+        }
+
         UpdateOverlayChrome(sampleSize, zoomFactor, centerColor);
         PositionCenteredOnCursor(cursorX, cursorY);
     }
 
     private void UpdateOverlayChrome(int sampleSize, int zoomFactor, ColorModel centerColor)
     {
-        double pixelDisplaySize = ViewportSize / sampleSize;
-        double reticleSize = Math.Max(6.0, pixelDisplaySize + 2.0);
-        ReticleOuter.Width = reticleSize;
-        ReticleOuter.Height = reticleSize;
-
-        if (centerColor.IsLight)
+        bool isLight = centerColor.IsLight;
+        if (_lastCenterIsLight != isLight)
         {
-            ReticleOuter.BorderBrush = LightOuterReticleBrush;
-            ReticleInner.BorderBrush = LightInnerReticleBrush;
-        }
-        else
-        {
-            ReticleOuter.BorderBrush = DarkOuterReticleBrush;
-            ReticleInner.BorderBrush = DarkInnerReticleBrush;
+            _lastCenterIsLight = isLight;
+            if (isLight)
+            {
+                ReticleOuter.BorderBrush = LightOuterReticleBrush;
+                ReticleInner.BorderBrush = LightInnerReticleBrush;
+            }
+            else
+            {
+                ReticleOuter.BorderBrush = DarkOuterReticleBrush;
+                ReticleInner.BorderBrush = DarkInnerReticleBrush;
+            }
         }
 
         if (_lastGridSampleSize == sampleSize)
             return;
 
         _lastGridSampleSize = sampleSize;
+        double pixelDisplaySize = ViewportSize / sampleSize;
+        double reticleSize = Math.Max(6.0, pixelDisplaySize + 2.0);
+        ReticleOuter.Width = reticleSize;
+        ReticleOuter.Height = reticleSize;
+
         GridCanvas.Children.Clear();
 
         if (zoomFactor < 4 || sampleSize > 45)
@@ -165,11 +179,14 @@ public partial class MagnifierWindow : Window
 
         int physW = (int)Math.Round(Width * scaleX);
         int physH = (int)Math.Round(Height * scaleY);
+        int targetX = cursorX - (physW / 2);
+        int targetY = cursorY - (physH / 2);
 
-        WindowHelper.SetWindowPositionPhysical(
-            _hwnd,
-            cursorX - (physW / 2),
-            cursorY - (physH / 2),
-            topmost: true);
+        if (targetX == _lastX && targetY == _lastY)
+            return;
+
+        _lastX = targetX;
+        _lastY = targetY;
+        WindowHelper.SetWindowPositionPhysical(_hwnd, targetX, targetY, topmost: true);
     }
 }

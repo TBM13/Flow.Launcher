@@ -61,6 +61,7 @@ internal static class TestFactory
         IClipboardAPI? clipboard = null,
         IStorageAPI? storage = null,
         IHotkeyAPI? hotkeys = null,
+        IInputCaptureAPI? inputCapture = null,
         IPluginAPI? plugins = null,
         IImageLoader? imageLoader = null,
         IStringMatcher? stringMatcher = null) => new()
@@ -72,6 +73,7 @@ internal static class TestFactory
         Clipboard = clipboard ?? new FakeClipboardAPI(),
         Storage = storage ?? new FakeStorageAPI(),
         Hotkeys = hotkeys ?? new FakeHotkeyAPI(),
+        InputCapture = inputCapture ?? new FakeInputCaptureAPI(),
         Plugins = plugins ?? new FakePluginAPI(),
         ImageLoader = imageLoader ?? new FakeImageLoader(),
         StringMatcher = stringMatcher ?? new StringMatcher()
@@ -83,6 +85,7 @@ internal static class TestFactory
         IClipboardAPI? clipboard = null,
         IStorageAPI? storage = null,
         IHotkeyAPI? hotkeys = null,
+        IInputCaptureAPI? inputCapture = null,
         IPluginAPI? plugins = null,
         IImageLoader? imageLoader = null,
         IStringMatcher? stringMatcher = null) => new(
@@ -91,6 +94,7 @@ internal static class TestFactory
             clipboard ?? new FakeClipboardAPI(),
             storage ?? new FakeStorageAPI(),
             hotkeys ?? new FakeHotkeyAPI(),
+            inputCapture ?? new FakeInputCaptureAPI(),
             plugins ?? new FakePluginAPI(),
             imageLoader ?? new FakeImageLoader(),
             stringMatcher ?? new StringMatcher());

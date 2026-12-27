@@ -15,6 +15,7 @@ public record PluginInitContext
     public required IClipboardAPI Clipboard { get; init; }
     public required IStorageAPI Storage { get; init; }
     public required IHotkeyAPI Hotkeys { get; init; }
+    public required IInputCaptureAPI InputCapture { get; init; }
     public required IPluginAPI Plugins { get; init; }
     public required IImageLoader ImageLoader { get; init; }
     public required IStringMatcher StringMatcher { get; init; }

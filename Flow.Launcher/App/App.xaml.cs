@@ -268,6 +268,7 @@ public partial class App : Application
                 .AddSingleton<PluginManager>()
                 .AddSingleton<IPluginAPI>(sp => sp.GetRequiredService<PluginManager>())
                 .AddSingleton<IHotkeyAPI, HotkeyAPIService>()
+                .AddSingleton<IInputCaptureAPI, AdminHelperInputCaptureService>()
                 .AddSingleton<ILauncherAPI, LauncherService>()
                 .AddSingleton<PluginContextServices>()
 

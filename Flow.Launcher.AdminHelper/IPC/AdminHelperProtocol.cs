@@ -16,7 +16,13 @@ public enum AdminHelperMessageType
     SetIgnoreHotkeysOnFullscreen,
 
     RegisterScheduledTask,
-    UnregisterScheduledTask
+    UnregisterScheduledTask,
+
+    SetInputCapture,
+    CapturedMouseButton,
+    CapturedMouseWheel,
+    CapturedKeyDown,
+    MoveCursor
 }
 
 public readonly record struct AdminHelperHotkey(int MainKey, int Modifiers, int Gesture = 0);
@@ -29,6 +35,13 @@ public sealed record AdminHelperMessage
     public int Gesture { get; init; }
     public bool Enabled { get; init; }
     public AdminHelperHotkey[]? Hotkeys { get; init; }
+    public bool CaptureMouse { get; init; }
+    public int[]? CaptureKeys { get; init; }
+    public int MouseButton { get; init; }
+    public bool IsDown { get; init; }
+    public int X { get; init; }
+    public int Y { get; init; }
+    public int WheelDelta { get; init; }
 }
 
 public static class AdminHelperProtocol

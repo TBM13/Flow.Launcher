@@ -44,12 +44,30 @@ public sealed class ScreenColorSampler : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        Span<byte> pixel = stackalloc byte[4];
-        if (!CaptureRegionTopLeft(x, y, 1, 1, pixel))
+        if (!EnsureDib(1, 1))
             return (0, 0, 0);
 
-        // 32bpp DIB is BGRA
-        return (pixel[2], pixel[1], pixel[0]);
+        HDC screenDc = PInvoke.GetDC(HWND.Null);
+        if (screenDc.IsNull)
+            return (0, 0, 0);
+
+        try
+        {
+            *(uint*)_dibBits = 0;
+
+            if (!PInvoke.BitBlt(_memoryDc, 0, 0, 1, 1, screenDc, x, y, ROP_CODE.SRCCOPY))
+                return (0, 0, 0);
+
+            PInvoke.GdiFlush();
+
+            // 32bpp DIB is BGRA
+            byte* pixel = (byte*)_dibBits;
+            return (pixel[2], pixel[1], pixel[0]);
+        }
+        finally
+        {
+            _ = PInvoke.ReleaseDC(HWND.Null, screenDc);
+        }
     }
 
     /// <summary>
@@ -108,9 +126,10 @@ public sealed class ScreenColorSampler : IDisposable
             var src = new ReadOnlySpan<byte>((void*)_dibBits, requiredBytes);
             src.CopyTo(destinationBgra);
 
-            // Ensure alpha channel is 255 for WPF Bgra32 rendering
-            for (int i = 3; i < requiredBytes; i += 4)
-                destinationBgra[i] = 255;
+            // Ensure alpha channel is 255 for WPF Bgra32 rendering (uint-stride for auto-vectorization)
+            Span<uint> pixels = MemoryMarshal.Cast<byte, uint>(destinationBgra[..requiredBytes]);
+            for (int i = 0; i < pixels.Length; i++)
+                pixels[i] |= 0xFF00_0000u;
 
             return true;
         }

@@ -13,6 +13,7 @@ public sealed record PluginContextServices(
     IClipboardAPI Clipboard,
     IStorageAPI Storage,
     IHotkeyAPI Hotkeys,
+    IInputCaptureAPI InputCapture,
     IPluginAPI Plugins,
     IImageLoader ImageLoader,
     IStringMatcher StringMatcher)
@@ -26,6 +27,7 @@ public sealed record PluginContextServices(
         Clipboard = Clipboard,
         Storage = Storage,
         Hotkeys = Hotkeys,
+        InputCapture = InputCapture,
         Plugins = Plugins,
         ImageLoader = ImageLoader,
         StringMatcher = StringMatcher

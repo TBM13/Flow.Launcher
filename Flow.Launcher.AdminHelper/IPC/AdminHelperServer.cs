@@ -7,6 +7,7 @@ using System.Windows.Input;
 using Flow.Launcher.Interop;
 using Flow.Launcher.Interop.Input;
 using Flow.Launcher.Interop.Programs;
+using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Hotkeys;
 
 namespace Flow.Launcher.AdminHelper.IPC;
@@ -21,12 +22,15 @@ public sealed class AdminHelperServer : IDisposable
     private readonly StreamReader _reader;
     private readonly StreamWriter _writer;
     private readonly KeyboardManager _keyboardManager = new();
+    private readonly MouseManager _mouseManager = new();
     private readonly TouchpadGestureManager _touchpadGestureManager = new();
     private readonly Channel<string> _outboundChannel = Channel.CreateUnbounded<string>(
         new UnboundedChannelOptions { SingleReader = true });
 
     private volatile FrozenSet<Hotkey> _registeredHotkeys = FrozenSet<Hotkey>.Empty;
+    private volatile FrozenSet<Key> _capturedKeys = FrozenSet<Key>.Empty;
     private volatile bool _hasRegisteredTouchpadHotkeys;
+    private volatile bool _isCapturingInput;
     private volatile bool _isRecording;
     private volatile bool _isPaused;
     private volatile bool _ignoreOnFullscreen;
@@ -37,8 +41,11 @@ public sealed class AdminHelperServer : IDisposable
         _clientSid = clientSid;
         _reader = new StreamReader(pipe, leaveOpen: true);
         _writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
+        _keyboardManager.OnKeyDownIntercept += OnKeyDownIntercept;
         _keyboardManager.OnKeyDownHotkey += OnKeyDownHotkey;
         _keyboardManager.OnKeyUpHotkey += OnKeyUpHotkey;
+        _mouseManager.OnMouseButton += OnCapturedMouseButton;
+        _mouseManager.OnMouseWheel += OnCapturedMouseWheel;
         _touchpadGestureManager.OnGesture += OnTouchpadGesture;
     }
 
@@ -105,6 +112,15 @@ public sealed class AdminHelperServer : IDisposable
                     case AdminHelperMessageType.UnregisterScheduledTask:
                         AdminHelperTask.TryDelete(_clientSid);
                         break;
+
+                    case AdminHelperMessageType.SetInputCapture:
+                        SetInputCapture(message.Enabled, message.CaptureMouse, message.CaptureKeys);
+                        break;
+
+                    case AdminHelperMessageType.MoveCursor:
+                        var (cursorX, cursorY) = ScreenColorSampler.GetCursorPosition();
+                        ScreenColorSampler.SetCursorPosition(cursorX + message.X, cursorY + message.Y);
+                        break;
                 }
             }
         }
@@ -113,6 +129,7 @@ public sealed class AdminHelperServer : IDisposable
         catch (OperationCanceledException) { }
         finally
         {
+            SetInputCapture(enabled: false, captureMouse: false, captureKeys: null);
             _outboundChannel.Writer.TryComplete();
             await linkedCts.CancelAsync().ConfigureAwait(false);
             try
@@ -136,6 +153,92 @@ public sealed class AdminHelperServer : IDisposable
         {
             // Client disconnected
         }
+    }
+
+    private void SetInputCapture(bool enabled, bool captureMouse, int[]? captureKeys)
+    {
+        if (enabled)
+        {
+            _capturedKeys = captureKeys is { Length: > 0 }
+                ? captureKeys.Select(static k => (Key)k).ToFrozenSet()
+                : FrozenSet<Key>.Empty;
+            _isCapturingInput = true;
+            UpdateMouseCaptureState(captureMouse);
+        }
+        else
+        {
+            _isCapturingInput = false;
+            _capturedKeys = FrozenSet<Key>.Empty;
+            UpdateMouseCaptureState(false);
+        }
+    }
+
+    private void UpdateMouseCaptureState(bool enabled)
+    {
+        try
+        {
+            _mouseManager.SetEnabled(enabled);
+        }
+        catch
+        {
+            // Keep keyboard hotkeys working even if mouse hook registration fails
+        }
+    }
+
+    private bool OnKeyDownIntercept(Key key, ModifierKeys modifiers)
+    {
+        if (!_isCapturingInput || _isRecording)
+            return false;
+
+        // Let chords involving Ctrl, Alt, or Win (such as Alt+Tab or global hotkeys) pass through
+        if ((modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) != ModifierKeys.None)
+            return false;
+
+        if (!_capturedKeys.Contains(key))
+            return false;
+
+        ProcessHelper.AllowSetForegroundWindow(_clientProcessId);
+        EnqueueMessage(new AdminHelperMessage
+        {
+            Type = AdminHelperMessageType.CapturedKeyDown,
+            MainKey = (int)key,
+            Modifiers = (int)modifiers
+        });
+        return true;
+    }
+
+    private bool OnCapturedMouseButton(CapturedMouseButtonEvent e)
+    {
+        if (!_isCapturingInput)
+            return false;
+
+        if (!e.IsDown)
+            ProcessHelper.AllowSetForegroundWindow(_clientProcessId);
+
+        EnqueueMessage(new AdminHelperMessage
+        {
+            Type = AdminHelperMessageType.CapturedMouseButton,
+            MouseButton = (int)e.Button,
+            IsDown = e.IsDown,
+            X = e.X,
+            Y = e.Y
+        });
+        return true;
+    }
+
+    private bool OnCapturedMouseWheel(CapturedMouseWheelEvent e)
+    {
+        if (!_isCapturingInput)
+            return false;
+
+        EnqueueMessage(new AdminHelperMessage
+        {
+            Type = AdminHelperMessageType.CapturedMouseWheel,
+            WheelDelta = e.Delta,
+            X = e.X,
+            Y = e.Y
+        });
+        return true;
     }
 
     private bool OnKeyDownHotkey(Hotkey hotkey)
@@ -267,9 +370,15 @@ public sealed class AdminHelperServer : IDisposable
 
     public void Dispose()
     {
+        _isCapturingInput = false;
+        _capturedKeys = FrozenSet<Key>.Empty;
+        _keyboardManager.OnKeyDownIntercept -= OnKeyDownIntercept;
         _keyboardManager.OnKeyDownHotkey -= OnKeyDownHotkey;
         _keyboardManager.OnKeyUpHotkey -= OnKeyUpHotkey;
         _keyboardManager.Dispose();
+        _mouseManager.OnMouseButton -= OnCapturedMouseButton;
+        _mouseManager.OnMouseWheel -= OnCapturedMouseWheel;
+        _mouseManager.Dispose();
         _touchpadGestureManager.OnGesture -= OnTouchpadGesture;
         _touchpadGestureManager.Dispose();
         _reader.Dispose();

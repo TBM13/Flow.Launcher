@@ -129,3 +129,77 @@ internal sealed class FakePluginAPI : IPluginAPI
     public IReadOnlyList<PluginMetadata> GetAllInitializedPlugins(bool includeFailed = false)
         => InitializedPlugins;
 }
+
+internal sealed class FakeInputCaptureAPI : IInputCaptureAPI
+{
+    private Action<CapturedMouseButtonEvent>? _onMouseButton;
+    private Action<CapturedMouseWheelEvent>? _onMouseWheel;
+    private Action<CapturedKeyEvent>? _onKeyDown;
+    private Action? _onCancelled;
+
+    public bool IsCapturing { get; private set; }
+    public bool Disposed { get; private set; }
+    public bool ThrowOnStart { get; init; }
+    public InputCaptureOptions LastOptions { get; private set; }
+    public List<(int Dx, int Dy)> CursorMoves { get; } = [];
+
+    public void MoveCursor(int dx, int dy) => CursorMoves.Add((dx, dy));
+
+    public IDisposable StartCapture(
+        InputCaptureOptions options,
+        Action<CapturedMouseButtonEvent>? onMouseButton = null,
+        Action<CapturedMouseWheelEvent>? onMouseWheel = null,
+        Action<CapturedKeyEvent>? onKeyDown = null,
+        Action? onCancelled = null)
+    {
+        if (ThrowOnStart)
+            throw new InvalidOperationException("Simulated capture start failure");
+
+        LastOptions = options;
+        _onMouseButton = onMouseButton;
+        _onMouseWheel = onMouseWheel;
+        _onKeyDown = onKeyDown;
+        _onCancelled = onCancelled;
+        IsCapturing = true;
+        Disposed = false;
+
+        return new Handle(this);
+    }
+
+    public void RaiseMouseButton(CapturedMouseButton button, bool isDown, int x, int y)
+        => _onMouseButton?.Invoke(new CapturedMouseButtonEvent(button, isDown, x, y));
+
+    public void RaiseWheel(int delta, int x = 0, int y = 0)
+        => _onMouseWheel?.Invoke(new CapturedMouseWheelEvent(delta, x, y));
+
+    public void RaiseKeyDown(System.Windows.Input.Key key, System.Windows.Input.ModifierKeys modifiers = System.Windows.Input.ModifierKeys.None)
+        => _onKeyDown?.Invoke(new CapturedKeyEvent(key, modifiers));
+
+    public void RaiseCancelled()
+    {
+        Action? cancel = _onCancelled;
+        Stop();
+        cancel?.Invoke();
+    }
+
+    private void Stop()
+    {
+        IsCapturing = false;
+        Disposed = true;
+        _onMouseButton = null;
+        _onMouseWheel = null;
+        _onKeyDown = null;
+        _onCancelled = null;
+    }
+
+    private sealed class Handle(FakeInputCaptureAPI owner) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+                owner.Stop();
+        }
+    }
+}

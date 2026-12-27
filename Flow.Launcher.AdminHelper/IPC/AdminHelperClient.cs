@@ -1,6 +1,7 @@
 ﻿using System.IO.Pipes;
 using System.Text.Json;
 using System.Windows.Input;
+using Flow.Launcher.PluginSDK.API;
 using Flow.Launcher.PluginSDK.Hotkeys;
 
 namespace Flow.Launcher.AdminHelper.IPC;
@@ -12,7 +13,7 @@ public sealed class AdminHelperClient : IDisposable
     private NamedPipeClientStream? _pipe;
     private StreamReader? _reader;
     private StreamWriter? _writer;
-    private bool _initialized;
+    private volatile bool _initialized;
     private volatile bool _isDisposed;
 
     /// <summary>
@@ -26,6 +27,28 @@ public sealed class AdminHelperClient : IDisposable
     /// </summary>
     /// <remarks>Subscribers should catch and log exceptions.</remarks>
     public event Action<Hotkey>? OnHotkeyRecorded;
+
+    /// <summary>
+    /// Invoked when a mouse button press/release is intercepted during an active input capture session.
+    /// </summary>
+    public event Action<CapturedMouseButtonEvent>? OnCapturedMouseButton;
+
+    /// <summary>
+    /// Invoked when a vertical mouse wheel scroll is intercepted during an active input capture session.
+    /// </summary>
+    public event Action<CapturedMouseWheelEvent>? OnCapturedMouseWheel;
+
+    /// <summary>
+    /// Invoked when a key press is intercepted during an active input capture session.
+    /// </summary>
+    public event Action<CapturedKeyEvent>? OnCapturedKeyDown;
+
+    /// <summary>
+    /// Invoked when the connection to AdminHelper closes unexpectedly before <see cref="Dispose"/> is called.
+    /// </summary>
+    public event Action? OnDisconnected;
+
+    public bool IsConnected => _initialized && !_isDisposed && _pipe is { IsConnected: true };
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
@@ -80,12 +103,44 @@ public sealed class AdminHelperClient : IDisposable
                     case AdminHelperMessageType.HotkeyRecorded:
                         OnHotkeyRecorded?.Invoke(ToHotkey(message));
                         break;
+
+                    case AdminHelperMessageType.CapturedMouseButton:
+                        OnCapturedMouseButton?.Invoke(new CapturedMouseButtonEvent(
+                            (CapturedMouseButton)message.MouseButton,
+                            message.IsDown,
+                            message.X,
+                            message.Y));
+                        break;
+
+                    case AdminHelperMessageType.CapturedMouseWheel:
+                        OnCapturedMouseWheel?.Invoke(new CapturedMouseWheelEvent(
+                            message.WheelDelta,
+                            message.X,
+                            message.Y));
+                        break;
+
+                    case AdminHelperMessageType.CapturedKeyDown:
+                        OnCapturedKeyDown?.Invoke(new CapturedKeyEvent(
+                            (Key)message.MainKey,
+                            (ModifierKeys)message.Modifiers));
+                        break;
                 }
             }
         }
         catch (IOException) { }
         catch (ObjectDisposedException) { }
         catch (OperationCanceledException) { }
+        finally
+        {
+            if (!_isDisposed)
+            {
+                try
+                {
+                    OnDisconnected?.Invoke();
+                }
+                catch { }
+            }
+        }
     }
 
     /// <summary>
@@ -142,6 +197,49 @@ public sealed class AdminHelperClient : IDisposable
         {
             Type = AdminHelperMessageType.SetIgnoreHotkeysOnFullscreen,
             Enabled = ignore
+        });
+    }
+
+    /// <summary>
+    /// Enables or disables global mouse/keyboard input capture in AdminHelper.
+    /// </summary>
+    public void SetInputCapture(
+        bool enabled,
+        bool captureMouse = false,
+        IReadOnlyCollection<Key>? captureKeys = null)
+    {
+        EnsureInitialized();
+
+        int[]? encodedKeys = null;
+        if (enabled && captureKeys is { Count: > 0 })
+        {
+            encodedKeys = new int[captureKeys.Count];
+            int i = 0;
+            foreach (Key key in captureKeys)
+                encodedKeys[i++] = (int)key;
+        }
+
+        SendMessage(new AdminHelperMessage
+        {
+            Type = AdminHelperMessageType.SetInputCapture,
+            Enabled = enabled,
+            CaptureMouse = enabled && captureMouse,
+            CaptureKeys = encodedKeys
+        });
+    }
+
+    /// <summary>
+    /// Moves the OS cursor by a physical pixel delta from the elevated AdminHelper process,
+    /// bypassing UIPI blocks when an elevated window has foreground focus.
+    /// </summary>
+    public void MoveCursor(int dx, int dy)
+    {
+        EnsureInitialized();
+        SendMessage(new AdminHelperMessage
+        {
+            Type = AdminHelperMessageType.MoveCursor,
+            X = dx,
+            Y = dy
         });
     }
 
