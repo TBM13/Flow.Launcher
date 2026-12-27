@@ -1,0 +1,38 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Folder Name="/Plugins/">
+    <Project Path="Plugins/PowerLauncher.Plugin.Calculator/PowerLauncher.Plugin.Calculator.csproj" />
+    <Project Path="Plugins/PowerLauncher.Plugin.ClipboardHistory/PowerLauncher.Plugin.ClipboardHistory.csproj" />
+    <Project Path="Plugins/PowerLauncher.Plugin.ColorPicker/PowerLauncher.Plugin.ColorPicker.csproj" />
+    <Project Path="Plugins/PowerLauncher.Plugin.Explorer/PowerLauncher.Plugin.Explorer.csproj" />
+    <Project Path="Plugins/PowerLauncher.Plugin.MagicQuery/PowerLauncher.Plugin.MagicQuery.csproj" />
+    <Project Path="Plugins/PowerLauncher.Plugin.PluginIndicator/PowerLauncher.Plugin.PluginIndicator.csproj" />
+    <Project Path="Plugins/PowerLauncher.Plugin.ProcessKiller/PowerLauncher.Plugin.ProcessKiller.csproj" />
+    <Project Path="Plugins/PowerLauncher.Plugin.Program/PowerLauncher.Plugin.Program.csproj" />
+    <Project Path="Plugins/PowerLauncher.Plugin.Sys/PowerLauncher.Plugin.Sys.csproj" />
+    <Project Path="Plugins/PowerLauncher.Plugin.WindowsDevices/PowerLauncher.Plugin.WindowsDevices.csproj" />
+    <Project Path="Plugins/PowerLauncher.Plugin.WindowsRegistry/PowerLauncher.Plugin.WindowsRegistry.csproj" />
+    <Project Path="Plugins/PowerLauncher.Plugin.WindowsServices/PowerLauncher.Plugin.WindowsServices.csproj" />
+    <Project Path="Plugins/PowerLauncher.Plugin.WindowsSettings/PowerLauncher.Plugin.WindowsSettings.csproj" />
+    <Project Path="Plugins/PowerLauncher.Plugin.WindowsTasks/PowerLauncher.Plugin.WindowsTasks.csproj" />
+  </Folder>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path=".gitattributes" />
+    <File Path=".gitignore" />
+    <File Path="Directory.Build.props" />
+    <File Path="LICENSE" />
+    <File Path="README.md" />
+    <File Path="SolutionAssemblyInfo.cs" />
+  </Folder>
+  <Project Path="PowerLauncher.AdminHelper/PowerLauncher.AdminHelper.csproj" Id="1bf6cb0c-6c66-4d4d-8aa3-e72bbdbd6686" />
+  <Project Path="PowerLauncher.Core/PowerLauncher.Core.csproj" />
+  <Project Path="PowerLauncher.Interop/PowerLauncher.Interop.csproj" />
+  <Project Path="PowerLauncher.PluginSDK/PowerLauncher.PluginSDK.csproj" />
+  <Project Path="PowerLauncher.Tests/PowerLauncher.Tests.csproj" Id="9a125f01-afda-440c-884a-ed4ed3fe97c6" />
+  <Project Path="PowerLauncher/PowerLauncher.csproj">
+    <BuildDependency Project="PowerLauncher.AdminHelper/PowerLauncher.AdminHelper.csproj" />
+  </Project>
+</Solution>

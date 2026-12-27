@@ -1,0 +1,11 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+  </PropertyGroup>
+  
+  <ItemGroup>
+    <ProjectReference Include="..\..\PowerLauncher.PluginSDK\PowerLauncher.PluginSDK.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,92 @@
+<UserControl
+    x:Class="PowerLauncher.Plugin.ColorPicker.Views.ColorPickerSettings"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:pluginsdk="http://schemas.powerlauncher.com/pluginsdk"
+    xmlns:vm="clr-namespace:PowerLauncher.Plugin.ColorPicker.ViewModels"
+    d:DataContext="{d:DesignInstance vm:SettingsViewModel}"
+    d:DesignHeight="450"
+    d:DesignWidth="700"
+    mc:Ignorable="d">
+
+    <StackPanel>
+        <pluginsdk:SettingsCard
+            Margin="0 0 0 4"
+            Description="Color format copied to the clipboard when picking a color."
+            Header="Default color format">
+            <ComboBox
+                MinWidth="140"
+                ItemsSource="{Binding AvailableFormats}"
+                SelectedItem="{Binding SelectedDefaultFormat, Mode=TwoWay}" />
+        </pluginsdk:SettingsCard>
+
+        <pluginsdk:SettingsCard
+            Margin="0 0 0 4"
+            Description="Prefix hexadecimal values with '#' (e.g. #093efc instead of 093efc)."
+            Header="Include '#' prefix in HEX">
+            <pluginsdk:ToggleSwitch IsOn="{Binding Settings.IncludeHashInHex}" />
+        </pluginsdk:SettingsCard>
+
+        <pluginsdk:SettingsCard
+            Margin="0 0 0 4"
+            Description="Display hexadecimal digits in uppercase (e.g. #093EFC)."
+            Header="Uppercase HEX">
+            <pluginsdk:ToggleSwitch IsOn="{Binding Settings.UppercaseHex}" />
+        </pluginsdk:SettingsCard>
+
+        <pluginsdk:SettingsCard
+            Margin="0 0 0 4"
+            Description="Display the color's name beneath the value in the mouse preview."
+            Header="Show color name in cursor preview">
+            <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowColorNameInPreview}" />
+        </pluginsdk:SettingsCard>
+
+        <pluginsdk:SettingsExpander
+            Margin="0 0 0 4"
+            Description="Choose which color formats are shown in the Color Editor and preview panel."
+            Header="Color formats">
+            <pluginsdk:SettingsExpander.Items>
+                <pluginsdk:SettingsCard Header="HEX">
+                    <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowHexFormat}" />
+                </pluginsdk:SettingsCard>
+
+                <pluginsdk:SettingsCard Header="RGB">
+                    <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowRgbFormat}" />
+                </pluginsdk:SettingsCard>
+
+                <pluginsdk:SettingsCard Header="HSL">
+                    <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowHslFormat}" />
+                </pluginsdk:SettingsCard>
+
+                <pluginsdk:SettingsCard Header="HSV">
+                    <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowHsvFormat}" />
+                </pluginsdk:SettingsCard>
+
+                <pluginsdk:SettingsCard Header="CMYK">
+                    <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowCmykFormat}" />
+                </pluginsdk:SettingsCard>
+
+                <pluginsdk:SettingsCard Header="VEC4">
+                    <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowVec4Format}" />
+                </pluginsdk:SettingsCard>
+
+                <pluginsdk:SettingsCard Header="HEX (0x)">
+                    <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowHexIntegerFormat}" />
+                </pluginsdk:SettingsCard>
+
+                <pluginsdk:SettingsCard Header="DEC">
+                    <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowDecimalFormat}" />
+                </pluginsdk:SettingsCard>
+            </pluginsdk:SettingsExpander.Items>
+        </pluginsdk:SettingsExpander>
+
+        <pluginsdk:SettingsCard Description="{Binding HistorySummary}" Header="Color history">
+            <Button
+                Click="ClearHistory_Click"
+                Content="Clear history"
+                IsEnabled="{Binding HasHistory}" />
+        </pluginsdk:SettingsCard>
+    </StackPanel>
+</UserControl>

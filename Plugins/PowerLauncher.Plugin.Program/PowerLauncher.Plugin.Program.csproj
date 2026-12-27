@@ -1,0 +1,18 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+    <UseWpf>true</UseWpf>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PowerLauncher.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\PowerLauncher.PluginSDK\PowerLauncher.PluginSDK.csproj" />
+    <ProjectReference Include="..\..\PowerLauncher.Interop\PowerLauncher.Interop.csproj" />
+  </ItemGroup>
+
+</Project>

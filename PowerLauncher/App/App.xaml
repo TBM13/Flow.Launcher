@@ -1,0 +1,19 @@
+﻿<Application
+    x:Class="PowerLauncher.App.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:pluginsdk="http://schemas.powerlauncher.com/pluginsdk"
+    ShutdownMode="OnMainWindowClose">
+    <Application.Resources>
+        <ResourceDictionary>
+            <pluginsdk:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+            <pluginsdk:ValueToVisibilityConverter x:Key="VisibleWhenEquals" />
+            <pluginsdk:ValueToVisibilityConverter
+                x:Key="CollapsedWhenEquals"
+                IsInverted="True" />
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/Resources/Base.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

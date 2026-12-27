@@ -1,4 +1,5 @@
-This is a fork of Flow Launcher for my personal use. \
-Many features were removed, leaving only what I need & decreasing RAM usage.
+# PowerLauncher
 
-Compatibility with external plugins and themes isn't guaranteed.
+A complete rewrite of Flow Launcher with a focus on performance, lower memory usage & a cleaner codebase.
+
+A proper README will be added soon.

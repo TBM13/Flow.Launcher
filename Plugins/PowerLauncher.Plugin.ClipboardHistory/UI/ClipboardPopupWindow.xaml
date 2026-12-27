@@ -1,0 +1,554 @@
+<Window
+    x:Class="PowerLauncher.Plugin.ClipboardHistory.UI.ClipboardPopupWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:pluginsdk="http://schemas.powerlauncher.com/pluginsdk"
+    xmlns:ui="clr-namespace:PowerLauncher.Plugin.ClipboardHistory.UI"
+    Title="Clipboard History"
+    Width="380"
+    Height="470"
+    MinWidth="380"
+    MinHeight="470"
+    MaxWidth="380"
+    MaxHeight="470"
+    d:DataContext="{d:DesignInstance Type=ui:ClipboardPopupViewModel}"
+    Background="Transparent"
+    Closing="Window_Closing"
+    Deactivated="Window_Deactivated"
+    Icon="pack://application:,,,/Images/app.png"
+    Loaded="Window_Loaded"
+    PreviewKeyDown="Window_PreviewKeyDown"
+    PreviewKeyUp="Window_PreviewKeyUp"
+    PreviewMouseMove="Window_PreviewMouseMove"
+    PreviewTextInput="Window_PreviewTextInput"
+    ResizeMode="CanResize"
+    ShowInTaskbar="False"
+    SnapsToDevicePixels="True"
+    TextOptions.TextFormattingMode="Display"
+    Topmost="True"
+    UseLayoutRounding="True"
+    WindowStartupLocation="Manual"
+    WindowStyle="None"
+    mc:Ignorable="d">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome
+            CaptionHeight="38"
+            GlassFrameThickness="-1"
+            ResizeBorderThickness="0" />
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+        <ContextMenu
+            x:Key="EntryContextMenu"
+            MinWidth="160"
+            Closed="ItemContextMenu_Closed"
+            FontSize="14"
+            Opened="ItemContextMenu_Opened" />
+
+        <!--  Subtle icon action button in header & cards  -->
+        <Style x:Key="PopupIconButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border
+                            x:Name="Bg"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.35" />
+                                <Setter Property="Cursor" Value="Arrow" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Titlebar close button  -->
+        <Style x:Key="PopupCloseButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Width" Value="38" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border
+                            x:Name="Bg"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="0 8 0 0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#C42B1C" />
+                                <Setter Property="Foreground" Value="#FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#B02619" />
+                                <Setter Property="Foreground" Value="#FFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Clipboard entry card container style  -->
+        <Style x:Key="ClipboardListItemStyle" TargetType="{x:Type ListBoxItem}">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Margin" Value="0 0 0 6" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <EventSetter Event="Loaded" Handler="ListBoxItem_Loaded" />
+            <EventSetter Event="Unloaded" Handler="ListBoxItem_Unloaded" />
+            <EventSetter Event="MouseEnter" Handler="ListBoxItem_MouseEnter" />
+            <EventSetter Event="MouseMove" Handler="ListBoxItem_MouseMove" />
+            <EventSetter Event="PreviewMouseLeftButtonDown" Handler="ListBoxItem_PreviewMouseLeftButtonDown" />
+            <EventSetter Event="PreviewMouseMove" Handler="ListBoxItem_PreviewMouseMove" />
+            <EventSetter Event="PreviewMouseLeftButtonUp" Handler="ListBoxItem_PreviewMouseLeftButtonUp" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ListBoxItem}">
+                        <Border
+                            x:Name="CardBorder"
+                            Padding="10 8 8 8"
+                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            SnapsToDevicePixels="True">
+                            <Grid>
+                                <Rectangle
+                                    x:Name="ActiveIndicator"
+                                    Width="3"
+                                    Margin="-10 6 0 6"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Stretch"
+                                    Fill="{DynamicResource AccentFillColorDefaultBrush}"
+                                    IsHitTestVisible="False"
+                                    RadiusX="1.5"
+                                    RadiusY="1.5"
+                                    Visibility="Collapsed" />
+                                <ContentPresenter />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CardBorder" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="CardBorder" Property="Background" Value="{DynamicResource ItemSelectedBackgroundColor}" />
+                                <Setter TargetName="CardBorder" Property="BorderBrush" Value="{DynamicResource ControlStrokeColorSecondaryBrush}" />
+                                <Setter TargetName="ActiveIndicator" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border
+        x:Name="RootBorder"
+        Background="Transparent"
+        BorderThickness="0">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="38" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!--  Header / draggable title bar  -->
+            <Grid Grid.Row="0">
+                <StackPanel
+                    Margin="12 0 0 0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal">
+                    <pluginsdk:FontIcon
+                        Margin="0 0 8 0"
+                        VerticalAlignment="Center"
+                        FontSize="14"
+                        Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                        Glyph="&#xE8C8;" />
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                        Text="Clipboard History" />
+                    <Border
+                        Margin="8 0 0 0"
+                        Padding="6 1"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                        CornerRadius="8">
+                        <TextBlock
+                            FontSize="11"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="{Binding CountBadgeText}" />
+                    </Border>
+                </StackPanel>
+
+                <StackPanel
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Orientation="Horizontal">
+                    <Button
+                        Margin="0 4 2 0"
+                        Click="ClearAllButton_Click"
+                        IsEnabled="{Binding HasClearableHistory}"
+                        Style="{StaticResource PopupIconButtonStyle}"
+                        ToolTip="Clear all history">
+                        <pluginsdk:FontIcon FontSize="13" Glyph="&#xE74D;" />
+                    </Button>
+                    <Button
+                        Click="CloseButton_Click"
+                        Style="{StaticResource PopupCloseButtonStyle}"
+                        ToolTip="Close">
+                        <pluginsdk:FontIcon FontSize="10" Glyph="&#xE8BB;" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <!--  Main list view (search box + entries)  -->
+            <Grid
+                x:Name="ListViewContainer"
+                Grid.Row="1"
+                Grid.RowSpan="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+            <!--  Instant search box (hidden when clipboard is empty)  -->
+            <Border
+                x:Name="SearchBoxContainer"
+                Grid.Row="0"
+                Margin="10 2 10 8"
+                Padding="8 0 4 0"
+                Height="34"
+                Background="{DynamicResource ControlFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Visibility="{Binding HasAnyHistory, Converter={StaticResource BoolToVis}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <pluginsdk:FontIcon
+                        Grid.Column="0"
+                        Margin="2 0 8 0"
+                        VerticalAlignment="Center"
+                        FontSize="13"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Glyph="&#xE721;" />
+
+                    <Grid Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontSize="13"
+                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                            IsHitTestVisible="False"
+                            Text="Type to search...">
+                            <TextBlock.Style>
+                                <Style TargetType="{x:Type TextBlock}">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasSearchText}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+
+                        <TextBox
+                            x:Name="SearchTextBox"
+                            MinHeight="0"
+                            Padding="0"
+                            VerticalContentAlignment="Center"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            CaretBrush="{DynamicResource TextFillColorPrimaryBrush}"
+                            FontSize="13"
+                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                            SelectionBrush="{DynamicResource AccentFillColorSelectedTextBackgroundBrush}"
+                            Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                            <TextBox.Template>
+                                <ControlTemplate TargetType="{x:Type TextBox}">
+                                    <ScrollViewer
+                                        x:Name="PART_ContentHost"
+                                        Margin="0"
+                                        VerticalAlignment="Center"
+                                        Focusable="False"
+                                        HorizontalScrollBarVisibility="Hidden"
+                                        VerticalScrollBarVisibility="Hidden" />
+                                </ControlTemplate>
+                            </TextBox.Template>
+                            <TextBox.CommandBindings>
+                                <CommandBinding Command="ApplicationCommands.Copy" Executed="SearchTextBox_OnCopy" />
+                            </TextBox.CommandBindings>
+                        </TextBox>
+                    </Grid>
+
+                    <Button
+                        Grid.Column="2"
+                        Width="24"
+                        Height="24"
+                        Click="ClearSearchButton_Click"
+                        Style="{StaticResource PopupIconButtonStyle}"
+                        ToolTip="Clear search"
+                        Visibility="{Binding HasSearchText, Converter={StaticResource BoolToVis}}">
+                        <pluginsdk:FontIcon FontSize="10" Glyph="&#xE711;" />
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!--  Clipboard entries list  -->
+            <Grid x:Name="ListContainer" Grid.Row="1" Margin="10 0 6 8">
+                <ListBox
+                    x:Name="EntriesListBox"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    ContextMenuOpening="EntriesListBox_ContextMenuOpening"
+                    Focusable="False"
+                    ItemContainerStyle="{StaticResource ClipboardListItemStyle}"
+                    ItemsSource="{Binding Items}"
+                    PreviewMouseRightButtonDown="EntriesListBox_PreviewMouseRightButtonDown"
+                    PreviewMouseRightButtonUp="EntriesListBox_PreviewMouseRightButtonUp"
+                    ScrollViewer.CanContentScroll="True"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    ScrollViewer.VerticalScrollBarVisibility="Auto"
+                    SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}"
+                    SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                    SelectionChanged="EntriesListBox_SelectionChanged"
+                    VirtualizingPanel.IsVirtualizing="True"
+                    VirtualizingPanel.ScrollUnit="Pixel"
+                    VirtualizingPanel.VirtualizationMode="Recycling"
+                    Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}}">
+                    <ListBox.Template>
+                        <ControlTemplate TargetType="{x:Type ListBox}">
+                            <ScrollViewer
+                                x:Name="PopupScrollViewer"
+                                Padding="0 0 4 0"
+                                Focusable="False"
+                                HorizontalScrollBarVisibility="Disabled"
+                                VerticalScrollBarVisibility="Auto">
+                                <VirtualizingStackPanel IsItemsHost="True" />
+                            </ScrollViewer>
+                        </ControlTemplate>
+                    </ListBox.Template>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type ui:ClipboardPopupItemViewModel}">
+                            <Grid Background="Transparent">
+                                <StackPanel Margin="2 0">
+                                    <!--  Text entry body  -->
+                                    <TextBlock
+                                        FontSize="13"
+                                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                        LineHeight="18"
+                                        MaxHeight="56"
+                                        Text="{Binding PrimaryText, Mode=OneTime}"
+                                        TextTrimming="CharacterEllipsis"
+                                        TextWrapping="Wrap"
+                                        Visibility="{Binding IsText, Converter={StaticResource BoolToVis}}" />
+
+                                    <!--  Image entry body  -->
+                                    <Border
+                                        MaxHeight="92"
+                                        Margin="0 0 0 4"
+                                        HorizontalAlignment="Left"
+                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="4"
+                                        Visibility="{Binding IsImage, Converter={StaticResource BoolToVis}}">
+                                        <Image
+                                            MaxWidth="320"
+                                            MaxHeight="88"
+                                            RenderOptions.BitmapScalingMode="HighQuality"
+                                            Source="{Binding Thumbnail, Mode=OneTime}"
+                                            Stretch="Uniform"
+                                            StretchDirection="DownOnly" />
+                                    </Border>
+
+                                    <!--  Files entry body  -->
+                                    <StackPanel Visibility="{Binding IsFiles, Converter={StaticResource BoolToVis}}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid
+                                                Grid.Column="0"
+                                                Width="18"
+                                                Height="18"
+                                                Margin="0 0 6 0"
+                                                VerticalAlignment="Center">
+                                                <Image
+                                                    Width="18"
+                                                    Height="18"
+                                                    RenderOptions.BitmapScalingMode="HighQuality"
+                                                    Source="{Binding FileIcon}"
+                                                    Stretch="Uniform"
+                                                    StretchDirection="{Binding FileIconStretchDirection}"
+                                                    Visibility="{Binding HasFileIcon, Converter={StaticResource BoolToVis}}" />
+                                                <pluginsdk:FontIcon
+                                                    VerticalAlignment="Center"
+                                                    FontSize="14"
+                                                    Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                                    Glyph="&#xE8A5;"
+                                                    Visibility="{Binding ShowFallbackFileGlyph, Converter={StaticResource BoolToVis}}" />
+                                            </Grid>
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                VerticalAlignment="Center"
+                                                FontSize="13"
+                                                FontWeight="Medium"
+                                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                Text="{Binding PrimaryText, Mode=OneTime}"
+                                                TextTrimming="CharacterEllipsis" />
+                                        </Grid>
+                                        <TextBlock
+                                            Margin="24 2 0 0"
+                                            FontSize="11"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                            MaxHeight="34"
+                                            Text="{Binding SecondaryText, Mode=OneTime}"
+                                            TextTrimming="CharacterEllipsis"
+                                            TextWrapping="Wrap"
+                                            Visibility="{Binding HasSecondaryFilesList, Converter={StaticResource BoolToVis}}" />
+                                    </StackPanel>
+
+                                    <!--  Meta line (timestamp, size, dimensions, pinned indicator)  -->
+                                    <StackPanel Margin="0 4 0 0" Orientation="Horizontal">
+                                        <pluginsdk:FontIcon
+                                            Margin="0 0 5 0"
+                                            VerticalAlignment="Center"
+                                            FontSize="10"
+                                            Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                            Glyph="&#xE718;"
+                                            Visibility="{Binding IsPinned, Converter={StaticResource BoolToVis}}" />
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            FontSize="11"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                            Text="{Binding MetaText, Mode=OneTime}"
+                                            TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <!--  Empty state  -->
+                <StackPanel
+                    Margin="24 0"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                    <StackPanel.Style>
+                        <Style TargetType="{x:Type StackPanel}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasItems}" Value="False">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <pluginsdk:FontIcon
+                        Margin="0 0 0 10"
+                        HorizontalAlignment="Center"
+                        FontSize="28"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                        Glyph="&#xE8C8;" />
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        FontSize="14"
+                        FontWeight="SemiBold"
+                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                        Text="{Binding EmptyStateTitle}"
+                        TextAlignment="Center" />
+                    <TextBlock
+                        Margin="0 4 0 0"
+                        HorizontalAlignment="Center"
+                        FontSize="12"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="{Binding EmptyStateSubtitle}"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
+            </Grid>
+
+            <!--  Inline preview view (same ClipboardPreviewPanel used in PowerLauncher results)  -->
+            <Grid
+                x:Name="InlinePreviewContainer"
+                Grid.Row="1"
+                Grid.RowSpan="2"
+                Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" Margin="8 0 10 6">
+                    <Button
+                        Click="PreviewBackButton_Click"
+                        DockPanel.Dock="Left"
+                        Style="{StaticResource PopupIconButtonStyle}"
+                        ToolTip="Back">
+                        <pluginsdk:FontIcon FontSize="12" Glyph="&#xE72B;" />
+                    </Button>
+                    <TextBlock
+                        x:Name="InlinePreviewTitle"
+                        Margin="6 0 0 0"
+                        VerticalAlignment="Center"
+                        FontSize="12"
+                        FontWeight="SemiBold"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="Preview" />
+                </DockPanel>
+
+                <ContentPresenter
+                    x:Name="InlinePreviewHost"
+                    Grid.Row="1" />
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

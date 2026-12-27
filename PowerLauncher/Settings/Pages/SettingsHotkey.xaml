@@ -1,0 +1,169 @@
+<UserControl
+    x:Class="PowerLauncher.Settings.Pages.SettingsHotkey"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="clr-namespace:PowerLauncher.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="clr-namespace:PowerLauncher.Settings.Pages"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:pluginsdk="http://schemas.powerlauncher.com/pluginsdk"
+    d:DataContext="{d:DesignInstance local:SettingsHotkeyViewModel}"
+    d:DesignHeight="450"
+    d:DesignWidth="800"
+    mc:Ignorable="d">
+    <UserControl.Resources>
+        <DataTemplate x:Key="SingleHotkeyContentTemplate" DataType="{x:Type local:HotkeySettingItem}">
+            <controls:HotkeyControl
+                DisplayHotkey="{Binding Primary.StaticHotkey}"
+                HotkeyInfo="{Binding Primary.HotkeyInfo}"
+                ToolTip="{Binding Primary.ToolTipText}"
+                ToolTipService.ShowOnDisabled="True" />
+        </DataTemplate>
+
+        <DataTemplate x:Key="GroupedHotkeyContentTemplate" DataType="{x:Type local:HotkeySettingItem}">
+            <ItemsControl
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Focusable="False"
+                ItemsSource="{Binding Controls}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type local:HotkeyControlItem}">
+                        <StackPanel Orientation="Horizontal">
+                            <Rectangle
+                                Width="1"
+                                Margin="10 2"
+                                VerticalAlignment="Stretch"
+                                Fill="{DynamicResource SeparatorForeground}">
+                                <Rectangle.Style>
+                                    <Style TargetType="Rectangle">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasLeadingSeparator}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Rectangle.Style>
+                            </Rectangle>
+
+                            <StackPanel
+                                MinWidth="88"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center">
+                                <controls:HotkeyControl
+                                    HorizontalAlignment="Center"
+                                    DisplayHotkey="{Binding StaticHotkey}"
+                                    HotkeyInfo="{Binding HotkeyInfo}"
+                                    ToolTip="{Binding ToolTipText}"
+                                    ToolTipService.ShowOnDisabled="True" />
+                                <TextBlock
+                                    Margin="0 3 0 0"
+                                    HorizontalAlignment="Center"
+                                    FontSize="11"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    Text="{Binding Label}"
+                                    TextAlignment="Center" />
+                            </StackPanel>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </DataTemplate>
+
+        <DataTemplate x:Key="HotkeySettingCardTemplate" DataType="{x:Type local:HotkeySettingItem}">
+            <pluginsdk:SettingsCard
+                Margin="0 0 0 4"
+                Description="{Binding Description}"
+                Header="{Binding Header}">
+                <pluginsdk:SettingsCard.Style>
+                    <Style BasedOn="{StaticResource {x:Type pluginsdk:SettingsCard}}" TargetType="{x:Type pluginsdk:SettingsCard}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsGrouped}" Value="True">
+                                <Setter Property="Padding" Value="16 10" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </pluginsdk:SettingsCard.Style>
+
+                <pluginsdk:SettingsCard.HeaderIcon>
+                    <pluginsdk:FontIcon Glyph="{Binding IconGlyph}" />
+                </pluginsdk:SettingsCard.HeaderIcon>
+
+                <ContentControl Content="{Binding}" Focusable="False">
+                    <ContentControl.Style>
+                        <Style TargetType="ContentControl">
+                            <Setter Property="ContentTemplate" Value="{StaticResource SingleHotkeyContentTemplate}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsGrouped}" Value="True">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource GroupedHotkeyContentTemplate}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ContentControl.Style>
+                </ContentControl>
+            </pluginsdk:SettingsCard>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <StackPanel>
+        <TextBlock Style="{StaticResource SettingsPageHeaderStyle}" Text="Hotkeys" />
+
+        <pluginsdk:SettingsCard
+            Margin="0 0 0 16"
+            Description="Prevent global hotkeys from triggering while a fullscreen app is active (recommended for games)."
+            Header="Ignore global hotkeys in fullscreen mode">
+            <pluginsdk:SettingsCard.HeaderIcon>
+                <pluginsdk:FontIcon Glyph="&#xe7fc;" />
+            </pluginsdk:SettingsCard.HeaderIcon>
+
+            <pluginsdk:ToggleSwitch IsOn="{Binding Settings.IgnoreHotkeysOnFullscreen}" />
+        </pluginsdk:SettingsCard>
+
+        <TextBlock
+            Margin="5 0 0 8"
+            FontSize="14"
+            FontWeight="SemiBold"
+            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+            Text="Global Hotkeys" />
+
+        <ItemsControl
+            Focusable="False"
+            ItemTemplate="{StaticResource HotkeySettingCardTemplate}"
+            ItemsSource="{Binding GlobalHotkeys}" />
+
+        <TextBlock
+            Margin="5 16 0 8"
+            FontSize="14"
+            FontWeight="SemiBold"
+            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+            Text="App Hotkeys" />
+
+        <ItemsControl
+            Focusable="False"
+            ItemTemplate="{StaticResource HotkeySettingCardTemplate}"
+            ItemsSource="{Binding AppHotkeys}" />
+
+        <TextBlock
+            Margin="5 16 0 2"
+            FontSize="14"
+            FontWeight="SemiBold"
+            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+            Text="Navigation Hotkeys" />
+        <TextBlock
+            Margin="5 0 0 8"
+            FontSize="12"
+            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+            Text="Built-in navigation keys always work across results, context menus, dropdowns, and lists. You can optionally assign an extra shortcut to each action."
+            TextWrapping="Wrap" />
+
+        <ItemsControl
+            Focusable="False"
+            ItemTemplate="{StaticResource HotkeySettingCardTemplate}"
+            ItemsSource="{Binding NavigationHotkeys}" />
+    </StackPanel>
+</UserControl>

@@ -1,16 +1,16 @@
 ## .NET Build & Test
-- Solution file: `Flow.Launcher.slnx` (x64 only, `net11.0-windows` / `net11.0-windows10.0.19041.0`, nullable + implicit usings enabled, NuGet lock files enabled via `RestorePackagesWithLockFile=true`).
+- Solution file: `PowerLauncher.slnx` (x64 only, `net11.0-windows` / `net11.0-windows10.0.19041.0`, nullable + implicit usings enabled, NuGet lock files enabled via `RestorePackagesWithLockFile=true`).
 - Build & run tests:
-  - Debug: `dotnet test Flow.Launcher.slnx`
-  - Release: `dotnet test Flow.Launcher.slnx -c Release`
-- All build outputs go to `Output/Debug/` or `Output/Release/` (`Output/*/Helper/` for `Flow.Launcher.AdminHelper`).
+  - Debug: `dotnet test PowerLauncher.slnx`
+  - Release: `dotnet test PowerLauncher.slnx -c Release`
+- All build outputs go to `Output/Debug/` or `Output/Release/` (`Output/*/Helper/` for `PowerLauncher.AdminHelper`).
 
 ## Project Architecture
-This is a modernized, Windows-only WPF fork of Flow Launcher targeting `.NET 11` / `C# 14`. All plugins are statically compiled into the solution (no runtime third-party plugin assembly loading).
+This is a modernized, Windows-only WPF launcher and power-user utility targeting `.NET 11` / `C# 14`. All plugins are statically compiled into the solution (no runtime third-party plugin assembly loading).
 
 ### Projects & Layering
-- **`Flow.Launcher`** (`WinExe`, `UseWPF=true`) — WPF application shell, DI composition (`App/App.xaml.cs`), views/controls/dialogs (`Windows/`, `Controls/`, `Dialogs/`, `Settings/`), ViewModels (`ViewModel/`), WPF helpers (`Helper/`), and WPF-bound host services (`Services/LauncherService.cs`, `Services/ClipboardService.cs`).
-- **`Flow.Launcher.Core`** — Non-UI core engine (no `<UseWPF>true</UseWPF>`):
+- **`PowerLauncher`** (`WinExe`, `UseWPF=true`) — WPF application shell, DI composition (`App/App.xaml.cs`), views/controls/dialogs (`Windows/`, `Controls/`, `Dialogs/`, `Settings/`), ViewModels (`ViewModel/`), WPF helpers (`Helper/`), and WPF-bound host services (`Services/LauncherService.cs`, `Services/ClipboardService.cs`).
+- **`PowerLauncher.Core`** — Non-UI core engine (no `<UseWPF>true</UseWPF>`):
   - `Plugin/` — `PluginManager` (lifecycle, keyword routing, streaming queries, magic queries), `PluginContextServices`.
   - `Text/` — `StringMatcher` (fuzzy matching with thread-local query cache and folded subsequence pre-filter), `GlyphUtils`.
   - `Hotkeys/` — `HotkeyManager`, `DefaultHotkeys`, `HotkeyAPIService`, `IGlobalHotkeyService` (backed by `AdminHelperClient`).
@@ -18,17 +18,17 @@ This is a modernized, Windows-only WPF fork of Flow Launcher targeting `.NET 11`
   - `Storage/` — `IStorage<T>`, `Storage<T>`, `JsonStorage<T>`, `BinaryStorage<T>` (MemoryPack), `PluginStorageService`.
   - `Settings/` & `UserSettings/` — `ISettingsAPI`, `Settings`, `SettingsFactory`, `UserSelectedRecord`, `PluginsSettings`, `DataLocation`.
   - `QueryBuilder.cs`, `Notification.cs`, `Constant.cs`.
-  - Links `Flow.Launcher.AdminHelper/IPC/**/*.cs` for named-pipe IPC with the elevated helper.
-- **`Flow.Launcher.PluginSDK`** — Public plugin contracts, models (`Query`, `Result`, `ActionContext`), `Hotkeys/` (`Hotkey`, `HotkeyInfo`), `Logging/` (`Logger`, `Logger<T>` with zero-alloc interpolated string handlers), `UI/` (shared WPF controls/converters), and grouped host APIs in `API/`.
-- **`Flow.Launcher.Interop`** (`AllowUnsafeBlocks=true`, `CsWin32`) — Stateless Windows P/Invoke and COM wrappers (`WindowHelper`, `ProcessHelper`, `FileHelper`, `ShortcutHelper`, `ServiceHelper`, `ShellContextMenu`, `ShellImageHelper`, `MonitorHelper`, `Input/`, etc.). Native imports are declared in `NativeMethods.txt`, and `NativeMethods.json` enables AOT-compatible COM source generators (`useComSourceGenerators: true`) with `preserveSigMethods: ["*"]` (COM methods return `HRESULT` instead of auto-throwing).
-- **`Flow.Launcher.AdminHelper`** (`PublishAot=true`) — Elevated NativeAOT helper process for global low-level keyboard hook / hotkey registration and scheduled-task autostart management. Must stay AOT-compatible.
+  - Links `PowerLauncher.AdminHelper/IPC/**/*.cs` for named-pipe IPC with the elevated helper.
+- **`PowerLauncher.PluginSDK`** — Public plugin contracts, models (`Query`, `Result`, `ActionContext`), `Hotkeys/` (`Hotkey`, `HotkeyInfo`), `Logging/` (`Logger`, `Logger<T>` with zero-alloc interpolated string handlers), `UI/` (shared WPF controls/converters), and grouped host APIs in `API/`.
+- **`PowerLauncher.Interop`** (`AllowUnsafeBlocks=true`, `CsWin32`) — Stateless Windows P/Invoke and COM wrappers (`WindowHelper`, `ProcessHelper`, `FileHelper`, `ShortcutHelper`, `ServiceHelper`, `ShellContextMenu`, `ShellImageHelper`, `MonitorHelper`, `Input/`, etc.). Native imports are declared in `NativeMethods.txt`, and `NativeMethods.json` enables AOT-compatible COM source generators (`useComSourceGenerators: true`) with `preserveSigMethods: ["*"]` (COM methods return `HRESULT` instead of auto-throwing).
+- **`PowerLauncher.AdminHelper`** (`PublishAot=true`) — Elevated NativeAOT helper process for global low-level keyboard hook / hotkey registration and scheduled-task autostart management. Must stay AOT-compatible.
 - **`Plugins/*`** — 14 built-in plugins registered statically in `PluginManager.DefaultPlugins`:
   `Calculator`, `ClipboardHistory`, `ColorPicker`, `Explorer`, `MagicQuery`, `PluginIndicator`, `ProcessKiller`, `Program`, `Sys`, `WindowsDevices`, `WindowsRegistry`, `WindowsServices`, `WindowsSettings`, `WindowsTasks`.
-- **`Flow.Launcher.Tests`** — xUnit v3 (`xunit.v3.mtp-v2`) test suite.
+- **`PowerLauncher.Tests`** — xUnit v3 (`xunit.v3.mtp-v2`) test suite.
 
 ### Architectural Boundaries
-- Keep WPF `Application.Current`, `Window`, `Clipboard`, XAML views, and ViewModels in `Flow.Launcher` (not `Flow.Launcher.Core`).
-- Keep `Flow.Launcher.Interop` focused on stateless OS/Win32/COM helpers — no DI, settings, or toast notification policy.
+- Keep WPF `Application.Current`, `Window`, `Clipboard`, XAML views, and ViewModels in `PowerLauncher` (not `PowerLauncher.Core`).
+- Keep `PowerLauncher.Interop` focused on stateless OS/Win32/COM helpers — no DI, settings, or toast notification policy.
 - Do not introduce static global service locators. Use constructor injection via `Microsoft.Extensions.DependencyInjection` / `IHost` in `App.xaml.cs`.
 
 ## PluginSDK & Plugin Conventions
@@ -55,11 +55,11 @@ This is a modernized, Windows-only WPF fork of Flow Launcher targeting `.NET 11`
 
 ## Testing Conventions
 - Tests use **xUnit v3** with analyzer `xUnit1051` enabled: pass `TestContext.Current.CancellationToken` to methods accepting a `CancellationToken` (including `.ToListAsync(ct)` from .NET 11's built-in `System.Linq.AsyncEnumerable`).
-- Reuse shared test utilities in `Flow.Launcher.Tests/TestUtilities/`:
+- Reuse shared test utilities in `PowerLauncher.Tests/TestUtilities/`:
   - `FakePluginAPIs.cs` (`FakeLauncherAPI`, `FakeNotificationAPI`, `FakeClipboardAPI`, `FakeStorageAPI`, `FakeHotkeyAPI`, `FakePluginAPI`), `FakeImageLoader`, `FakeSettingsAPI`.
   - `TestFactory` (`CreateQuery`, `CreateMetadata`, `CreateInitContext`, `CreateContextServices`, `StubPlugin`, `InMemoryStorage<T>`).
   - `TempDirectory` for isolated filesystem tests and `StaThreadHelper` for WPF STA tests.
 - `ActionContext.ResultPosition` is `required`; construct as `new ActionContext { ResultPosition = default }`.
 - **Keep tests headless and deterministic**: Never add tests that show visible windows, popups, context menus, tooltips, overlays, or dropdowns on screen (`Window.Show`/`ShowDialog`, `ContextMenu.IsOpen = true`, `ComboBox.IsDropDownOpen = true`, `ToolTip.IsOpen = true`), install live OS input hooks (`WH_MOUSE_LL`/`WH_KEYBOARD_LL`), register process-wide WPF class handlers, or assert against live desktop state (foreground window, OS keyboard focus, cursor position, or sampled screen pixels). Test UI/helper logic headlessly in memory (pure layout math, ViewModels, item population, attached properties).
 - **Avoid trivial and brittle tests**: Do not write tests that merely mirror static metadata/default constants (default action keywords, default hotkey bindings, empty default collections), trivial null-argument guards or pass-through wrappers, or hardcoded UI row counts and label copy. Focus tests on real behavior, invariants, edge cases, and regressions.
-- Verify with Debug (`dotnet test Flow.Launcher.slnx`) and zero warnings by default. Only also run Release (`-c Release`) when changing `AdminHelper`, `#if DEBUG` paths, or substantial/timing-sensitive refactors.
+- Verify with Debug (`dotnet test PowerLauncher.slnx`) and zero warnings by default. Only also run Release (`-c Release`) when changing `AdminHelper`, `#if DEBUG` paths, or substantial/timing-sensitive refactors.

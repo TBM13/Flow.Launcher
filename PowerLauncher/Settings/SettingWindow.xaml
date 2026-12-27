@@ -1,0 +1,133 @@
+﻿<Window
+    x:Class="PowerLauncher.Settings.SettingWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:pages="clr-namespace:PowerLauncher.Settings.Pages"
+    xmlns:pluginsdk="http://schemas.powerlauncher.com/pluginsdk"
+    xmlns:setting="clr-namespace:PowerLauncher.Settings"
+    Title="Settings"
+    Width="{Binding Settings.SettingWindowWidth, Mode=TwoWay}"
+    Height="{Binding Settings.SettingWindowHeight, Mode=TwoWay}"
+    MinWidth="940"
+    MinHeight="600"
+    d:DataContext="{d:DesignInstance setting:SettingViewModel}"
+    Icon="pack://application:,,,/Images/app.ico"
+    ResizeMode="CanResize"
+    SnapsToDevicePixels="True"
+    StateChanged="Window_StateChanged"
+    UseLayoutRounding="True"
+    mc:Ignorable="d">
+
+    <Window.Resources>
+        <DataTemplate DataType="{x:Type pages:SettingsGeneralViewModel}">
+            <pages:SettingsGeneral />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type pages:SettingsPluginsViewModel}">
+            <pages:SettingsPlugins />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type pages:SettingsThemeViewModel}">
+            <pages:SettingsTheme />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type pages:SettingsHotkeyViewModel}">
+            <pages:SettingsHotkey />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type pages:SettingsAboutViewModel}">
+            <pages:SettingsAbout />
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="240" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0">
+            <StackPanel Margin="0 35 0 25" HorizontalAlignment="Center">
+                <Image
+                    Width="50"
+                    Height="50"
+                    RenderOptions.BitmapScalingMode="HighQuality"
+                    Source="pack://application:,,,/Images/app.png" />
+                <TextBlock
+                    Margin="0 12 0 0"
+                    FontSize="14"
+                    Text="PowerLauncher"
+                    TextAlignment="Center" />
+            </StackPanel>
+
+            <ListBox
+                Margin="8 0"
+                Padding="0"
+                Background="Transparent"
+                BorderThickness="0"
+                ItemContainerStyle="{StaticResource NavigationListBoxItemStyle}"
+                ItemsSource="{Binding Pages}"
+                PreviewMouseLeftButtonDown="NavigationView_PreviewMouseLeftButtonDown"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                SelectedItem="{Binding CurrentPage, Mode=TwoWay}"
+                SelectionChanged="NavigationView_SelectionChanged"
+                VirtualizingPanel.ScrollUnit="Pixel">
+                <ListBox.Resources>
+                    <Style x:Key="NavIconStyle" TargetType="{x:Type Image}">
+                        <Setter Property="Width" Value="18" />
+                        <Setter Property="Height" Value="18" />
+                        <Setter Property="Margin" Value="0 0 12 0" />
+                    </Style>
+                    <Style x:Key="NavTitleStyle" TargetType="{x:Type TextBlock}">
+                        <Setter Property="VerticalAlignment" Value="Center" />
+                        <Setter Property="FontSize" Value="14" />
+                    </Style>
+
+                    <DataTemplate DataType="{x:Type pages:SettingsGeneralViewModel}">
+                        <StackPanel Orientation="Horizontal">
+                            <Image
+                                RenderOptions.BitmapScalingMode="HighQuality"
+                                Source="{Binding Source={x:Static pluginsdk:Const.WindowsSettingsIcon}, Mode=OneTime}"
+                                Style="{StaticResource NavIconStyle}" />
+                            <TextBlock Style="{StaticResource NavTitleStyle}" Text="{Binding Title}" />
+                        </StackPanel>
+                    </DataTemplate>
+                    <DataTemplate DataType="{x:Type pages:SettingsPluginsViewModel}">
+                        <StackPanel Orientation="Horizontal">
+                            <Image Source="{x:Static pluginsdk:Icons.Plugins}" Style="{StaticResource NavIconStyle}" />
+                            <TextBlock Style="{StaticResource NavTitleStyle}" Text="{Binding Title}" />
+                        </StackPanel>
+                    </DataTemplate>
+                    <DataTemplate DataType="{x:Type pages:SettingsThemeViewModel}">
+                        <StackPanel Orientation="Horizontal">
+                            <Image Source="{x:Static pluginsdk:Icons.Themes}" Style="{StaticResource NavIconStyle}" />
+                            <TextBlock Style="{StaticResource NavTitleStyle}" Text="{Binding Title}" />
+                        </StackPanel>
+                    </DataTemplate>
+                    <DataTemplate DataType="{x:Type pages:SettingsHotkeyViewModel}">
+                        <StackPanel Orientation="Horizontal">
+                            <Image Source="{x:Static pluginsdk:Icons.Hotkeys}" Style="{StaticResource NavIconStyle}" />
+                            <TextBlock Style="{StaticResource NavTitleStyle}" Text="{Binding Title}" />
+                        </StackPanel>
+                    </DataTemplate>
+                    <DataTemplate DataType="{x:Type pages:SettingsAboutViewModel}">
+                        <StackPanel Orientation="Horizontal">
+                            <Image Source="{x:Static pluginsdk:Icons.Info}" Style="{StaticResource NavIconStyle}" />
+                            <TextBlock Style="{StaticResource NavTitleStyle}" Text="{Binding Title}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.Resources>
+            </ListBox>
+        </StackPanel>
+
+        <ScrollViewer
+            x:Name="PageScrollViewer"
+            Grid.Column="1"
+            CanContentScroll="False"
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto">
+            <ContentControl
+                Margin="6 0 24 24"
+                Content="{Binding CurrentPage}"
+                Focusable="False" />
+        </ScrollViewer>
+    </Grid>
+</Window>

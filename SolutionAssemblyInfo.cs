@@ -4,14 +4,14 @@ using System.Runtime.InteropServices;
 #if DEBUG
 
 [assembly: AssemblyConfiguration("Debug")]
-[assembly: AssemblyDescription("Debug build, https://github.com/Flow-Launcher/Flow.Launcher")]
+[assembly: AssemblyDescription("Debug build, https://github.com/TBM13/PowerLauncher")]
 #else
 [assembly: AssemblyConfiguration("Release")]
-[assembly: AssemblyDescription("Release build, https://github.com/Flow-Launcher/Flow.Launcher")]
+[assembly: AssemblyDescription("Release build, https://github.com/TBM13/PowerLauncher")]
 #endif
 
-[assembly: AssemblyCompany("Flow Launcher")]
-[assembly: AssemblyProduct("Flow Launcher")]
+[assembly: AssemblyCompany("PowerLauncher")]
+[assembly: AssemblyProduct("PowerLauncher")]
 [assembly: AssemblyCopyright("The MIT License (MIT)")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]

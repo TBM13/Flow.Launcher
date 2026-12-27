@@ -1,0 +1,57 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+
+    <StartupObject>PowerLauncher.App.App</StartupObject>
+    <ApplicationIcon>Images\app.ico</ApplicationIcon>
+    <ApplicationManifest>App\app.manifest</ApplicationManifest>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+
+    <PublishDir>..\Output\Publish\</PublishDir>
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ApplicationDefinition Remove="App\App.xaml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\SolutionAssemblyInfo.cs" Link="Properties\SolutionAssemblyInfo.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Images\*.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+	  <Content Include="Images\*.ico">
+		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+	  </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Resources\SegoeFluentIconsMerged.ttf">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PowerLauncher.Core\PowerLauncher.Core.csproj" />
+    <ProjectReference Include="..\PowerLauncher.PluginSDK\PowerLauncher.PluginSDK.csproj" />
+  </ItemGroup>
+
+  <!-- Build helpers on dotnet publish -->
+  <Target Name="PublishHelpers" AfterTargets="Publish">
+    <Exec Command="dotnet publish ..\PowerLauncher.AdminHelper -c $(Configuration) -r $(RuntimeIdentifier)" />
+  </Target>
+ 
+</Project>

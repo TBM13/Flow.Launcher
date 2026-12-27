@@ -1,0 +1,41 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\SolutionAssemblyInfo.cs" Link="Properties\SolutionAssemblyInfo.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Plugins\PowerLauncher.Plugin.Calculator\PowerLauncher.Plugin.Calculator.csproj" />
+    <ProjectReference Include="..\Plugins\PowerLauncher.Plugin.ClipboardHistory\PowerLauncher.Plugin.ClipboardHistory.csproj" />
+    <ProjectReference Include="..\Plugins\PowerLauncher.Plugin.ColorPicker\PowerLauncher.Plugin.ColorPicker.csproj" />
+    <ProjectReference Include="..\Plugins\PowerLauncher.Plugin.Explorer\PowerLauncher.Plugin.Explorer.csproj" />
+    <ProjectReference Include="..\Plugins\PowerLauncher.Plugin.MagicQuery\PowerLauncher.Plugin.MagicQuery.csproj" />
+    <ProjectReference Include="..\Plugins\PowerLauncher.Plugin.PluginIndicator\PowerLauncher.Plugin.PluginIndicator.csproj" />
+    <ProjectReference Include="..\Plugins\PowerLauncher.Plugin.ProcessKiller\PowerLauncher.Plugin.ProcessKiller.csproj" />
+    <ProjectReference Include="..\Plugins\PowerLauncher.Plugin.Program\PowerLauncher.Plugin.Program.csproj" />
+    <ProjectReference Include="..\Plugins\PowerLauncher.Plugin.Sys\PowerLauncher.Plugin.Sys.csproj" />
+    <ProjectReference Include="..\Plugins\PowerLauncher.Plugin.WindowsDevices\PowerLauncher.Plugin.WindowsDevices.csproj" />
+    <ProjectReference Include="..\Plugins\PowerLauncher.Plugin.WindowsRegistry\PowerLauncher.Plugin.WindowsRegistry.csproj" />
+    <ProjectReference Include="..\Plugins\PowerLauncher.Plugin.WindowsServices\PowerLauncher.Plugin.WindowsServices.csproj" />
+    <ProjectReference Include="..\Plugins\PowerLauncher.Plugin.WindowsSettings\PowerLauncher.Plugin.WindowsSettings.csproj" />
+    <ProjectReference Include="..\Plugins\PowerLauncher.Plugin.WindowsTasks\PowerLauncher.Plugin.WindowsTasks.csproj" />
+
+    <Compile Include="..\PowerLauncher.AdminHelper\IPC\**\*.cs" Link="IPC\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BitFaster.Caching" Version="2.6.1" />
+    
+    <PackageReference Include="Microsoft.Toolkit.Uwp.Notifications" Version="7.1.3" />
+    <!-- Used by Microsoft.Toolkit.Uwp.Notifications -->
+    <PackageReference Include="System.Drawing.Common" Version="11.0.1" />
+  </ItemGroup>
+
+</Project>

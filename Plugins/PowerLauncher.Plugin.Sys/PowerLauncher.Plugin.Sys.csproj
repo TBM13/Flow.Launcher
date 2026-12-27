@@ -1,0 +1,18 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <UseWpf>true</UseWpf>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="Images\*.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\PowerLauncher.PluginSDK\PowerLauncher.PluginSDK.csproj" />
+    <ProjectReference Include="..\..\PowerLauncher.Interop\PowerLauncher.Interop.csproj" />
+  </ItemGroup>
+</Project>

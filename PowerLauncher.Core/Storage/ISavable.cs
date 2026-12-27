@@ -1,0 +1,7 @@
+﻿namespace PowerLauncher.Core.Storage;
+
+public interface ISavable
+{
+    bool TrySave();
+    bool TrySaveIfLoaded() => TrySave();
+}

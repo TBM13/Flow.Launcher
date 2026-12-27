@@ -1,0 +1,26 @@
+using System.Windows.Media;
+using PowerLauncher.PluginSDK.API;
+
+namespace PowerLauncher.Tests.TestUtilities;
+
+internal sealed class FakeImageLoader : IImageLoader
+{
+    public static ImageSource CreateFrozenImage()
+    {
+        DrawingImage img = new();
+        img.Freeze();
+        return img;
+    }
+
+    public Func<string, bool, ValueTask<ImageSource>>? LoadHandler { get; set; }
+    public List<(string Path, bool LoadFullImage)> LoadRequests { get; } = [];
+
+    public ValueTask<ImageSource> LoadAsync(string path, bool loadFullImage = false)
+    {
+        LoadRequests.Add((path, loadFullImage));
+        if (LoadHandler is not null)
+            return LoadHandler(path, loadFullImage);
+
+        return ValueTask.FromResult(CreateFrozenImage());
+    }
+}

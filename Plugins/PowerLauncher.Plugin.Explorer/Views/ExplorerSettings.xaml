@@ -1,0 +1,68 @@
+<UserControl
+    x:Class="PowerLauncher.Plugin.Explorer.Views.ExplorerSettings"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:pluginsdk="http://schemas.powerlauncher.com/pluginsdk"
+    xmlns:viewModels="clr-namespace:PowerLauncher.Plugin.Explorer.ViewModels"
+    d:DataContext="{d:DesignInstance viewModels:SettingsViewModel}"
+    d:DesignHeight="450"
+    d:DesignWidth="800"
+    mc:Ignorable="d">
+
+    <StackPanel>
+        <pluginsdk:SettingsCard
+            Margin="0 0 0 4"
+            Description="Launch executables using the search result's folder as the working directory."
+            Header="Use result location as working directory">
+            <pluginsdk:ToggleSwitch IsOn="{Binding Settings.UseLocationAsWorkingDir}" />
+        </pluginsdk:SettingsCard>
+
+        <pluginsdk:SettingsExpander
+            Margin="0 0 0 4"
+            Description="Choose which file metadata fields are shown in the preview panel."
+            Header="Preview panel file details">
+            <pluginsdk:SettingsExpander.Items>
+                <pluginsdk:SettingsCard Header="File size">
+                    <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowFileSizeInPreviewPanel}" />
+                </pluginsdk:SettingsCard>
+
+                <pluginsdk:SettingsCard Header="Date created">
+                    <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowCreatedDateInPreviewPanel}" />
+                </pluginsdk:SettingsCard>
+
+                <pluginsdk:SettingsCard Header="Date modified">
+                    <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowModifiedDateInPreviewPanel}" />
+                </pluginsdk:SettingsCard>
+
+                <pluginsdk:SettingsCard Header="File age">
+                    <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowFileAgeInPreviewPanel}" />
+                </pluginsdk:SettingsCard>
+            </pluginsdk:SettingsExpander.Items>
+        </pluginsdk:SettingsExpander>
+
+        <pluginsdk:SettingsCard
+            Margin="0 0 0 4"
+            Description="{Binding PreviewPanelDateFormatDemo, StringFormat='Preview: {0}'}"
+            Header="Date format"
+            IsEnabled="{Binding ShowPreviewPanelDateTimeChoices}"
+            Visibility="{Binding PreviewPanelDateTimeChoicesVisibility}">
+            <ComboBox
+                MinWidth="200"
+                ItemsSource="{Binding DateFormatList}"
+                SelectedItem="{Binding Settings.PreviewPanelDateFormat}" />
+        </pluginsdk:SettingsCard>
+
+        <pluginsdk:SettingsCard
+            Description="{Binding PreviewPanelTimeFormatDemo, StringFormat='Preview: {0}'}"
+            Header="Time format"
+            IsEnabled="{Binding ShowPreviewPanelDateTimeChoices}"
+            Visibility="{Binding PreviewPanelDateTimeChoicesVisibility}">
+            <ComboBox
+                MinWidth="200"
+                ItemsSource="{Binding TimeFormatList}"
+                SelectedItem="{Binding Settings.PreviewPanelTimeFormat}" />
+        </pluginsdk:SettingsCard>
+    </StackPanel>
+</UserControl>

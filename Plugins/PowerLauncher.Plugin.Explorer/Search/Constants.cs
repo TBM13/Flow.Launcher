@@ -1,0 +1,8 @@
+﻿namespace PowerLauncher.Plugin.Explorer.Search;
+
+internal static class Constants
+{
+    internal const char RecursiveWildcard = '>';
+
+    internal const char UnixDirectorySeparator = '/';
+}
