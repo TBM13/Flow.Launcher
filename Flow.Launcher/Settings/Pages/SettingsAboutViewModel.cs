@@ -48,12 +48,29 @@ public partial class SettingsAboutViewModel(Logger<SettingsAboutViewModel> logge
     }
 
     [RelayCommand]
-    private static void OpenSettingsFolder()
-        => FileExplorerHelper.OpenFolder(DataLocation.SettingsDirectory);
+    private void OpenSettingsFolder()
+        => OpenFolder(DataLocation.SettingsDirectory);
 
     [RelayCommand]
-    private static void OpenCacheFolder()
-        => FileExplorerHelper.OpenFolder(DataLocation.CacheDirectory);
+    private void OpenCacheFolder()
+        => OpenFolder(DataLocation.CacheDirectory);
+
+    [RelayCommand]
+    private void OpenLogsFolder()
+        => OpenFolder(DataLocation.LogsDirectory);
+
+    private void OpenFolder(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            FileExplorerHelper.OpenFolder(path);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, $"Failed to open folder '{path}'");
+        }
+    }
 
     private async Task RefreshCacheFolderSizeAsync()
     {

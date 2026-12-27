@@ -19,4 +19,5 @@ public static class Constant
 
     public const string Settings = "Settings";
     public const string Cache = "Cache";
+    public const string Logs = "Logs";
 }

@@ -12,6 +12,7 @@ using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.Core.Settings;
 using Flow.Launcher.Core.Storage;
 using Flow.Launcher.Core.Text;
+using Flow.Launcher.Core.UserSettings;
 using Flow.Launcher.Helper;
 using Flow.Launcher.Interop;
 using Flow.Launcher.PluginSDK.API;
@@ -25,9 +26,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
-#if DEBUG
 using ZLogger;
-#endif
 
 namespace Flow.Launcher.App;
 
@@ -131,6 +130,8 @@ public partial class App : Application
             }
             catch (Exception e)
             {
+                Ioc.Default.GetService<ILoggerFactory>()?.CreateLogger<App>()
+                    .LogCritical(e, "Failed to initialize application");
                 host.Dispose();
                 MessageBox.Show($"Failed to initialize application:\n\n{e}",
                     Constant.FlowLauncher, MessageBoxButton.OK, MessageBoxImage.Error);
@@ -237,19 +238,20 @@ public partial class App : Application
             .ConfigureLogging(logging =>
             {
                 logging.ClearProviders();
-                // TODO: Log to file
+
+                LogFileManager.TryAddSessionFileLogger(logging, DataLocation.LogsDirectory);
 
                 if (Debugger.IsAttached)
                 {
                     logging.AddDebug();
-#if DEBUG
-                    // TODO: Use a log level setting instead
-                    logging.SetMinimumLevel(LogLevel.Trace);
-#endif
                 }
 #if DEBUG
-                logging.AddZLoggerConsole();
+                logging.AddZLoggerConsole(LogFileManager.ConfigurePlainTextFormatter);
+                logging.SetMinimumLevel(Debugger.IsAttached ? LogLevel.Trace : LogLevel.Debug);
+#else
+                logging.SetMinimumLevel(LogLevel.Information);
 #endif
+                logging.AddFilter("Microsoft", LogLevel.Warning);
             })
             .UseContentRoot(AppContext.BaseDirectory)
             .ConfigureServices(services => services

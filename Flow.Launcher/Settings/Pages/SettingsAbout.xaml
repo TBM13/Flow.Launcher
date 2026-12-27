@@ -45,6 +45,12 @@
                                     <pluginsdk:FontIcon Glyph="&#xe8b7;" />
                                 </MenuItem.Icon>
                             </MenuItem>
+
+                            <MenuItem Command="{Binding OpenLogsFolderCommand}" Header="Logs Folder">
+                                <MenuItem.Icon>
+                                    <pluginsdk:FontIcon Glyph="&#xe8b7;" />
+                                </MenuItem.Icon>
+                            </MenuItem>
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
