@@ -65,6 +65,7 @@
                 BorderThickness="0"
                 ItemContainerStyle="{StaticResource NavigationListBoxItemStyle}"
                 ItemsSource="{Binding Pages}"
+                PreviewMouseLeftButtonDown="NavigationView_PreviewMouseLeftButtonDown"
                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                 SelectedItem="{Binding CurrentPage, Mode=TwoWay}"
                 SelectionChanged="NavigationView_SelectionChanged"

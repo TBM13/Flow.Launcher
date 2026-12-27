@@ -1,4 +1,6 @@
-﻿using Flow.Launcher.Core.Hotkeys;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Flow.Launcher.Core.Hotkeys;
 using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.Core.Settings;
 using Flow.Launcher.PluginSDK.API;
@@ -20,6 +22,12 @@ public partial class SettingsPluginsViewModel(
     private IReadOnlyList<HomeQueryPluginOption>? _homeQueryPluginOptions;
 
     public override string Title => "Plugins";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsShowingDetail))]
+    public partial PluginViewModel? SelectedPlugin { get; set; }
+
+    public bool IsShowingDetail => SelectedPlugin is not null;
 
     public IReadOnlyList<HomeQueryPluginOption> HomeQueryPluginOptions => _homeQueryPluginOptions ??=
     [
@@ -58,6 +66,24 @@ public partial class SettingsPluginsViewModel(
                 settings.PluginSettings.GetPluginSettings(plugin.ID)
                     ?? throw new InvalidOperationException($"Settings not found for plugin '{plugin.ID}'")))
     ];
+
+    public override void OnNavigatedTo()
+    {
+        SelectedPlugin = null;
+    }
+
+    [RelayCommand]
+    private void OpenPlugin(PluginViewModel? plugin)
+    {
+        if (plugin is not null)
+            SelectedPlugin = plugin;
+    }
+
+    [RelayCommand]
+    private void BackToPlugins()
+    {
+        SelectedPlugin = null;
+    }
 
     public void Dispose()
     {

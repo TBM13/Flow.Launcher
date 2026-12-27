@@ -111,10 +111,7 @@
     </UserControl.Resources>
 
     <StackPanel>
-        <TextBlock
-            Margin="5 23 0 15"
-            FontSize="30"
-            Text="Hotkeys" />
+        <TextBlock Style="{StaticResource SettingsPageHeaderStyle}" Text="Hotkeys" />
 
         <pluginsdk:SettingsCard
             Margin="0 0 0 16"

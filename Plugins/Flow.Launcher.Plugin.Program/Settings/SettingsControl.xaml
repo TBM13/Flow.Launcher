@@ -18,8 +18,7 @@
     <StackPanel>
         <!--  Program Index Status & Reindex  -->
         <pluginsdk:SettingsCard
-            BorderThickness="0 1 0 0"
-            CornerRadius="0"
+            Margin="0 0 0 4"
             Description="{Binding IndexStatusText}"
             Header="Program Index">
             <StackPanel Orientation="Horizontal">
@@ -39,8 +38,7 @@
 
         <!--  Index Sources  -->
         <pluginsdk:SettingsExpander
-            BorderThickness="0 1 0 0"
-            CornerRadius="0"
+            Margin="0 0 0 4"
             Description="Select where Flow Launcher looks for installed applications."
             Header="Index Sources">
             <pluginsdk:SettingsExpander.Items>
@@ -73,24 +71,21 @@
 
         <!--  Display & Filtering Options  -->
         <pluginsdk:SettingsCard
-            BorderThickness="0 1 0 0"
-            CornerRadius="0"
+            Margin="0 0 0 4"
             Description="Exclude common uninstaller executables and shortcuts from search results."
             Header="Hide uninstallers">
             <pluginsdk:ToggleSwitch IsOn="{Binding HideUninstallers}" />
         </pluginsdk:SettingsCard>
 
         <pluginsdk:SettingsCard
-            BorderThickness="0 1 0 0"
-            CornerRadius="0"
+            Margin="0 0 0 4"
             Description="Hide the executable or package path subtitle beneath program results."
             Header="Hide application path">
             <pluginsdk:ToggleSwitch IsOn="{Binding HideAppsPath}" />
         </pluginsdk:SettingsCard>
 
         <pluginsdk:SettingsCard
-            BorderThickness="0 1 0 0"
-            CornerRadius="0"
+            Margin="0 0 0 4"
             Description="Include file descriptions when matching queries and display them in titles."
             Header="Search in program description">
             <pluginsdk:ToggleSwitch IsOn="{Binding EnableDescription}" />
@@ -98,8 +93,7 @@
 
         <!--  Additional File Extensions  -->
         <pluginsdk:SettingsCard
-            BorderThickness="0 1 0 0"
-            CornerRadius="0"
+            Margin="0 0 0 4"
             Description="Standard types (.exe, .lnk, .appref-ms, and app/game .url shortcuts) are always indexed. Separate extra extensions with ';'."
             Header="Additional File Extensions">
             <TextBox
@@ -114,9 +108,8 @@
         <!--  Custom Directories  -->
         <pluginsdk:SettingsExpander
             x:Name="CustomDirectoriesExpander"
+            Margin="0 0 0 4"
             AllowDrop="True"
-            BorderThickness="0 1 0 0"
-            CornerRadius="0"
             Description="Additional folders to scan recursively for programs (supports drag and drop)."
             DragOver="CustomDirectories_DragOver"
             Drop="CustomDirectories_Drop"
@@ -129,9 +122,10 @@
             </pluginsdk:SettingsExpander.Content>
 
             <pluginsdk:SettingsExpander.Items>
-                <pluginsdk:SettingsCard Padding="16 12" ContentAlignment="Vertical">
+                <Border ClipToBounds="True">
                     <StackPanel>
                         <TextBlock
+                            Margin="16 14"
                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                             Text="No custom directories configured."
                             TextWrapping="Wrap">
@@ -147,7 +141,10 @@
                             </TextBlock.Style>
                         </TextBlock>
 
-                        <ItemsControl Margin="0 0 0 -6" ItemsSource="{Binding Settings.ProgramSources}">
+                        <ItemsControl
+                            Margin="0 -1 0 0"
+                            Focusable="False"
+                            ItemsSource="{Binding Settings.ProgramSources}">
                             <ItemsControl.Style>
                                 <Style TargetType="ItemsControl">
                                     <Style.Triggers>
@@ -160,12 +157,9 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type local:ProgramSource}">
                                     <Border
-                                        Margin="0 0 0 6"
-                                        Padding="12 8"
-                                        Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
-                                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="6">
+                                        Padding="16 12"
+                                        BorderBrush="{DynamicResource CardStrokeColorDefaultSolidBrush}"
+                                        BorderThickness="0 1 0 0">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
@@ -187,11 +181,11 @@
                                                 Margin="0 0 12 0"
                                                 VerticalAlignment="Center">
                                                 <TextBlock
-                                                    FontSize="13"
-                                                    FontWeight="SemiBold"
+                                                    FontSize="14"
                                                     Text="{Binding Name}"
                                                     TextTrimming="CharacterEllipsis" />
                                                 <TextBlock
+                                                    Margin="0 2 0 0"
                                                     FontSize="12"
                                                     Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                                     Text="{Binding Location}"
@@ -224,14 +218,12 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </StackPanel>
-                </pluginsdk:SettingsCard>
+                </Border>
             </pluginsdk:SettingsExpander.Items>
         </pluginsdk:SettingsExpander>
 
         <!--  Hidden Programs  -->
         <pluginsdk:SettingsExpander
-            BorderThickness="0 1 0 0"
-            CornerRadius="0"
             Description="Programs hidden from search results via the context menu."
             Header="Hidden Programs">
             <pluginsdk:SettingsExpander.Content>
@@ -242,9 +234,10 @@
             </pluginsdk:SettingsExpander.Content>
 
             <pluginsdk:SettingsExpander.Items>
-                <pluginsdk:SettingsCard Padding="16 12" ContentAlignment="Vertical">
+                <Border ClipToBounds="True">
                     <StackPanel>
                         <TextBlock
+                            Margin="16 14"
                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                             Text="No hidden programs."
                             TextWrapping="Wrap">
@@ -260,7 +253,10 @@
                             </TextBlock.Style>
                         </TextBlock>
 
-                        <ItemsControl Margin="0 0 0 -6" ItemsSource="{Binding Settings.DisabledProgramSources}">
+                        <ItemsControl
+                            Margin="0 -1 0 0"
+                            Focusable="False"
+                            ItemsSource="{Binding Settings.DisabledProgramSources}">
                             <ItemsControl.Style>
                                 <Style TargetType="ItemsControl">
                                     <Style.Triggers>
@@ -273,12 +269,9 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type local:ProgramSource}">
                                     <Border
-                                        Margin="0 0 0 6"
-                                        Padding="12 8"
-                                        Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
-                                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="6">
+                                        Padding="16 12"
+                                        BorderBrush="{DynamicResource CardStrokeColorDefaultSolidBrush}"
+                                        BorderThickness="0 1 0 0">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
@@ -290,11 +283,11 @@
                                                 Margin="0 0 12 0"
                                                 VerticalAlignment="Center">
                                                 <TextBlock
-                                                    FontSize="13"
-                                                    FontWeight="SemiBold"
+                                                    FontSize="14"
                                                     Text="{Binding Name}"
                                                     TextTrimming="CharacterEllipsis" />
                                                 <TextBlock
+                                                    Margin="0 2 0 0"
                                                     FontSize="12"
                                                     Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                                     TextTrimming="CharacterEllipsis">
@@ -324,7 +317,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </StackPanel>
-                </pluginsdk:SettingsCard>
+                </Border>
             </pluginsdk:SettingsExpander.Items>
         </pluginsdk:SettingsExpander>
     </StackPanel>

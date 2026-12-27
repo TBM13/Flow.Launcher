@@ -13,9 +13,10 @@
 
     <StackPanel>
         <pluginsdk:SettingsCard
+            Margin="0 0 0 4"
             Description="Automatically paste into the previous window when selecting an entry."
             Header="Auto-paste on selection">
-            <pluginsdk:ToggleSwitch IsChecked="{Binding Settings.AutoPaste, Mode=TwoWay}" />
+            <pluginsdk:ToggleSwitch IsOn="{Binding Settings.AutoPaste}" />
         </pluginsdk:SettingsCard>
 
         <pluginsdk:SettingsCard

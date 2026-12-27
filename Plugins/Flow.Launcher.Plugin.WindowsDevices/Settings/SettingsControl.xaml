@@ -11,11 +11,9 @@
     d:DesignWidth="500"
     mc:Ignorable="d">
 
-    <StackPanel>
-        <pluginsdk:SettingsCard
-            Description="Show non-present and hidden devices in search results."
-            Header="Show hidden devices">
-            <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowHiddenDevices}" />
-        </pluginsdk:SettingsCard>
-    </StackPanel>
+    <pluginsdk:SettingsCard
+        Description="Show non-present and hidden devices in search results."
+        Header="Show hidden devices">
+        <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowHiddenDevices}" />
+    </pluginsdk:SettingsCard>
 </UserControl>

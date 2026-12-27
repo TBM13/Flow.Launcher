@@ -31,7 +31,7 @@ public partial class SettingsViewModel(
     [RelayCommand]
     private void AddRule()
     {
-        Settings.Rules.Add(new MagicQueryRule());
+        Settings.Rules.Add(new MagicQueryRule { IsExpanded = true });
     }
 
     [RelayCommand]

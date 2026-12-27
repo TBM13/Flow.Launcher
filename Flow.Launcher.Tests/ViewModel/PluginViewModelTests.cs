@@ -3,6 +3,7 @@ using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Plugins;
 using Flow.Launcher.PluginSDK.Plugins.Interfaces;
+using Flow.Launcher.Settings.Pages;
 using Flow.Launcher.Tests.TestUtilities;
 using Flow.Launcher.ViewModel;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -124,10 +125,56 @@ public class PluginViewModelTests
         Assert.Equal(3, plugin.Priority);
         Assert.Equal(3, pluginSettings.Priority);
 
+        Assert.True(vm.CanConfigure);
+        Assert.True(vm.HasCustomSettings);
+        Assert.Contains(plugin.Version, vm.MetadataSummary);
+
         vm.PluginState = false;
         Assert.True(plugin.Disabled);
         Assert.True(pluginSettings.Disabled);
+        Assert.False(vm.CanConfigure);
 
         Assert.Null(vm.TryCreateSettingPanel());
+    }
+
+    [Fact]
+    public void SettingsPluginsViewModel_DrillInAndBackNavigation()
+    {
+        FakeSettingsAPI settings = new();
+        using HotkeyManager manager = new(new(NullLoggerFactory.Instance), settings, new NoOpGlobalHotkeyService());
+
+        PluginMetadata plugin = TestFactory.CreateMetadata("p1", "Alpha Plugin");
+        settings.PluginSettings.Plugins[plugin.ID] = new Flow.Launcher.Core.UserSettings.Plugin
+        {
+            ID = plugin.ID,
+            Name = plugin.Name,
+            Version = plugin.Version,
+            ActionKeywords = []
+        };
+        PluginManager pluginManager = new(NullLoggerFactory.Instance, [plugin], manager);
+
+        using SettingsPluginsViewModel vm = new(
+            NullLoggerFactory.Instance,
+            settings,
+            new FakeImageLoader(),
+            pluginManager,
+            manager);
+
+        PluginViewModel item = Assert.Single(vm.Plugins);
+        Assert.False(vm.IsShowingDetail);
+        Assert.Null(vm.SelectedPlugin);
+
+        vm.OpenPluginCommand.Execute(item);
+        Assert.True(vm.IsShowingDetail);
+        Assert.Same(item, vm.SelectedPlugin);
+
+        vm.BackToPluginsCommand.Execute(null);
+        Assert.False(vm.IsShowingDetail);
+        Assert.Null(vm.SelectedPlugin);
+
+        vm.OpenPluginCommand.Execute(item);
+        vm.OnNavigatedTo();
+        Assert.False(vm.IsShowingDetail);
+        Assert.Null(vm.SelectedPlugin);
     }
 }

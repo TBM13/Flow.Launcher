@@ -239,4 +239,26 @@ public class MagicQueryRuleTests
         Assert.Null(pathOnly.TryMatch("VS Code", null));
         Assert.Equal("path-only", pathOnly.TryMatch(null, @"C:\Code.exe"));
     }
+
+    [Fact]
+    public void DisplayProperties_UpdateAndAreNotSerialized()
+    {
+        MagicQueryRule rule = new() { IsExpanded = true };
+        Assert.Equal("New rule", rule.DisplayHeader);
+        Assert.Equal("No matching conditions configured", rule.DisplayDescription);
+
+        rule.Query = " calc ";
+        rule.WindowTitlePattern = "Calculator";
+        rule.WindowTitleMatchType = MatchType.Exact;
+        rule.ProcessPathPattern = @"C:\Windows\System32\calc.exe";
+        rule.ProcessPathMatchType = MatchType.Partial;
+
+        Assert.Equal("calc", rule.DisplayHeader);
+        Assert.Equal("Window is \"Calculator\" • Process contains \"calc.exe\"", rule.DisplayDescription);
+
+        string json = System.Text.Json.JsonSerializer.Serialize(rule);
+        Assert.DoesNotContain(nameof(MagicQueryRule.IsExpanded), json, StringComparison.Ordinal);
+        Assert.DoesNotContain(nameof(MagicQueryRule.DisplayHeader), json, StringComparison.Ordinal);
+        Assert.DoesNotContain(nameof(MagicQueryRule.DisplayDescription), json, StringComparison.Ordinal);
+    }
 }

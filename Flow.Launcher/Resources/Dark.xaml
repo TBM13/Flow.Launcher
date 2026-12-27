@@ -24,4 +24,7 @@
     <!--  ComboBox dropdown  -->
     <SolidColorBrush x:Key="ComboBoxPopupBackgroundBrush" Color="#DC2C2C2C" po:Freeze="True" />
     <SolidColorBrush x:Key="ComboBoxPopupBorderBrush" Color="#18000000" po:Freeze="True" />
+
+    <!--  Settings breadcrumb parent header  -->
+    <SolidColorBrush x:Key="BreadcrumbParentForegroundBrush" Color="#CCCCCC" po:Freeze="True" />
 </ResourceDictionary>

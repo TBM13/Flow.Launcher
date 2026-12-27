@@ -32,7 +32,6 @@
 
     <Style TargetType="{x:Type pluginsdk:ToggleSwitch}">
         <Setter Property="MinWidth" Value="0" />
-        <Setter Property="Cursor" Value="Hand" />
         <Setter Property="HorizontalAlignment" Value="Right" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Template">
@@ -194,9 +193,30 @@
         </Setter>
     </Style>
 
+    <Style x:Key="SettingsPageHeaderStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="Margin" Value="5 23 0 15" />
+        <Setter Property="FontSize" Value="30" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style x:Key="SettingsSectionHeaderStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="Margin" Value="2 18 0 8" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+    </Style>
+
+    <Style x:Key="SettingsSectionDescriptionStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="Margin" Value="2 2 0 0" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
     <Style TargetType="{x:Type pluginsdk:SettingsCard}">
         <Setter Property="MinHeight" Value="66" />
         <Setter Property="Padding" Value="16 14" />
+        <Setter Property="Focusable" Value="False" />
         <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultSolidBrush}" />
         <Setter Property="BorderThickness" Value="1" />
@@ -206,52 +226,89 @@
                     <Border
                         x:Name="RootBorder"
                         MinHeight="{TemplateBinding MinHeight}"
-                        Padding="{TemplateBinding Padding}"
                         Background="{TemplateBinding Background}"
                         BorderBrush="{TemplateBinding BorderBrush}"
                         BorderThickness="{TemplateBinding BorderThickness}"
                         CornerRadius="{TemplateBinding CornerRadius}"
                         SnapsToDevicePixels="True">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ContentPresenter
-                                x:Name="HeaderIconPresenter"
-                                Grid.Column="0"
-                                Width="20"
-                                Height="20"
-                                Margin="2 0 16 0"
-                                VerticalAlignment="Center"
-                                Content="{TemplateBinding HeaderIcon}" />
-                            <StackPanel
-                                x:Name="HeaderPanel"
-                                Grid.Column="1"
-                                Margin="0 0 16 0"
-                                VerticalAlignment="Center">
-                                <TextBlock
-                                    x:Name="HeaderText"
-                                    FontSize="14"
-                                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                                    Text="{TemplateBinding Header}"
-                                    TextWrapping="Wrap" />
-                                <TextBlock
-                                    x:Name="DescriptionText"
-                                    Margin="0 2 0 0"
-                                    FontSize="12"
-                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                    Text="{TemplateBinding Description}"
-                                    TextWrapping="Wrap" />
-                            </StackPanel>
-                            <ContentPresenter
-                                x:Name="PART_ContentPresenter"
-                                Grid.Column="2"
-                                HorizontalAlignment="Right"
-                                VerticalAlignment="Center"
-                                Content="{TemplateBinding Content}" />
-                        </Grid>
+                        <Border
+                            x:Name="HoverOverlay"
+                            Padding="{TemplateBinding Padding}"
+                            Background="Transparent"
+                            CornerRadius="{TemplateBinding CornerRadius}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ContentPresenter
+                                    x:Name="HeaderIconPresenter"
+                                    Grid.Column="0"
+                                    Width="20"
+                                    Height="20"
+                                    Margin="2 0 16 0"
+                                    VerticalAlignment="Center"
+                                    Content="{TemplateBinding HeaderIcon}" />
+                                <StackPanel
+                                    x:Name="HeaderPanel"
+                                    Grid.Column="1"
+                                    Margin="0 0 16 0"
+                                    VerticalAlignment="Center">
+                                    <Grid HorizontalAlignment="Left">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock
+                                            x:Name="HeaderText"
+                                            Grid.Column="0"
+                                            VerticalAlignment="Center"
+                                            FontSize="14"
+                                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                            Text="{TemplateBinding Header}"
+                                            TextWrapping="Wrap" />
+                                        <ContentPresenter
+                                            x:Name="HeaderBadgePresenter"
+                                            Grid.Column="1"
+                                            Margin="8 0 0 0"
+                                            VerticalAlignment="Center"
+                                            Content="{TemplateBinding HeaderBadge}" />
+                                    </Grid>
+                                    <TextBlock
+                                        x:Name="DescriptionText"
+                                        Margin="0 2 0 0"
+                                        FontSize="12"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                        Text="{TemplateBinding Description}"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ContentPresenter
+                                    x:Name="PART_ContentPresenter"
+                                    Grid.Column="2"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    Content="{TemplateBinding Content}" />
+                                <Grid
+                                    x:Name="ActionIconHost"
+                                    Grid.Column="3"
+                                    Margin="14 0 2 0"
+                                    VerticalAlignment="Center"
+                                    IsHitTestVisible="False"
+                                    Visibility="Collapsed">
+                                    <pluginsdk:FontIcon
+                                        x:Name="DefaultActionIcon"
+                                        FontSize="12"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                        Glyph="&#xE76C;" />
+                                    <ContentPresenter
+                                        x:Name="CustomActionIconPresenter"
+                                        Content="{TemplateBinding ActionIcon}"
+                                        Visibility="Collapsed" />
+                                </Grid>
+                            </Grid>
+                        </Border>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="HasHeaderIcon" Value="False">
@@ -260,6 +317,9 @@
                         <Trigger Property="HasHeader" Value="False">
                             <Setter TargetName="HeaderText" Property="Visibility" Value="Collapsed" />
                         </Trigger>
+                        <Trigger Property="HasHeaderBadge" Value="False">
+                            <Setter TargetName="HeaderBadgePresenter" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
                         <Trigger Property="HasDescription" Value="False">
                             <Setter TargetName="DescriptionText" Property="Visibility" Value="Collapsed" />
                         </Trigger>
@@ -267,9 +327,30 @@
                             <Setter TargetName="HeaderIconPresenter" Property="Visibility" Value="Collapsed" />
                             <Setter TargetName="HeaderPanel" Property="Visibility" Value="Collapsed" />
                             <Setter TargetName="PART_ContentPresenter" Property="Grid.Column" Value="0" />
-                            <Setter TargetName="PART_ContentPresenter" Property="Grid.ColumnSpan" Value="3" />
+                            <Setter TargetName="PART_ContentPresenter" Property="Grid.ColumnSpan" Value="4" />
                             <Setter TargetName="PART_ContentPresenter" Property="HorizontalAlignment" Value="Stretch" />
                         </Trigger>
+                        <Trigger Property="IsClickEnabled" Value="True">
+                            <Setter TargetName="ActionIconHost" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="HasActionIcon" Value="True">
+                            <Setter TargetName="DefaultActionIcon" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="CustomActionIconPresenter" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsClickEnabled" Value="True" />
+                                <Condition Property="IsMouseOver" Value="True" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="HoverOverlay" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                        </MultiTrigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsClickEnabled" Value="True" />
+                                <Condition Property="IsPressed" Value="True" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="HoverOverlay" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                        </MultiTrigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="RootBorder" Property="Opacity" Value="0.5" />
                         </Trigger>
@@ -278,8 +359,8 @@
             </Setter.Value>
         </Setter>
         <Style.Triggers>
-            <Trigger Property="IsNested" Value="True">
-                <Setter Property="Background" Value="Transparent" />
+            <Trigger Property="IsClickEnabled" Value="True">
+                <Setter Property="Focusable" Value="True" />
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -421,11 +502,6 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
-        <Style.Triggers>
-            <Trigger Property="IsNested" Value="True">
-                <Setter Property="Background" Value="Transparent" />
-            </Trigger>
-        </Style.Triggers>
     </Style>
 
     <Style x:Key="NavigationListBoxItemStyle" TargetType="{x:Type ListBoxItem}">

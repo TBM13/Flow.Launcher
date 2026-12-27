@@ -12,29 +12,57 @@
     mc:Ignorable="d">
 
     <StackPanel>
-        <pluginsdk:SettingsCard Header="Use search result's location as the working directory of the executable">
-            <CheckBox IsChecked="{Binding Settings.UseLocationAsWorkingDir, Mode=TwoWay}" />
+        <pluginsdk:SettingsCard
+            Margin="0 0 0 4"
+            Description="Launch executables using the search result's folder as the working directory."
+            Header="Use result location as working directory">
+            <pluginsdk:ToggleSwitch IsOn="{Binding Settings.UseLocationAsWorkingDir}" />
         </pluginsdk:SettingsCard>
 
-        <pluginsdk:SettingsCard Header="Display File Info">
-            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
-                <CheckBox Content="Size" IsChecked="{Binding Settings.ShowFileSizeInPreviewPanel, Mode=TwoWay}" />
-                <CheckBox Content="Date Created" IsChecked="{Binding Settings.ShowCreatedDateInPreviewPanel, Mode=TwoWay}" />
-                <CheckBox Content="Date Modified" IsChecked="{Binding Settings.ShowModifiedDateInPreviewPanel, Mode=TwoWay}" />
-                <CheckBox Content="File Age" IsChecked="{Binding Settings.ShowFileAgeInPreviewPanel, Mode=TwoWay}" />
-            </StackPanel>
+        <pluginsdk:SettingsExpander
+            Margin="0 0 0 4"
+            Description="Choose which file metadata fields are shown in the preview panel."
+            Header="Preview panel file details">
+            <pluginsdk:SettingsExpander.Items>
+                <pluginsdk:SettingsCard Header="File size">
+                    <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowFileSizeInPreviewPanel}" />
+                </pluginsdk:SettingsCard>
+
+                <pluginsdk:SettingsCard Header="Date created">
+                    <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowCreatedDateInPreviewPanel}" />
+                </pluginsdk:SettingsCard>
+
+                <pluginsdk:SettingsCard Header="Date modified">
+                    <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowModifiedDateInPreviewPanel}" />
+                </pluginsdk:SettingsCard>
+
+                <pluginsdk:SettingsCard Header="File age">
+                    <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowFileAgeInPreviewPanel}" />
+                </pluginsdk:SettingsCard>
+            </pluginsdk:SettingsExpander.Items>
+        </pluginsdk:SettingsExpander>
+
+        <pluginsdk:SettingsCard
+            Margin="0 0 0 4"
+            Description="{Binding PreviewPanelDateFormatDemo, StringFormat='Preview: {0}'}"
+            Header="Date format"
+            IsEnabled="{Binding ShowPreviewPanelDateTimeChoices}"
+            Visibility="{Binding PreviewPanelDateTimeChoicesVisibility}">
+            <ComboBox
+                MinWidth="200"
+                ItemsSource="{Binding DateFormatList}"
+                SelectedItem="{Binding Settings.PreviewPanelDateFormat}" />
         </pluginsdk:SettingsCard>
 
         <pluginsdk:SettingsCard
-            Header="Date and time format"
+            Description="{Binding PreviewPanelTimeFormatDemo, StringFormat='Preview: {0}'}"
+            Header="Time format"
             IsEnabled="{Binding ShowPreviewPanelDateTimeChoices}"
             Visibility="{Binding PreviewPanelDateTimeChoicesVisibility}">
-            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
-                <ComboBox ItemsSource="{Binding DateFormatList}" SelectedItem="{Binding Settings.PreviewPanelDateFormat}" />
-                <TextBlock VerticalAlignment="Center" Text="{Binding PreviewPanelDateFormatDemo}" />
-                <ComboBox ItemsSource="{Binding TimeFormatList}" SelectedItem="{Binding Settings.PreviewPanelTimeFormat}" />
-                <TextBlock VerticalAlignment="Center" Text="{Binding PreviewPanelTimeFormatDemo}" />
-            </StackPanel>
+            <ComboBox
+                MinWidth="200"
+                ItemsSource="{Binding TimeFormatList}"
+                SelectedItem="{Binding Settings.PreviewPanelTimeFormat}" />
         </pluginsdk:SettingsCard>
     </StackPanel>
 </UserControl>

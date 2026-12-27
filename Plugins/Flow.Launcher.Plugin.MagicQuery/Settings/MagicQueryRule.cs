@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.IO;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -15,25 +17,80 @@ public partial class MagicQueryRule : ObservableObject
     public partial bool Enabled { get; set; } = true;
 
     [ObservableProperty]
+    [property: JsonIgnore]
+    public partial bool IsExpanded { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayDescription))]
     public partial string WindowTitlePattern { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayDescription))]
     public partial MatchType WindowTitleMatchType { get; set; } = MatchType.Partial;
 
     [ObservableProperty]
     public partial bool WindowTitleCaseSensitive { get; set; } = false;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayDescription))]
     public partial string ProcessPathPattern { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayDescription))]
     public partial MatchType ProcessPathMatchType { get; set; } = MatchType.Partial;
 
     [ObservableProperty]
     public partial bool ProcessPathCaseSensitive { get; set; } = false;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayHeader))]
     public partial string Query { get; set; } = string.Empty;
+
+    [JsonIgnore]
+    public string DisplayHeader => !string.IsNullOrWhiteSpace(Query)
+        ? Query.Trim()
+        : "New rule";
+
+    [JsonIgnore]
+    public string DisplayDescription
+    {
+        get
+        {
+            bool hasTitle = !string.IsNullOrWhiteSpace(WindowTitlePattern);
+            bool hasPath = !string.IsNullOrWhiteSpace(ProcessPathPattern);
+
+            if (!hasTitle && !hasPath)
+                return "No matching conditions configured";
+
+            string? titlePart = hasTitle
+                ? $"Window {FormatMatchType(WindowTitleMatchType)} \"{WindowTitlePattern.Trim()}\""
+                : null;
+            string? pathPart = hasPath
+                ? $"Process {FormatMatchType(ProcessPathMatchType)} \"{FormatProcessDisplay(ProcessPathPattern, ProcessPathMatchType)}\""
+                : null;
+
+            return titlePart is not null && pathPart is not null
+                ? $"{titlePart} • {pathPart}"
+                : titlePart ?? pathPart!;
+        }
+    }
+
+    private static string FormatMatchType(MatchType matchType) => matchType switch
+    {
+        MatchType.Exact => "is",
+        MatchType.Regex => "matches",
+        _ => "contains"
+    };
+
+    private static string FormatProcessDisplay(string pattern, MatchType matchType)
+    {
+        string trimmed = pattern.Trim();
+        if (matchType == MatchType.Regex)
+            return trimmed;
+
+        string fileName = Path.GetFileName(trimmed);
+        return !string.IsNullOrEmpty(fileName) ? fileName : trimmed;
+    }
 
     /// <summary>
     /// Evaluates this rule against the given window title and process path.

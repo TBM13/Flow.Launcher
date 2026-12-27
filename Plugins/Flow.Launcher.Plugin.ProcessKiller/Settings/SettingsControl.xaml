@@ -5,14 +5,31 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="clr-namespace:Flow.Launcher.Plugin.ProcessKiller.Settings"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:pluginsdk="http://schemas.flowlauncher.com/pluginsdk"
     d:DataContext="{d:DesignInstance Type=local:SettingsViewModel}"
     d:DesignHeight="300"
-    d:DesignWidth="500"
+    d:DesignWidth="650"
     mc:Ignorable="d">
 
     <StackPanel>
-        <CheckBox Content="Show window titles when possible" IsChecked="{Binding Settings.ShowWindowTitle}" />
-        <CheckBox Content="Put processes with visible windows on top of the list" IsChecked="{Binding Settings.PutVisibleWindowProcessesTop}" />
-        <CheckBox Content="Filter service processes (svchost)" IsChecked="{Binding Settings.FilterSvchostProcesses}" />
+        <pluginsdk:SettingsCard
+            Margin="0 0 0 4"
+            Description="Display the main window title alongside process names when available."
+            Header="Show window titles">
+            <pluginsdk:ToggleSwitch IsOn="{Binding Settings.ShowWindowTitle}" />
+        </pluginsdk:SettingsCard>
+
+        <pluginsdk:SettingsCard
+            Margin="0 0 0 4"
+            Description="Put processes with visible windows at the top of search results."
+            Header="Prioritize visible windows">
+            <pluginsdk:ToggleSwitch IsOn="{Binding Settings.PutVisibleWindowProcessesTop}" />
+        </pluginsdk:SettingsCard>
+
+        <pluginsdk:SettingsCard
+            Description="Hide Windows Service Host (svchost) processes from search results."
+            Header="Filter service processes">
+            <pluginsdk:ToggleSwitch IsOn="{Binding Settings.FilterSvchostProcesses}" />
+        </pluginsdk:SettingsCard>
     </StackPanel>
 </UserControl>

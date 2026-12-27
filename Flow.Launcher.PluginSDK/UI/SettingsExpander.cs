@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
+using System.Windows.Media;
 
 namespace Flow.Launcher.PluginSDK.UI;
 
@@ -12,11 +13,6 @@ public class SettingsExpander : ItemsControl
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(SettingsExpander),
             new FrameworkPropertyMetadata(typeof(SettingsExpander)));
-    }
-
-    public SettingsExpander()
-    {
-        Loaded += (_, _) => UpdateIsNested();
     }
 
     public static readonly RoutedEvent ExpandedEvent = EventManager.RegisterRoutedEvent(
@@ -204,27 +200,6 @@ public class SettingsExpander : ItemsControl
         }
     }
 
-    private static readonly DependencyPropertyKey IsNestedPropertyKey = DependencyProperty.RegisterReadOnly(
-        nameof(IsNested),
-        typeof(bool),
-        typeof(SettingsExpander),
-        new PropertyMetadata(false));
-
-    public static readonly DependencyProperty IsNestedProperty = IsNestedPropertyKey.DependencyProperty;
-
-    public bool IsNested => (bool)GetValue(IsNestedProperty);
-
-    protected override void OnVisualParentChanged(DependencyObject oldParent)
-    {
-        base.OnVisualParentChanged(oldParent);
-        UpdateIsNested();
-    }
-
-    private void UpdateIsNested()
-    {
-        SetValue(IsNestedPropertyKey, SettingsCard.HasSettingsContainerAncestor(this));
-    }
-
     protected override bool IsItemItsOwnContainerOverride(object item)
     {
         return item is FrameworkElement;
@@ -235,9 +210,10 @@ public class SettingsExpander : ItemsControl
         base.PrepareContainerForItemOverride(element, item);
         if (element is SettingsCard card)
         {
-            card.CornerRadius = new CornerRadius(0);
+            card.SetCurrentValue(SettingsCard.CornerRadiusProperty, new CornerRadius(0));
+            card.SetCurrentValue(BackgroundProperty, Brushes.Transparent);
             int index = ItemContainerGenerator.IndexFromContainer(element);
-            card.BorderThickness = index == 0 ? new Thickness(0) : new Thickness(0, 1, 0, 0);
+            card.SetCurrentValue(BorderThicknessProperty, index == 0 ? new Thickness(0) : new Thickness(0, 1, 0, 0));
         }
     }
 }

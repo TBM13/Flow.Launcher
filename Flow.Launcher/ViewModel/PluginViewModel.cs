@@ -36,12 +36,14 @@ public partial class PluginViewModel : ObservableObject, IDisposable
     public bool HasHotkeys => Hotkeys.Count > 0;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanExpand))]
+    [NotifyPropertyChangedFor(nameof(CanConfigure))]
     [NotifyPropertyChangedFor(nameof(IsToggleEnabled))]
     public partial bool IsTransitioning { get; private set; }
 
-    public bool CanExpand => PluginState && !IsTransitioning;
+    public bool CanConfigure => PluginState && !IsTransitioning;
     public bool IsToggleEnabled => !IsTransitioning;
+    public bool HasCustomSettings => PluginMetadata.Plugin is ISettingProvider;
+    public string MetadataSummary => $"by {PluginMetadata.Author}  •  Version {PluginMetadata.Version}";
 
     public bool PluginState
     {
@@ -71,7 +73,7 @@ public partial class PluginViewModel : ObservableObject, IDisposable
             _pluginSettingsObj.Disabled = PluginMetadata.Disabled;
             IsTransitioning = false;
             OnPropertyChanged(nameof(PluginState));
-            OnPropertyChanged(nameof(CanExpand));
+            OnPropertyChanged(nameof(CanConfigure));
         }
     }
 
@@ -209,7 +211,7 @@ public partial class PluginViewModel : ObservableObject, IDisposable
 
     public Control? TryCreateSettingPanel()
     {
-        if (!CanExpand || PluginMetadata.Plugin is not ISettingProvider settingProvider)
+        if (!CanConfigure || PluginMetadata.Plugin is not ISettingProvider settingProvider)
             return null;
 
         try

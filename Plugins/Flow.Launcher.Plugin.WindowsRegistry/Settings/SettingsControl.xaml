@@ -11,21 +11,20 @@
     d:DesignWidth="500"
     mc:Ignorable="d">
 
-    <StackPanel>
-        <pluginsdk:SettingsCard
-            Description="Path to Sysinternals regjump.exe used to open registry keys and values."
-            Header="RegJump executable path">
-            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
-                <TextBox
-                    MinWidth="260"
-                    VerticalAlignment="Center"
-                    Text="{Binding Settings.RegJumpPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                <Button
-                    Margin="8 0 0 0"
-                    VerticalAlignment="Center"
-                    Click="BrowseButton_Click"
-                    Content="Browse..." />
-            </StackPanel>
-        </pluginsdk:SettingsCard>
-    </StackPanel>
+    <pluginsdk:SettingsCard
+        Description="Path to Sysinternals regjump.exe used to open registry keys and values."
+        Header="RegJump executable path">
+        <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+            <TextBox
+                MinWidth="260"
+                VerticalAlignment="Center"
+                pluginsdk:TextBoxHelper.PlaceholderText="Path to regjump.exe"
+                Text="{Binding Settings.RegJumpPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <Button
+                Margin="8 0 0 0"
+                VerticalAlignment="Center"
+                Click="BrowseButton_Click"
+                Content="Browse..." />
+        </StackPanel>
+    </pluginsdk:SettingsCard>
 </UserControl>
