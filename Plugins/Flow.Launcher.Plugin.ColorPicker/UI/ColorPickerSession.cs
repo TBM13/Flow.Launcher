@@ -29,14 +29,19 @@ public sealed class ColorPickerSession : IDisposable
     private const int MovePollIntervalMs = 14;
     private const int StationaryRefreshIntervalMs = 45;
 
-    public static readonly Key[] InterceptedKeys =
+    public static readonly Key[] BaseInterceptedKeys =
     [
         Key.Escape,
         Key.Enter,
         Key.Add,
         Key.OemPlus,
         Key.Subtract,
-        Key.OemMinus,
+        Key.OemMinus
+    ];
+
+    public static readonly Key[] MagnifierInterceptedKeys =
+    [
+        .. BaseInterceptedKeys,
         Key.Left,
         Key.Right,
         Key.Up,
@@ -53,7 +58,7 @@ public sealed class ColorPickerSession : IDisposable
 
     private CursorPreviewWindow? _previewWindow;
     private MagnifierWindow? _magnifierWindow;
-    private IDisposable? _captureHandle;
+    private IInputCaptureSession? _captureSession;
     private List<MonitorInfo> _monitors = [];
     private int _zoomIndex;
     private int _wheelDeltaAccumulator;
@@ -70,6 +75,7 @@ public sealed class ColorPickerSession : IDisposable
     private volatile bool _disposed;
 
     public bool IsActive => !_completed && !_disposed;
+    private bool IsMagnifierVisible => ZoomLevels[_zoomIndex] > 1 && _magnifierWindow is { IsVisible: true };
 
     public ColorPickerSession(
         Settings settings,
@@ -112,8 +118,8 @@ public sealed class ColorPickerSession : IDisposable
 
         try
         {
-            _captureHandle = _inputCapture.StartCapture(
-                new InputCaptureOptions(CaptureMouse: true, InterceptedKeys: InterceptedKeys),
+            _captureSession = _inputCapture.StartCapture(
+                new InputCaptureOptions(CaptureMouse: true, InterceptedKeys: BaseInterceptedKeys),
                 onMouseButton: OnCapturedMouseButton,
                 onMouseWheel: OnCapturedMouseWheel,
                 onKeyDown: OnCapturedKeyDown,
@@ -279,19 +285,23 @@ public sealed class ColorPickerSession : IDisposable
                 break;
 
             case Key.Left:
-                NudgeCursor(-1, 0);
+                if (IsMagnifierVisible)
+                    NudgeCursor(-1, 0);
                 break;
 
             case Key.Right:
-                NudgeCursor(1, 0);
+                if (IsMagnifierVisible)
+                    NudgeCursor(1, 0);
                 break;
 
             case Key.Up:
-                NudgeCursor(0, -1);
+                if (IsMagnifierVisible)
+                    NudgeCursor(0, -1);
                 break;
 
             case Key.Down:
-                NudgeCursor(0, 1);
+                if (IsMagnifierVisible)
+                    NudgeCursor(0, 1);
                 break;
         }
     }
@@ -305,12 +315,14 @@ public sealed class ColorPickerSession : IDisposable
             return;
         }
 
+        bool wasMagnifierVisible = ZoomLevels[_zoomIndex] > 1;
         _zoomIndex = nextIndex;
         if (nextIndex == 0 || nextIndex == ZoomLevels.Length - 1)
             _wheelDeltaAccumulator = 0;
 
+        bool isMagnifierVisible = ZoomLevels[_zoomIndex] > 1;
         bool revealMagnifier = false;
-        if (ZoomLevels[_zoomIndex] > 1)
+        if (isMagnifierVisible)
         {
             _magnifierWindow ??= new MagnifierWindow();
             if (!_magnifierWindow.IsVisible)
@@ -322,6 +334,13 @@ public sealed class ColorPickerSession : IDisposable
         else if (_magnifierWindow is { IsVisible: true })
         {
             _magnifierWindow.Hide();
+        }
+
+        if (isMagnifierVisible != wasMagnifierVisible)
+        {
+            _captureSession?.UpdateOptions(new InputCaptureOptions(
+                CaptureMouse: true,
+                InterceptedKeys: isMagnifierVisible ? MagnifierInterceptedKeys : BaseInterceptedKeys));
         }
 
         SampleAtCurrentCursor();
@@ -451,9 +470,9 @@ public sealed class ColorPickerSession : IDisposable
         _refreshTimer.Stop();
         _refreshTimer.Tick -= OnRefreshTimerTick;
 
-        IDisposable? captureHandle = _captureHandle;
-        _captureHandle = null;
-        captureHandle?.Dispose();
+        IInputCaptureSession? captureSession = _captureSession;
+        _captureSession = null;
+        captureSession?.Dispose();
 
         if (_magnifierWindow is { } magnifier)
         {

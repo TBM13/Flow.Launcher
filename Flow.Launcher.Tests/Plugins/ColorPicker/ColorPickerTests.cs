@@ -1,7 +1,9 @@
+using System.Runtime.InteropServices;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Flow.Launcher.AdminHelper.IPC;
 using Flow.Launcher.Interop;
+using Flow.Launcher.Interop.Input;
 using Flow.Launcher.Plugin.ColorPicker;
 using Flow.Launcher.Plugin.ColorPicker.Core;
 using Flow.Launcher.Plugin.ColorPicker.UI;
@@ -221,6 +223,65 @@ public class ColorPickerTests
     }
 
     [Fact]
+    public void MouseManager_ScrollCatcherWindow_PreservesFocusRejectsDirectManipulationAndCapturesFallbackWheel()
+    {
+        nint foregroundBefore = WindowHelper.GetForegroundWindow();
+        using ScreenColorSampler sampler = new();
+        var (x, y) = ScreenColorSampler.GetCursorPosition();
+        var colorBefore = sampler.GetPixelColor(x, y);
+
+        using MouseManager manager = new();
+        CapturedMouseWheelEvent? receivedWheel = null;
+        using ManualResetEventSlim wheelReceived = new(false);
+        manager.OnMouseWheel += e =>
+        {
+            receivedWheel = e;
+            wheelReceived.Set();
+            return true;
+        };
+
+        manager.SetEnabled(true);
+        nint catcherHwnd = manager.CatcherWindowHandle;
+        Assert.NotEqual(0, catcherHwnd);
+        Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
+
+        // Excluded from capture and layered so sampled pixel color is unchanged
+        Assert.Equal(colorBefore, sampler.GetPixelColor(x, y));
+
+        // Hit-testing hits the catcher window without activating it and rejects DirectManipulation (DM_POINTERHITTEST)
+        Assert.Equal(1, SendMessageW(catcherHwnd, 0x0084 /* WM_NCHITTEST */, 0, 0)); // HTCLIENT
+        Assert.Equal(3, SendMessageW(catcherHwnd, 0x0021 /* WM_MOUSEACTIVATE */, 0, 0)); // MA_NOACTIVATE
+        Assert.Equal(0, SendMessageW(catcherHwnd, 0x0250 /* DM_POINTERHITTEST */, 0, 0));
+        Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
+
+        // Direct fallback WM_MOUSEWHEEL (such as Precision Touchpad bypassing WH_MOUSE_LL) is delivered with signed delta & coords
+        short expectedDelta = -45;
+        short expectedX = -120;
+        short expectedY = 340;
+        nuint wParam = (nuint)(ushort)expectedDelta << 16;
+        nint lParam = (nint)(((uint)(ushort)expectedY << 16) | (ushort)expectedX);
+        Assert.Equal(0, SendMessageW(catcherHwnd, 0x020A /* WM_MOUSEWHEEL */, wParam, lParam));
+
+        Assert.True(wheelReceived.Wait(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken));
+        Assert.Equal(new CapturedMouseWheelEvent(expectedDelta, expectedX, expectedY), receivedWheel);
+
+        manager.SetEnabled(false);
+        Assert.Equal(0, manager.CatcherWindowHandle);
+        Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
+
+        // Re-enabling in a new session recreates and cleanly destroys the catcher window without leaking
+        manager.SetEnabled(true);
+        nint secondCatcherHwnd = manager.CatcherWindowHandle;
+        Assert.NotEqual(0, secondCatcherHwnd);
+        manager.SetEnabled(false);
+        Assert.Equal(0, manager.CatcherWindowHandle);
+        Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
+    }
+
+    [DllImport("user32.dll")]
+    private static extern nint SendMessageW(nint hWnd, uint msg, nuint wParam, nint lParam);
+
+    [Fact]
     public void ColorPickerSession_InputCaptureDrivenSession_PreservesForegroundWindowAndHandlesInput()
     {
         StaThreadHelper.Run(() =>
@@ -235,14 +296,33 @@ public class ColorPickerTests
                 session.Start();
                 Assert.True(middleCapture.IsCapturing);
                 Assert.True(middleCapture.LastOptions.CaptureMouse);
-                Assert.Equal(ColorPickerSession.InterceptedKeys, middleCapture.LastOptions.InterceptedKeys);
+                Assert.Equal(ColorPickerSession.BaseInterceptedKeys, middleCapture.LastOptions.InterceptedKeys);
                 Assert.True(session.IsActive);
                 Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
 
-                // Wheel zoom stays non-activating
+                // Arrow keys are not intercepted while magnifier is hidden
+                Assert.DoesNotContain(Key.Left, middleCapture.LastOptions.InterceptedKeys!);
+                Assert.DoesNotContain(Key.Right, middleCapture.LastOptions.InterceptedKeys!);
+                Assert.DoesNotContain(Key.Up, middleCapture.LastOptions.InterceptedKeys!);
+                Assert.DoesNotContain(Key.Down, middleCapture.LastOptions.InterceptedKeys!);
+
+                // Wheel zoom stays non-activating and enables arrow key interception while magnifier is visible
                 middleCapture.RaiseWheel(120);
                 FlushDispatcher();
                 Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
+                Assert.Equal(ColorPickerSession.MagnifierInterceptedKeys, middleCapture.LastOptions.InterceptedKeys);
+
+                // Zooming further in does not redundantly re-send capture options
+                int optionsUpdatesWhenVisible = middleCapture.OptionsHistory.Count;
+                middleCapture.RaiseWheel(120);
+                FlushDispatcher();
+                Assert.Equal(optionsUpdatesWhenVisible, middleCapture.OptionsHistory.Count);
+
+                // Zooming back out to 1x hides magnifier and releases arrow keys back to focused app
+                middleCapture.RaiseWheel(-120);
+                middleCapture.RaiseWheel(-120);
+                FlushDispatcher();
+                Assert.Equal(ColorPickerSession.BaseInterceptedKeys, middleCapture.LastOptions.InterceptedKeys);
 
                 // Middle-click down+up completes with CopyOnly
                 middleCapture.RaiseMouseButton(CapturedMouseButton.Middle, isDown: true, 10, 10);

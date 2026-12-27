@@ -4,17 +4,23 @@ using System.Runtime.InteropServices;
 using Flow.Launcher.PluginSDK.API;
 using Windows.Win32;
 using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Gdi;
 using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace Flow.Launcher.Interop.Input;
 
 /// <summary>
-/// Manages an on-demand low-level mouse hook (<c>WH_MOUSE_LL</c>) to intercept mouse buttons and
-/// vertical wheel events without keeping a hook or background thread alive when idle.
+/// Manages an on-demand low-level mouse hook (<c>WH_MOUSE_LL</c>) paired with an invisible,
+/// non-activating topmost hit-test window so both physical mouse wheels and Windows Precision
+/// Touchpad two-finger scrolling (which otherwise bypasses <c>WH_MOUSE_LL</c> over DirectManipulation
+/// apps such as Explorer and Chromium/Electron) are intercepted without stealing focus.
 /// </summary>
 /// <remarks>Only one instance of this class can be active at a time.</remarks>
 public sealed class MouseManager : IDisposable
 {
+    private const uint DmPointerHitTest = 0x0250;
+    private const string CatcherWindowClassName = "FlowLauncherMouseCaptureCatcher";
+
     [Flags]
     private enum MouseButtonMask : byte
     {
@@ -31,17 +37,19 @@ public sealed class MouseManager : IDisposable
     public event Func<CapturedMouseButtonEvent, bool>? OnMouseButton;
 
     /// <summary>
-    /// Invoked on vertical mouse wheel scrolling. Return <see langword="true"/> to block the scroll event.
-    /// Invoked directly on the hook thread.
+    /// Invoked on vertical mouse wheel or precision touchpad scrolling. Return <see langword="true"/>
+    /// to block the scroll event. Invoked directly on the hook thread.
     /// </summary>
     public event Func<CapturedMouseWheelEvent, bool>? OnMouseWheel;
 
     private static MouseManager? _activeInstance;
+    private static int _windowClassCounter;
 
     // Serializes Start/Stop/Dispose transitions; never acquired by the hook thread so Join/Wait cannot deadlock
     private readonly Lock _lifecycleLock = new();
     private Thread? _hookThread;
     private uint _hookThreadId;
+    private nint _catcherHwnd;
     private Exception? _threadInitException;
     private MouseButtonMask _suppressedButtons;
     private volatile bool _enabled;
@@ -53,6 +61,8 @@ public sealed class MouseManager : IDisposable
             throw new InvalidOperationException(
                 $"Only one instance of {nameof(MouseManager)} can be active at a time");
     }
+
+    internal nint CatcherWindowHandle => Volatile.Read(ref _catcherHwnd);
 
     /// <summary>
     /// Enables or disables global low-level mouse interception.
@@ -124,6 +134,10 @@ public sealed class MouseManager : IDisposable
         uint currentThreadId = PInvoke.GetCurrentThreadId();
         _suppressedButtons = MouseButtonMask.None;
         UnhookWindowsHookExSafeHandle? mouseHook = null;
+        HMODULE moduleHandle = PInvoke.GetModuleHandle((PCWSTR)null);
+        string? catcherClassName = null;
+        ushort catcherClassAtom = 0;
+        HWND catcherHwnd = HWND.Null;
 
         try
         {
@@ -136,10 +150,26 @@ public sealed class MouseManager : IDisposable
 
             if (mouseHook.IsInvalid)
                 throw new Win32Exception(Marshal.GetLastPInvokeError());
+
+            try
+            {
+                CreateScrollCatcherWindow(moduleHandle, out catcherClassName, out catcherClassAtom, out catcherHwnd);
+            }
+            catch
+            {
+                // Keep WH_MOUSE_LL working even if creating the DirectManipulation catcher window fails
+                DestroyScrollCatcherWindow(moduleHandle, catcherClassName, catcherClassAtom, catcherHwnd);
+                catcherClassName = null;
+                catcherClassAtom = 0;
+                catcherHwnd = HWND.Null;
+                Volatile.Write(ref _catcherHwnd, 0);
+            }
         }
         catch (Exception ex)
         {
             Interlocked.CompareExchange(ref _hookThreadId, 0, currentThreadId);
+            Volatile.Write(ref _catcherHwnd, 0);
+            DestroyScrollCatcherWindow(moduleHandle, catcherClassName, catcherClassAtom, catcherHwnd);
             mouseHook?.Dispose();
             _threadInitException = ex;
             return;
@@ -161,7 +191,162 @@ public sealed class MouseManager : IDisposable
         {
             _suppressedButtons = MouseButtonMask.None;
             Interlocked.CompareExchange(ref _hookThreadId, 0, currentThreadId);
+            Volatile.Write(ref _catcherHwnd, 0);
+            DestroyScrollCatcherWindow(moduleHandle, catcherClassName, catcherClassAtom, catcherHwnd);
             mouseHook.Dispose();
+        }
+    }
+
+    private unsafe void CreateScrollCatcherWindow(
+        HMODULE moduleHandle,
+        out string? className,
+        out ushort classAtom,
+        out HWND hwnd)
+    {
+        className = $"{CatcherWindowClassName}_{Interlocked.Increment(ref _windowClassCounter)}";
+        classAtom = 0;
+        hwnd = HWND.Null;
+
+        fixed (char* classNamePtr = className)
+        {
+            WNDCLASSEXW wndClass = new()
+            {
+                cbSize = (uint)sizeof(WNDCLASSEXW),
+                lpfnWndProc = &StaticWndProc,
+                hInstance = (HINSTANCE)moduleHandle.Value,
+                hCursor = PInvoke.LoadCursor(HINSTANCE.Null, PInvoke.IDC_ARROW),
+                hbrBackground = new HBRUSH(PInvoke.GetStockObject(GET_STOCK_OBJECT_FLAGS.BLACK_BRUSH).Value),
+                lpszClassName = classNamePtr
+            };
+
+            classAtom = PInvoke.RegisterClassEx(in wndClass);
+            if (classAtom == 0)
+                return;
+
+            int x = PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_XVIRTUALSCREEN);
+            int y = PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_YVIRTUALSCREEN);
+            int width = PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CXVIRTUALSCREEN);
+            int height = PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CYVIRTUALSCREEN);
+            if (width <= 0 || height <= 0)
+            {
+                x = 0;
+                y = 0;
+                width = Math.Max(1, PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CXSCREEN));
+                height = Math.Max(1, PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CYSCREEN));
+            }
+
+            hwnd = PInvoke.CreateWindowEx(
+                WINDOW_EX_STYLE.WS_EX_LAYERED
+                    | WINDOW_EX_STYLE.WS_EX_NOACTIVATE
+                    | WINDOW_EX_STYLE.WS_EX_TOOLWINDOW
+                    | WINDOW_EX_STYLE.WS_EX_TOPMOST,
+                classNamePtr,
+                null,
+                WINDOW_STYLE.WS_POPUP,
+                x,
+                y,
+                width,
+                height,
+                HWND.Null,
+                HMENU.Null,
+                (HINSTANCE)moduleHandle.Value,
+                null);
+
+            if (hwnd.IsNull)
+            {
+                DestroyScrollCatcherWindow(moduleHandle, className, classAtom, HWND.Null);
+                className = null;
+                classAtom = 0;
+                return;
+            }
+
+            // Alpha=1/255 is visually imperceptible while staying hit-testable so Precision Touchpad
+            // DM_POINTERHITTEST hits this window instead of DirectManipulation apps underneath.
+            if (!PInvoke.SetLayeredWindowAttributes(hwnd, default, 1, LAYERED_WINDOW_ATTRIBUTES_FLAGS.LWA_ALPHA))
+            {
+                DestroyScrollCatcherWindow(moduleHandle, className, classAtom, hwnd);
+                className = null;
+                classAtom = 0;
+                hwnd = HWND.Null;
+                return;
+            }
+
+            Volatile.Write(ref _catcherHwnd, (nint)hwnd.Value);
+            _ = PInvoke.SetWindowDisplayAffinity(hwnd, WINDOW_DISPLAY_AFFINITY.WDA_EXCLUDEFROMCAPTURE);
+            _ = PInvoke.ShowWindow(hwnd, SHOW_WINDOW_CMD.SW_SHOWNOACTIVATE);
+        }
+    }
+
+    private static unsafe void DestroyScrollCatcherWindow(
+        HMODULE moduleHandle,
+        string? className,
+        ushort classAtom,
+        HWND hwnd)
+    {
+        if (!hwnd.IsNull && PInvoke.IsWindow(hwnd))
+            PInvoke.DestroyWindow(hwnd);
+
+        if (classAtom != 0 && !string.IsNullOrEmpty(className))
+        {
+            fixed (char* classNamePtr = className)
+            {
+                PInvoke.UnregisterClass(classNamePtr, (HINSTANCE)moduleHandle.Value);
+            }
+        }
+    }
+
+    private unsafe bool OwnsCatcherWindow(HWND hwnd) => (nint)hwnd.Value == Volatile.Read(ref _catcherHwnd);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static LRESULT StaticWndProc(HWND hwnd, uint msg, WPARAM wParam, LPARAM lParam)
+    {
+        if (Volatile.Read(ref _activeInstance) is { } instance && instance.OwnsCatcherWindow(hwnd))
+        {
+            try
+            {
+                return instance.CatcherWndProc(hwnd, msg, wParam, lParam);
+            }
+            catch
+            {
+                // Never let managed exceptions cross native WndProc boundary
+            }
+        }
+
+        return PInvoke.DefWindowProc(hwnd, msg, wParam, lParam);
+    }
+
+    private LRESULT CatcherWndProc(HWND hwnd, uint msg, WPARAM wParam, LPARAM lParam)
+    {
+        switch (msg)
+        {
+            case PInvoke.WM_NCHITTEST:
+                return new LRESULT((nint)PInvoke.HTCLIENT);
+
+            case PInvoke.WM_MOUSEACTIVATE:
+                return new LRESULT((nint)PInvoke.MA_NOACTIVATE);
+
+            case DmPointerHitTest:
+                // Reject DirectManipulation so Windows Precision Touchpad falls back to WM_MOUSEWHEEL
+                // instead of scrolling Explorer / Chromium / WinUI windows underneath.
+                return default;
+
+            case PInvoke.WM_MOUSEWHEEL:
+                if (_enabled && !_disposed)
+                {
+                    int delta = unchecked((short)(wParam.Value >> 16));
+                    int x = unchecked((short)lParam.Value);
+                    int y = unchecked((short)(lParam.Value >> 16));
+                    if (delta != 0)
+                        OnMouseWheel?.Invoke(new CapturedMouseWheelEvent(delta, x, y));
+                }
+                return default;
+
+            case PInvoke.WM_MOUSEHWHEEL:
+                // Swallow horizontal touchpad/wheel scrolling while mouse capture is active
+                return default;
+
+            default:
+                return PInvoke.DefWindowProc(hwnd, msg, wParam, lParam);
         }
     }
 

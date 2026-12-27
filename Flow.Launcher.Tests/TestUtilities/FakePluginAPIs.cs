@@ -144,11 +144,12 @@ internal sealed class FakeInputCaptureAPI : IInputCaptureAPI
     public bool Disposed { get; private set; }
     public bool ThrowOnStart { get; init; }
     public InputCaptureOptions LastOptions { get; private set; }
+    public List<InputCaptureOptions> OptionsHistory { get; } = [];
     public List<(int Dx, int Dy)> CursorMoves { get; } = [];
 
     public void MoveCursor(int dx, int dy) => CursorMoves.Add((dx, dy));
 
-    public IDisposable StartCapture(
+    public IInputCaptureSession StartCapture(
         InputCaptureOptions options,
         Action<CapturedMouseButtonEvent>? onMouseButton = null,
         Action<CapturedMouseWheelEvent>? onMouseWheel = null,
@@ -159,6 +160,7 @@ internal sealed class FakeInputCaptureAPI : IInputCaptureAPI
             throw new InvalidOperationException("Simulated capture start failure");
 
         LastOptions = options;
+        OptionsHistory.Add(options);
         _onMouseButton = onMouseButton;
         _onMouseWheel = onMouseWheel;
         _onKeyDown = onKeyDown;
@@ -195,9 +197,24 @@ internal sealed class FakeInputCaptureAPI : IInputCaptureAPI
         _onCancelled = null;
     }
 
-    private sealed class Handle(FakeInputCaptureAPI owner) : IDisposable
+    private void UpdateOptions(InputCaptureOptions options)
+    {
+        if (!IsCapturing)
+            return;
+
+        LastOptions = options;
+        OptionsHistory.Add(options);
+    }
+
+    private sealed class Handle(FakeInputCaptureAPI owner) : IInputCaptureSession
     {
         private int _disposed;
+
+        public void UpdateOptions(InputCaptureOptions options)
+        {
+            if (Volatile.Read(ref _disposed) == 0)
+                owner.UpdateOptions(options);
+        }
 
         public void Dispose()
         {

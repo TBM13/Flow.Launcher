@@ -23,15 +23,27 @@ public readonly record struct InputCaptureOptions(
     IReadOnlyCollection<Key>? InterceptedKeys = null);
 
 /// <summary>
+/// Represents an active global input capture session. Disposing the session stops capture
+/// and clears all callback references.
+/// </summary>
+public interface IInputCaptureSession : IDisposable
+{
+    /// <summary>
+    /// Updates the active capture options (such as which keys are intercepted) without restarting the session.
+    /// </summary>
+    void UpdateOptions(InputCaptureOptions options);
+}
+
+/// <summary>
 /// Starts temporary global mouse and keyboard input capture sessions without changing window focus.
 /// </summary>
 public interface IInputCaptureAPI
 {
     /// <summary>
-    /// Starts a global input capture session. Disposing the returned handle stops capture
+    /// Starts a global input capture session. Disposing the returned session stops capture
     /// and clears all callback references.
     /// </summary>
-    IDisposable StartCapture(
+    IInputCaptureSession StartCapture(
         InputCaptureOptions options,
         Action<CapturedMouseButtonEvent>? onMouseButton = null,
         Action<CapturedMouseWheelEvent>? onMouseWheel = null,

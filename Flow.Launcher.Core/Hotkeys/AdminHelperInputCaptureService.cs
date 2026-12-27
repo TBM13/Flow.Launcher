@@ -23,7 +23,7 @@ public sealed class AdminHelperInputCaptureService : IInputCaptureAPI, IDisposab
         _client.OnDisconnected += HandleDisconnected;
     }
 
-    public IDisposable StartCapture(
+    public IInputCaptureSession StartCapture(
         InputCaptureOptions options,
         Action<CapturedMouseButtonEvent>? onMouseButton = null,
         Action<CapturedMouseWheelEvent>? onMouseWheel = null,
@@ -73,6 +73,27 @@ public sealed class AdminHelperInputCaptureService : IInputCaptureAPI, IDisposab
             try
             {
                 _client.MoveCursor(dx, dy);
+            }
+            catch
+            {
+                // Pipe may already be closing during shutdown
+            }
+        }
+    }
+
+    private void UpdateCapture(CaptureSession session, InputCaptureOptions options)
+    {
+        lock (_lock)
+        {
+            if (_disposed || !ReferenceEquals(_activeSession, session) || !_client.IsConnected)
+                return;
+
+            try
+            {
+                _client.SetInputCapture(
+                    enabled: true,
+                    captureMouse: options.CaptureMouse,
+                    captureKeys: options.InterceptedKeys);
             }
             catch
             {
@@ -164,7 +185,7 @@ public sealed class AdminHelperInputCaptureService : IInputCaptureAPI, IDisposab
         Action<CapturedMouseButtonEvent>? onMouseButton,
         Action<CapturedMouseWheelEvent>? onMouseWheel,
         Action<CapturedKeyEvent>? onKeyDown,
-        Action? onCancelled) : IDisposable
+        Action? onCancelled) : IInputCaptureSession
     {
         private volatile Action<CapturedMouseButtonEvent>? _onMouseButton = onMouseButton;
         private volatile Action<CapturedMouseWheelEvent>? _onMouseWheel = onMouseWheel;
@@ -200,6 +221,14 @@ public sealed class AdminHelperInputCaptureService : IInputCaptureAPI, IDisposab
             Action? cancel = _onCancelled;
             Detach();
             return cancel;
+        }
+
+        public void UpdateOptions(InputCaptureOptions options)
+        {
+            if (Volatile.Read(ref _disposed) != 0)
+                return;
+
+            owner.UpdateCapture(this, options);
         }
 
         public void Dispose()
