@@ -21,12 +21,32 @@ public readonly record struct Hotkey
     public Key MainKey { get; init; }
 
     /// <summary>
+    /// The touchpad gesture that triggers this hotkey, if this is a touchpad gesture hotkey.
+    /// </summary>
+    /// <remarks>
+    /// Touchpad gesture hotkeys are standalone (no keyboard modifiers or main key) and can only be used as global hotkeys.
+    /// </remarks>
+    public TouchpadGesture Gesture { get; init; }
+
+    /// <summary>
+    /// Whether this hotkey represents a valid touchpad gesture.
+    /// </summary>
+    public bool IsTouchpadGesture =>
+        Gesture != TouchpadGesture.None
+        && Enum.IsDefined(Gesture)
+        && Modifiers == ModifierKeys.None
+        && MainKey == Key.None;
+
+    /// <summary>
     /// Whether this hotkey is valid.
     /// </summary>
     public bool IsValid
     {
         get
         {
+            if (Gesture != TouchpadGesture.None)
+                return IsTouchpadGesture;
+
             if (Modifiers == ModifierKeys.None && MainKey == Key.None)
                 return false;
             if (!Enum.IsDefined(MainKey))
@@ -38,10 +58,23 @@ public readonly record struct Hotkey
         }
     }
 
+    /// <summary>
+    /// Whether this hotkey is valid for use as a global hotkey.
+    /// </summary>
+    public bool IsValidGlobalHotkey => IsValid && (IsTouchpadGesture || Modifiers != ModifierKeys.None);
+
     public Hotkey(Key mainKey = Key.None, ModifierKeys modifiers = ModifierKeys.None)
     {
         MainKey = mainKey;
         Modifiers = modifiers;
+        Gesture = TouchpadGesture.None;
+    }
+
+    public Hotkey(TouchpadGesture gesture)
+    {
+        MainKey = Key.None;
+        Modifiers = ModifierKeys.None;
+        Gesture = gesture;
     }
 
     /// <summary>
@@ -53,6 +86,12 @@ public readonly record struct Hotkey
         if (!IsValid)
         {
             reason = "Invalid hotkey";
+            return false;
+        }
+
+        if (IsTouchpadGesture)
+        {
+            reason = "Touchpad gestures can only be used as global hotkeys.";
             return false;
         }
 
@@ -124,6 +163,8 @@ public readonly record struct Hotkey
             or (>= Key.F1 and <= Key.F24);
     }
 
+    private const string TouchpadPrefix = "Touchpad:";
+
     /// <summary>
     /// Tries to create a <see cref="Hotkey"/> instance from a string representation.
     /// </summary>
@@ -131,6 +172,23 @@ public readonly record struct Hotkey
     public static bool TryParse(ReadOnlySpan<char> str, out Hotkey hotkey)
     {
         str = str.Trim();
+        if (str.StartsWith(TouchpadPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            ReadOnlySpan<char> gestureSpan = str[TouchpadPrefix.Length..].Trim();
+            if (gestureSpan.Length > 0
+                && char.IsAsciiLetter(gestureSpan[0])
+                && Enum.TryParse(gestureSpan, ignoreCase: true, out TouchpadGesture gesture)
+                && gesture != TouchpadGesture.None
+                && Enum.IsDefined(gesture))
+            {
+                hotkey = new Hotkey(gesture);
+                return true;
+            }
+
+            hotkey = default;
+            return false;
+        }
+
         ModifierKeys modifiers = ModifierKeys.None;
         Key mainKey = Key.None;
 
@@ -223,6 +281,9 @@ public readonly record struct Hotkey
         if (!IsValid)
             return [];
 
+        if (IsTouchpadGesture)
+            return [FormatGestureForDisplay(Gesture)];
+
         List<string> parts = new(5);
         if (Modifiers.HasFlag(ModifierKeys.Control))
             parts.Add("Ctrl");
@@ -247,6 +308,21 @@ public readonly record struct Hotkey
         string[] parts = ToDisplayParts();
         return parts.Length == 0 ? string.Empty : string.Join('+', parts);
     }
+
+    private static string FormatGestureForDisplay(TouchpadGesture gesture) => gesture switch
+    {
+        TouchpadGesture.ThreeFingerTap => "3-Finger Tap",
+        TouchpadGesture.ThreeFingerSwipeUp => "3-Finger Swipe Up",
+        TouchpadGesture.ThreeFingerSwipeDown => "3-Finger Swipe Down",
+        TouchpadGesture.ThreeFingerSwipeLeft => "3-Finger Swipe Left",
+        TouchpadGesture.ThreeFingerSwipeRight => "3-Finger Swipe Right",
+        TouchpadGesture.FourFingerTap => "4-Finger Tap",
+        TouchpadGesture.FourFingerSwipeUp => "4-Finger Swipe Up",
+        TouchpadGesture.FourFingerSwipeDown => "4-Finger Swipe Down",
+        TouchpadGesture.FourFingerSwipeLeft => "4-Finger Swipe Left",
+        TouchpadGesture.FourFingerSwipeRight => "4-Finger Swipe Right",
+        _ => string.Empty
+    };
 
     private static string FormatKeyForDisplay(Key key)
     {
@@ -289,6 +365,9 @@ public readonly record struct Hotkey
     {
         if (!IsValid)
             return string.Empty;
+
+        if (IsTouchpadGesture)
+            return $"{TouchpadPrefix}{Gesture}";
 
         string res = string.Empty;
         if (Modifiers != ModifierKeys.None)

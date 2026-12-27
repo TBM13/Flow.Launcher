@@ -29,7 +29,7 @@ public partial class HotkeyControlDialog : Window
 
         InstructionsText = hotkey switch
         {
-            GlobalHotkeyInfo => "Press a key combination with at least one modifier (Ctrl, Alt, Shift, or Win).",
+            GlobalHotkeyInfo => "Press a key combination with at least one modifier (Ctrl, Alt, Shift, or Win), or perform a 3- or 4-finger touchpad gesture.",
             AppHotkeyInfo { FixedHotkey.IsValid: true } => "Press an extra key or shortcut to also trigger this action.",
             _ => "Press the key or shortcut you want to assign."
         };
@@ -134,6 +134,7 @@ public partial class HotkeyControlDialog : Window
             tbMsg.Text = errorReason ?? "Unable to save hotkey";
             SaveBtn.IsEnabled = false;
             Alert.Visibility = Visibility.Visible;
+            TouchpadTip.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -174,6 +175,7 @@ public partial class HotkeyControlDialog : Window
             KeysList.ItemsSource = NoneKeys;
             SaveBtn.IsEnabled = Hotkey.CanBeDisabled;
             Alert.Visibility = Visibility.Collapsed;
+            TouchpadTip.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -185,11 +187,13 @@ public partial class HotkeyControlDialog : Window
             tbMsg.Text = unavailabilityReason;
             SaveBtn.IsEnabled = false;
             Alert.Visibility = Visibility.Visible;
+            TouchpadTip.Visibility = Visibility.Collapsed;
         }
         else
         {
             SaveBtn.IsEnabled = true;
             Alert.Visibility = Visibility.Collapsed;
+            TouchpadTip.Visibility = _newHotkey.IsTouchpadGesture ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 }

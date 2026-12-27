@@ -21,10 +21,12 @@ public sealed class AdminHelperServer : IDisposable
     private readonly StreamReader _reader;
     private readonly StreamWriter _writer;
     private readonly KeyboardManager _keyboardManager = new();
+    private readonly TouchpadGestureManager _touchpadGestureManager = new();
     private readonly Channel<string> _outboundChannel = Channel.CreateUnbounded<string>(
         new UnboundedChannelOptions { SingleReader = true });
 
     private volatile FrozenSet<Hotkey> _registeredHotkeys = FrozenSet<Hotkey>.Empty;
+    private volatile bool _hasRegisteredTouchpadHotkeys;
     private volatile bool _isRecording;
     private volatile bool _isPaused;
     private volatile bool _ignoreOnFullscreen;
@@ -37,6 +39,7 @@ public sealed class AdminHelperServer : IDisposable
         _writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
         _keyboardManager.OnKeyDownHotkey += OnKeyDownHotkey;
         _keyboardManager.OnKeyUpHotkey += OnKeyUpHotkey;
+        _touchpadGestureManager.OnGesture += OnTouchpadGesture;
     }
 
     public async Task RunAsync(CancellationToken cancellationToken)
@@ -66,20 +69,25 @@ public sealed class AdminHelperServer : IDisposable
                 switch (message.Type)
                 {
                     case AdminHelperMessageType.SetRegisteredHotkeys:
-                        _registeredHotkeys = message.Hotkeys is { Length: > 0 } hotkeys
+                        FrozenSet<Hotkey> registered = message.Hotkeys is { Length: > 0 } hotkeys
                             ? hotkeys
-                                .Select(static h => new Hotkey((Key)h.MainKey, (ModifierKeys)h.Modifiers))
-                                .Where(static h => h.IsValid && h.Modifiers != ModifierKeys.None)
+                                .Select(static h => ToHotkey(h.MainKey, h.Modifiers, h.Gesture))
+                                .Where(static h => h.IsValidGlobalHotkey)
                                 .ToFrozenSet()
                             : FrozenSet<Hotkey>.Empty;
+                        _registeredHotkeys = registered;
+                        _hasRegisteredTouchpadHotkeys = registered.Any(static h => h.IsTouchpadGesture);
+                        UpdateTouchpadListenerState();
                         break;
 
                     case AdminHelperMessageType.SetRecordingMode:
                         _isRecording = message.Enabled;
+                        UpdateTouchpadListenerState();
                         break;
 
                     case AdminHelperMessageType.SetPaused:
                         _isPaused = message.Enabled;
+                        UpdateTouchpadListenerState();
                         break;
 
                     case AdminHelperMessageType.SetIgnoreHotkeysOnFullscreen:
@@ -202,13 +210,52 @@ public sealed class AdminHelperServer : IDisposable
         KeyboardManager.SimulateKeyEvent(Key.LeftAlt, isKeyUp: true);
     }
 
+    private static Hotkey ToHotkey(int mainKey, int modifiers, int gesture) =>
+        gesture != 0
+            ? new Hotkey((TouchpadGesture)gesture)
+            : new Hotkey((Key)mainKey, (ModifierKeys)modifiers);
+
+    private void UpdateTouchpadListenerState()
+    {
+        try
+        {
+            bool shouldListen = _isRecording || (!_isPaused && _hasRegisteredTouchpadHotkeys);
+            _touchpadGestureManager.SetEnabled(shouldListen);
+        }
+        catch
+        {
+            // Keep keyboard hotkeys working even if touchpad Raw Input registration fails
+        }
+    }
+
+    private void OnTouchpadGesture(TouchpadGesture gesture)
+    {
+        Hotkey hotkey = new(gesture);
+
+        if (_isRecording)
+        {
+            EnqueueHotkey(AdminHelperMessageType.HotkeyRecorded, hotkey);
+            return;
+        }
+
+        if (_isPaused || !_registeredHotkeys.Contains(hotkey))
+            return;
+
+        if (_ignoreOnFullscreen && WindowHelper.IsWindowFullscreen(WindowHelper.GetForegroundWindow()))
+            return;
+
+        ProcessHelper.AllowSetForegroundWindow(_clientProcessId);
+        EnqueueHotkey(AdminHelperMessageType.HotkeyTriggered, hotkey);
+    }
+
     private void EnqueueHotkey(AdminHelperMessageType type, Hotkey hotkey)
     {
         EnqueueMessage(new AdminHelperMessage
         {
             Type = type,
             MainKey = (int)hotkey.MainKey,
-            Modifiers = (int)hotkey.Modifiers
+            Modifiers = (int)hotkey.Modifiers,
+            Gesture = (int)hotkey.Gesture
         });
     }
 
@@ -223,6 +270,8 @@ public sealed class AdminHelperServer : IDisposable
         _keyboardManager.OnKeyDownHotkey -= OnKeyDownHotkey;
         _keyboardManager.OnKeyUpHotkey -= OnKeyUpHotkey;
         _keyboardManager.Dispose();
+        _touchpadGestureManager.OnGesture -= OnTouchpadGesture;
+        _touchpadGestureManager.Dispose();
         _reader.Dispose();
         _writer.Dispose();
     }

@@ -74,11 +74,11 @@ public sealed class AdminHelperClient : IDisposable
                 switch (message.Type)
                 {
                     case AdminHelperMessageType.HotkeyTriggered:
-                        OnHotkeyTriggered?.Invoke(new Hotkey((Key)message.MainKey, (ModifierKeys)message.Modifiers));
+                        OnHotkeyTriggered?.Invoke(ToHotkey(message));
                         break;
 
                     case AdminHelperMessageType.HotkeyRecorded:
-                        OnHotkeyRecorded?.Invoke(new Hotkey((Key)message.MainKey, (ModifierKeys)message.Modifiers));
+                        OnHotkeyRecorded?.Invoke(ToHotkey(message));
                         break;
                 }
             }
@@ -97,9 +97,14 @@ public sealed class AdminHelperClient : IDisposable
         SendMessage(new AdminHelperMessage
         {
             Type = AdminHelperMessageType.SetRegisteredHotkeys,
-            Hotkeys = [.. hotkeys.Select(static h => new AdminHelperHotkey((int)h.MainKey, (int)h.Modifiers))]
+            Hotkeys = [.. hotkeys.Select(static h => new AdminHelperHotkey((int)h.MainKey, (int)h.Modifiers, (int)h.Gesture))]
         });
     }
+
+    private static Hotkey ToHotkey(AdminHelperMessage message) =>
+        message.Gesture != 0
+            ? new Hotkey((TouchpadGesture)message.Gesture)
+            : new Hotkey((Key)message.MainKey, (ModifierKeys)message.Modifiers);
 
     /// <summary>
     /// Enables or disables global hotkey recording mode.

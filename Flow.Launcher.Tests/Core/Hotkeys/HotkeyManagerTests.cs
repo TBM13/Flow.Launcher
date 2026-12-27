@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using Flow.Launcher.AdminHelper.IPC;
 using Flow.Launcher.Core.Hotkeys;
 using Flow.Launcher.Core.Plugin;
 using Flow.Launcher.Core.UserSettings;
@@ -567,6 +568,133 @@ public class HotkeyManagerTests
                 DefaultHotkey = defaultHotkey
             };
         }
+    }
+
+    [Fact]
+    public void TouchpadGestureHotkey_ParseSerializeFormatAndValidate()
+    {
+        foreach (TouchpadGesture gesture in Enum.GetValues<TouchpadGesture>())
+        {
+            if (gesture == TouchpadGesture.None)
+                continue;
+
+            Hotkey hotkey = new(gesture);
+            Assert.True(hotkey.IsValid);
+            Assert.True(hotkey.IsTouchpadGesture);
+            Assert.True(hotkey.IsValidGlobalHotkey);
+
+            string serialized = hotkey.ToString();
+            Assert.Equal($"Touchpad:{gesture}", serialized);
+            Assert.True(Hotkey.TryParse(serialized, out Hotkey parsed));
+            Assert.Equal(hotkey, parsed);
+            Assert.True(Hotkey.TryParse(serialized.ToLowerInvariant(), out Hotkey parsedLower));
+            Assert.Equal(hotkey, parsedLower);
+
+            string[] parts = hotkey.ToDisplayParts();
+            Assert.Single(parts);
+            Assert.False(string.IsNullOrWhiteSpace(parts[0]));
+            Assert.Equal(parts[0], hotkey.ToDisplayString());
+
+            // Not allowed as App or Result hotkey
+            Assert.False(hotkey.IsSafeForAppOrResultHotkey(out string? reason));
+            Assert.False(string.IsNullOrWhiteSpace(reason));
+        }
+
+        // Invalid touchpad gesture representations are rejected
+        Assert.False(Hotkey.TryParse("Touchpad:", out _));
+        Assert.False(Hotkey.TryParse("Touchpad:None", out _));
+        Assert.False(Hotkey.TryParse("Touchpad:1", out _));
+        Assert.False(Hotkey.TryParse("Touchpad:FiveFingerSwipeLeft", out _));
+
+        // Mixed gesture + key/modifiers is invalid
+        Hotkey mixed = new() { Gesture = TouchpadGesture.ThreeFingerTap, MainKey = Key.A };
+        Assert.False(mixed.IsValid);
+        Assert.False(mixed.IsTouchpadGesture);
+        Assert.False(mixed.IsValidGlobalHotkey);
+    }
+
+    [Fact]
+    public void TouchpadGestureHotkey_AssignPersistSyncTriggerAndConflictCheck()
+    {
+        FakeSettingsAPI settings = new();
+        var (manager, _, globalService) = CreateManager(settings);
+        using var scope = manager;
+
+        Hotkey swipeLeft = new(TouchpadGesture.ThreeFingerSwipeLeft);
+        Hotkey fourFingerUp = new(TouchpadGesture.FourFingerSwipeUp);
+
+        int triggerCount = 0;
+        GlobalHotkeyInfo clipboardPopup = new()
+        {
+            Id = "test.clipboard.popup",
+            Name = "Open Clipboard Popup",
+            DefaultHotkey = new(Key.V, ModifierKeys.Control | ModifierKeys.Shift),
+            OnHotkeyTriggered = () => triggerCount++
+        };
+        Assert.Null(manager.RegisterHotkey(clipboardPopup));
+
+        // Replacing keyboard hotkey with touchpad gesture
+        Assert.True(manager.UpdateHotkey(clipboardPopup.Id, swipeLeft, out string? error));
+        Assert.Null(error);
+        Assert.Equal(swipeLeft, clipboardPopup.Hotkey);
+        Assert.Equal("Touchpad:ThreeFingerSwipeLeft", settings.Hotkeys[clipboardPopup.Id]);
+        Assert.Contains(swipeLeft, globalService.RegisteredHotkeys);
+        Assert.DoesNotContain(clipboardPopup.DefaultHotkey, globalService.RegisteredHotkeys);
+
+        // Triggers action when AdminHelper reports the gesture
+        globalService.SimulateTrigger(swipeLeft);
+        Assert.Equal(1, triggerCount);
+
+        // Conflict with another global hotkey
+        Assert.False(manager.IsHotkeyAvailable(DefaultHotkeys.MagicQueryId, swipeLeft, out string? conflictReason));
+        Assert.Contains("Open Clipboard Popup", conflictReason);
+
+        // Rejected for app hotkey
+        Assert.False(manager.IsHotkeyAvailable(DefaultHotkeys.TogglePreviewId, fourFingerUp, out string? appReason));
+        Assert.NotNull(appReason);
+
+        // Reload from persisted settings restores the gesture hotkey cleanly
+        var (reloaded, _, reloadedGlobalService) = CreateManager(settings);
+        using var reloadedScope = reloaded;
+
+        GlobalHotkeyInfo reloadedPopup = new()
+        {
+            Id = "test.clipboard.popup",
+            Name = "Open Clipboard Popup",
+            DefaultHotkey = new(Key.V, ModifierKeys.Control | ModifierKeys.Shift)
+        };
+        Assert.Null(reloaded.RegisterHotkey(reloadedPopup));
+        Assert.Equal(swipeLeft, reloadedPopup.Hotkey);
+        Assert.Contains(swipeLeft, reloadedGlobalService.RegisteredHotkeys);
+    }
+
+    [Fact]
+    public void AdminHelperProtocol_RoundTripsTouchpadGestureMessages()
+    {
+        AdminHelperMessage triggerMsg = new()
+        {
+            Type = AdminHelperMessageType.HotkeyTriggered,
+            Gesture = (int)TouchpadGesture.FourFingerSwipeUp
+        };
+        AdminHelperMessage? deserializedTrigger = AdminHelperProtocol.Deserialize(AdminHelperProtocol.Serialize(triggerMsg));
+        Assert.NotNull(deserializedTrigger);
+        Assert.Equal(AdminHelperMessageType.HotkeyTriggered, deserializedTrigger.Type);
+        Assert.Equal((int)TouchpadGesture.FourFingerSwipeUp, deserializedTrigger.Gesture);
+
+        AdminHelperMessage setMsg = new()
+        {
+            Type = AdminHelperMessageType.SetRegisteredHotkeys,
+            Hotkeys =
+            [
+                new AdminHelperHotkey((int)Key.Space, (int)ModifierKeys.Alt),
+                new AdminHelperHotkey(0, 0, (int)TouchpadGesture.ThreeFingerSwipeLeft)
+            ]
+        };
+        AdminHelperMessage? deserializedSet = AdminHelperProtocol.Deserialize(AdminHelperProtocol.Serialize(setMsg));
+        Assert.NotNull(deserializedSet?.Hotkeys);
+        Assert.Equal(2, deserializedSet.Hotkeys.Length);
+        Assert.Equal(0, deserializedSet.Hotkeys[0].Gesture);
+        Assert.Equal((int)TouchpadGesture.ThreeFingerSwipeLeft, deserializedSet.Hotkeys[1].Gesture);
     }
 
     [Fact]

@@ -204,9 +204,9 @@ public sealed class HotkeyManager : IDisposable
         switch (entry.Info)
         {
             case GlobalHotkeyInfo:
-                if (hotkey.Modifiers == ModifierKeys.None)
+                if (!hotkey.IsValidGlobalHotkey)
                 {
-                    reason = "Global hotkeys must contain at least one modifier (Ctrl, Alt, Shift, or Win)";
+                    reason = "Global hotkeys must contain at least one modifier (Ctrl, Alt, Shift, or Win) or be a touchpad gesture";
                     return false;
                 }
                 break;

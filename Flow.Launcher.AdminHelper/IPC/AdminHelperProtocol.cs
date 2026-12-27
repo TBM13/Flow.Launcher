@@ -19,13 +19,14 @@ public enum AdminHelperMessageType
     UnregisterScheduledTask
 }
 
-public readonly record struct AdminHelperHotkey(int MainKey, int Modifiers);
+public readonly record struct AdminHelperHotkey(int MainKey, int Modifiers, int Gesture = 0);
 
 public sealed record AdminHelperMessage
 {
     public AdminHelperMessageType Type { get; init; }
     public int MainKey { get; init; }
     public int Modifiers { get; init; }
+    public int Gesture { get; init; }
     public bool Enabled { get; init; }
     public AdminHelperHotkey[]? Hotkeys { get; init; }
 }
