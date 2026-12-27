@@ -13,6 +13,7 @@ namespace Flow.Launcher.App;
 public static class LogFileManager
 {
     public const int DefaultMaxSessions = 3;
+    public const int DefaultBackgroundBufferCapacity = 4096;
 
     private const string LogExtension = ".log";
     private const string TimestampFormat = "yyyy-MM-dd_HH-mm-ss";
@@ -49,7 +50,7 @@ public static class LogFileManager
         try
         {
             string logFilePath = PrepareSessionLogFile(logsDirectory, maxSessions, timestamp);
-            logging.AddZLoggerFile(logFilePath, ConfigurePlainTextFormatter);
+            logging.AddZLoggerFile(logFilePath, ConfigureZLoggerOptions);
             return logFilePath;
         }
         catch (Exception ex)
@@ -62,15 +63,17 @@ public static class LogFileManager
     }
 
     /// <summary>
-    /// Configures consistent plain-text formatting for ZLogger providers.
+    /// Configures ZLogger formatting, bounded background buffering, and internal error reporting.
     /// </summary>
-    public static void ConfigurePlainTextFormatter(ZLoggerOptions options)
+    public static void ConfigureZLoggerOptions(ZLoggerOptions options)
     {
+        options.FullMode = BackgroundBufferFullMode.Drop;
+        options.BackgroundBufferCapacity = DefaultBackgroundBufferCapacity;
         options.UsePlainTextFormatter(formatter =>
         {
             formatter.SetPrefixFormatter(
                 $"{0:local-longdate} [{1:short}] [{2}] ",
-                (in MessageTemplate template, in LogInfo info) =>
+                static (in MessageTemplate template, in LogInfo info) =>
                     template.Format(info.Timestamp, info.LogLevel, info.Category));
         });
         options.InternalErrorLogger = static ex =>

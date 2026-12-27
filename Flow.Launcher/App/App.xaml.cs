@@ -233,61 +233,61 @@ public partial class App : Application
     /// </summary>
     private static IHost BuildHost(ISettingsAPI settings)
     {
-        // Configure DI container
-        IHost host = Host.CreateDefaultBuilder()
-            .ConfigureLogging(logging =>
-            {
-                logging.ClearProviders();
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            ContentRootPath = AppContext.BaseDirectory
+        });
 
-                LogFileManager.TryAddSessionFileLogger(logging, DataLocation.LogsDirectory);
+        // Configure logging
+        LogFileManager.TryAddSessionFileLogger(builder.Logging, DataLocation.LogsDirectory);
 
-                if (Debugger.IsAttached)
-                {
-                    logging.AddDebug();
-                }
+        if (Debugger.IsAttached)
+        {
+            builder.Logging.AddDebug();
+        }
 #if DEBUG
-                logging.AddZLoggerConsole(LogFileManager.ConfigurePlainTextFormatter);
-                logging.SetMinimumLevel(Debugger.IsAttached ? LogLevel.Trace : LogLevel.Debug);
+        builder.Logging.AddZLoggerConsole(LogFileManager.ConfigureZLoggerOptions);
+        builder.Logging.SetMinimumLevel(Debugger.IsAttached ? LogLevel.Trace : LogLevel.Debug);
 #else
-                logging.SetMinimumLevel(LogLevel.Information);
+        builder.Logging.SetMinimumLevel(LogLevel.Information);
 #endif
-                logging.AddFilter("Microsoft", LogLevel.Warning);
-            })
-            .UseContentRoot(AppContext.BaseDirectory)
-            .ConfigureServices(services => services
-                // Core services
-                .AddTransient(typeof(PluginSDK.Logging.Logger<>))
-                .AddSingleton(settings)
-                .AddSingleton<AdminHelperClient>()
-                .AddSingleton<IGlobalHotkeyService, AdminHelperGlobalHotkeyService>()
-                .AddSingleton<HotkeyManager>()
-                .AddSingleton<IImageLoader, ImageLoader>()
-                .AddSingleton<IStringMatcher, StringMatcher>()
-                .AddSingleton<INotificationAPI, Notification>()
-                .AddSingleton<IClipboardAPI, ClipboardService>()
-                .AddSingleton<PluginStorageService>()
-                .AddSingleton<IStorageAPI>(sp => sp.GetRequiredService<PluginStorageService>())
-                .AddSingleton<PluginManager>()
-                .AddSingleton<IPluginAPI>(sp => sp.GetRequiredService<PluginManager>())
-                .AddSingleton<IHotkeyAPI, HotkeyAPIService>()
-                .AddSingleton<IInputCaptureAPI, AdminHelperInputCaptureService>()
-                .AddSingleton<ILauncherAPI, LauncherService>()
-                .AddSingleton<PluginContextServices>()
+        builder.Logging.AddFilter("Microsoft", LogLevel.Warning);
 
-                // Main Window
-                .AddSingleton<MainWindow>()
-                .AddSingleton<MainViewModel>()
+        // Configure services
+        builder.Services
+            // Core services
+            .AddSingleton(typeof(PluginSDK.Logging.Logger<>))
+            .AddSingleton(settings)
+            .AddSingleton<AdminHelperClient>()
+            .AddSingleton<IGlobalHotkeyService, AdminHelperGlobalHotkeyService>()
+            .AddSingleton<HotkeyManager>()
+            .AddSingleton<IImageLoader, ImageLoader>()
+            .AddSingleton<IStringMatcher, StringMatcher>()
+            .AddSingleton<INotificationAPI, Notification>()
+            .AddSingleton<IClipboardAPI, ClipboardService>()
+            .AddSingleton<PluginStorageService>()
+            .AddSingleton<IStorageAPI>(sp => sp.GetRequiredService<PluginStorageService>())
+            .AddSingleton<PluginManager>()
+            .AddSingleton<IPluginAPI>(sp => sp.GetRequiredService<PluginManager>())
+            .AddSingleton<IHotkeyAPI, HotkeyAPIService>()
+            .AddSingleton<IInputCaptureAPI, AdminHelperInputCaptureService>()
+            .AddSingleton<ILauncherAPI, LauncherService>()
+            .AddSingleton<PluginContextServices>()
 
-                // Settings
-                .AddTransient<SettingWindow>()
-                .AddTransient<SettingViewModel>()
-                .AddTransient<SettingsGeneralViewModel>()
-                .AddTransient<SettingsThemeViewModel>()
-                .AddTransient<SettingsPluginsViewModel>()
-                .AddTransient<SettingsHotkeyViewModel>()
-                .AddTransient<SettingsAboutViewModel>()
-            ).Build();
+            // Main Window
+            .AddSingleton<MainWindow>()
+            .AddSingleton<MainViewModel>()
 
+            // Settings
+            .AddTransient<SettingWindow>()
+            .AddTransient<SettingViewModel>()
+            .AddTransient<SettingsGeneralViewModel>()
+            .AddTransient<SettingsThemeViewModel>()
+            .AddTransient<SettingsPluginsViewModel>()
+            .AddTransient<SettingsHotkeyViewModel>()
+            .AddTransient<SettingsAboutViewModel>();
+
+        IHost host = builder.Build();
         Ioc.Default.ConfigureServices(host.Services);
         return host;
     }

@@ -140,6 +140,17 @@ public class LogFileManagerTests
         Assert.Contains("System.InvalidOperationException: boom", contents);
     }
 
+    [Fact]
+    public void ConfigureZLoggerOptions_UsesDropModeWithBoundedBuffer()
+    {
+        ZLogger.ZLoggerOptions options = new();
+
+        LogFileManager.ConfigureZLoggerOptions(options);
+
+        Assert.Equal(ZLogger.BackgroundBufferFullMode.Drop, options.FullMode);
+        Assert.Equal(LogFileManager.DefaultBackgroundBufferCapacity, options.BackgroundBufferCapacity);
+    }
+
     private static string CreateFileWithWriteTime(string path, DateTime utcTime)
     {
         File.WriteAllText(path, "log");
