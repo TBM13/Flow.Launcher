@@ -18,7 +18,7 @@ public static class PluginMetadataDefinition
     public static readonly PluginMetadata Metadata = new()
     {
         ID = "155bb045-dd1f-463b-ae2e-e8f1c1f0225f",
-        ActionKeywords = [],
+        ActionKeywords = ["exp"],
         GlobalQueryEnabled = true,
         Name = "Explorer",
         Description = "Explore and manage files and folders",

@@ -6,18 +6,43 @@ using Flow.Launcher.PluginSDK.Plugins;
 
 namespace Flow.Launcher.Plugin.Explorer.Search;
 
-public class SearchManager(ResultManager resultManager, PluginInitContext context)
+public class SearchManager
 {
-    private readonly ResultManager _resultManager = resultManager;
-    private readonly PluginInitContext _context = context;
+    private readonly ResultManager _resultManager;
+    private readonly PluginInitContext _context;
+    private readonly Func<IEnumerable<DriveEntry>> _driveProvider;
+
+    public SearchManager(ResultManager resultManager, PluginInitContext context)
+        : this(resultManager, context, ResultManager.GetDrives)
+    {
+    }
+
+    internal SearchManager(
+        ResultManager resultManager,
+        PluginInitContext context,
+        Func<IEnumerable<DriveEntry>> driveProvider)
+    {
+        _resultManager = resultManager;
+        _context = context;
+        _driveProvider = driveProvider;
+    }
 
     internal async IAsyncEnumerable<Result> SearchAsync(
         Query query,
         [EnumeratorCancellation] CancellationToken token)
     {
         string querySearch = query.Search;
-        if (string.IsNullOrEmpty(querySearch))
+        bool hasActionKeyword = query.ActionKeyword.Length > 0;
+
+        if (string.IsNullOrWhiteSpace(querySearch))
+        {
+            if (hasActionKeyword)
+            {
+                foreach (Result drive in SearchDrives(searchTerm: null, token))
+                    yield return drive;
+            }
             yield break;
+        }
 
         if (querySearch == "~")
         {
@@ -40,7 +65,14 @@ public class SearchManager(ResultManager resultManager, PluginInitContext contex
         bool isTilde = IsTildePath(querySearch);
         bool hasEnvVar = EnvironmentVariables.HasEnvironmentVar(querySearch);
         if (!isTilde && !hasEnvVar && !Path.IsPathFullyQualified(querySearch))
+        {
+            if (hasActionKeyword)
+            {
+                foreach (Result drive in SearchDrives(querySearch, token))
+                    yield return drive;
+            }
             yield break;
+        }
 
         string path = isTilde ? ExpandTildePath(querySearch) : querySearch;
 
@@ -83,6 +115,29 @@ public class SearchManager(ResultManager resultManager, PluginInitContext contex
         {
             token.ThrowIfCancellationRequested();
             yield return _resultManager.CreateResult(directory, isRecursive, addSelectedCount: !isBrowse);
+        }
+    }
+
+    private IEnumerable<Result> SearchDrives(string? searchTerm, CancellationToken token)
+    {
+        bool isBrowse = string.IsNullOrWhiteSpace(searchTerm);
+
+        foreach (DriveEntry drive in _driveProvider())
+        {
+            token.ThrowIfCancellationRequested();
+
+            if (isBrowse)
+            {
+                yield return _resultManager.CreateDriveResult(drive, score: 0, addSelectedCount: false);
+                continue;
+            }
+
+            ReadOnlySpan<char> driveLetter = drive.Path.AsSpan().TrimEnd(Path.DirectorySeparatorChar);
+            int score = _context.StringMatcher.FuzzySearchBest(searchTerm, drive.Title, driveLetter);
+            if (score > 0)
+            {
+                yield return _resultManager.CreateDriveResult(drive, score: score, addSelectedCount: true);
+            }
         }
     }
 

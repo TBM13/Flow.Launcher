@@ -414,38 +414,116 @@ public class ResultManager(Settings settings, PluginInitContext context)
     }
 
     internal Result CreateDriveSpaceDisplayResult(string path, int score = 500)
+        => CreateDriveResult(GetDriveEntry(path), score, addSelectedCount: false);
+
+    internal Result CreateDriveResult(DriveEntry drive, int score = 0, bool addSelectedCount = false)
     {
-        string subtitle = string.Empty;
+        return new Result
+        {
+            Title = drive.Title,
+            SubTitle = drive.SubTitle,
+            AutocompleteText = GetAutoCompleteText(drive.Path, ResultType.Volume),
+            CopyText = drive.Path,
+            IconOrGlyph = drive.Path,
+            Score = score,
+            AddSelectedCount = addSelectedCount,
+            Action = _ =>
+            {
+                OpenFolder(drive.Path);
+                return true;
+            },
+            ToolTip = drive.Path,
+            ContextData = new SearchResult { Type = ResultType.Volume, FullPath = drive.Path }
+        };
+    }
+
+    internal static IEnumerable<DriveEntry> GetDrives()
+    {
+        DriveInfo[] drives;
         try
         {
-            DriveInfo drv = new(path);
-            if (drv.IsReady)
+            drives = DriveInfo.GetDrives();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            yield break;
+        }
+
+        foreach (DriveInfo drive in drives)
+            yield return CreateDriveEntry(drive);
+    }
+
+    private static DriveEntry GetDriveEntry(string path)
+    {
+        string normalizedPath = NormalizeDrivePath(path);
+        try
+        {
+            return CreateDriveEntry(new DriveInfo(normalizedPath));
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or DriveNotFoundException)
+        {
+            string title = FormatDriveTitle(normalizedPath, volumeLabel: null, TryGetShellDisplayName(normalizedPath));
+            return new DriveEntry(normalizedPath, title, string.Empty);
+        }
+    }
+
+    private static DriveEntry CreateDriveEntry(DriveInfo drive)
+    {
+        string path = NormalizeDrivePath(drive.Name);
+        string? volumeLabel = null;
+        string subtitle = string.Empty;
+
+        try
+        {
+            if (drive.IsReady)
             {
-                var freespace = ToReadableSize(drv.AvailableFreeSpace);
-                var totalspace = ToReadableSize(drv.TotalSize);
-                subtitle = $"{freespace} free of {totalspace}";
+                volumeLabel = drive.VolumeLabel;
+                string freeSpace = ToReadableSize(drive.AvailableFreeSpace);
+                string totalSpace = ToReadableSize(drive.TotalSize);
+                subtitle = $"{freeSpace} free of {totalSpace}";
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DriveNotFoundException)
         {
         }
 
-        return new Result
+        string title = FormatDriveTitle(path, volumeLabel, TryGetShellDisplayName(path));
+        return new DriveEntry(path, title, subtitle);
+    }
+
+    private static string NormalizeDrivePath(string path)
+    {
+        string upper = path.ToUpperInvariant();
+        return upper.EndsWith(Path.DirectorySeparatorChar)
+            ? upper
+            : upper + Path.DirectorySeparatorChar;
+    }
+
+    private static string? TryGetShellDisplayName(string path)
+    {
+        try
         {
-            Title = path.ToUpperInvariant(),
-            SubTitle = subtitle,
-            AutocompleteText = GetAutoCompleteText(path, ResultType.Volume),
-            IconOrGlyph = path,
-            Score = score,
-            AddSelectedCount = false,
-            Action = _ =>
-            {
-                OpenFolder(path);
-                return true;
-            },
-            ToolTip = path,
-            ContextData = new SearchResult { Type = ResultType.Volume, FullPath = path }
-        };
+            return ShellHelper.GetDisplayName(path);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    internal static string FormatDriveTitle(string drivePath, string? volumeLabel, string? shellDisplayName = null)
+    {
+        if (!string.IsNullOrWhiteSpace(shellDisplayName))
+            return shellDisplayName;
+
+        string normalizedPath = NormalizeDrivePath(drivePath);
+        if (!string.IsNullOrWhiteSpace(volumeLabel))
+        {
+            string driveLetter = normalizedPath.TrimEnd(Path.DirectorySeparatorChar, Constants.UnixDirectorySeparator);
+            return $"{volumeLabel} ({driveLetter})";
+        }
+
+        return normalizedPath;
     }
 
     internal static string ToReadableSize(long bytes)

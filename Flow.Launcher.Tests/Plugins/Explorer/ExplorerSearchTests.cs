@@ -619,4 +619,166 @@ public sealed class ExplorerSearchTests : IDisposable
             }
         });
     }
+
+    [Fact]
+    public void PluginMetadata_HasDefaultActionKeywordAndGlobalQueryEnabled()
+    {
+        Assert.True(Plugin.Explorer.PluginMetadataDefinition.Metadata.GlobalQueryEnabled);
+        Assert.Equal(["exp"], Plugin.Explorer.PluginMetadataDefinition.Metadata.ActionKeywords);
+    }
+
+    [Theory]
+    [InlineData(@"C:\", "OS", "OS (C:)", "OS (C:)")]
+    [InlineData(@"C:\", null, "Local Disk (C:)", "Local Disk (C:)")]
+    [InlineData(@"d:\", "Games", null, "Games (D:)")]
+    [InlineData(@"e:", "", null, @"E:\")]
+    [InlineData(@"f:\", null, "   ", @"F:\")]
+    public void FormatDriveTitle_PrefersShellDisplayNameThenVolumeLabelThenPath(
+        string path, string? volumeLabel, string? shellDisplayName, string expected)
+    {
+        Assert.Equal(expected, ResultManager.FormatDriveTitle(path, volumeLabel, shellDisplayName));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task SearchAsync_ActionKeywordWithEmptySearch_ListsAllDrives(string search)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        DriveEntry[] drives =
+        [
+            new(@"C:\", "Local Disk (C:)", "120.00 GB free of 500.00 GB"),
+            new(@"D:\", "Games (D:)", "400.00 GB free of 1.00 TB"),
+            new(@"E:\", "DVD RW Drive (E:)", string.Empty)
+        ];
+
+        var context = TestFactory.CreateInitContext();
+        var searchManager = new SearchManager(
+            new ResultManager(new Plugin.Explorer.Settings(), context),
+            context,
+            () => drives);
+
+        Query query = TestFactory.CreateQuery(search, actionKeyword: "exp");
+        List<Result> results = await searchManager.SearchAsync(query, ct).ToListAsync(ct);
+
+        Assert.Equal(3, results.Count);
+        Assert.Equal(["Local Disk (C:)", "Games (D:)", "DVD RW Drive (E:)"], results.Select(static r => r.Title));
+        Assert.Equal(["120.00 GB free of 500.00 GB", "400.00 GB free of 1.00 TB", string.Empty], results.Select(static r => r.SubTitle));
+        Assert.Equal([@"C:\", @"D:\", @"E:\"], results.Select(static r => r.CopyText));
+        Assert.Equal([@"C:\", @"D:\", @"E:\"], results.Select(static r => r.IconOrGlyph));
+        Assert.All(results, r =>
+        {
+            Assert.Equal(0, r.Score);
+            Assert.False(r.AddSelectedCount);
+            Assert.Equal((true, r.CopyText), r.AutocompleteText);
+            SearchResult contextData = Assert.IsType<SearchResult>(r.ContextData);
+            Assert.Equal(ResultType.Volume, contextData.Type);
+            Assert.Equal(r.CopyText, contextData.FullPath);
+        });
+    }
+
+    [Fact]
+    public async Task SearchAsync_ActionKeywordWithSearchTerm_FiltersDrivesByTitleAndLetter()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        DriveEntry[] drives =
+        [
+            new(@"C:\", "Local Disk (C:)", "120.00 GB free of 500.00 GB"),
+            new(@"D:\", "Code (D:)", "400.00 GB free of 1.00 TB"),
+            new(@"F:\", "Games (F:)", "200.00 GB free of 1.00 TB")
+        ];
+
+        var context = TestFactory.CreateInitContext();
+        var searchManager = new SearchManager(
+            new ResultManager(new Plugin.Explorer.Settings(), context),
+            context,
+            () => drives);
+
+        // Drive letter prefix ranks C:\ highest even when another drive label starts with 'C'
+        List<Result> letterResults = await searchManager
+            .SearchAsync(TestFactory.CreateQuery("c", actionKeyword: "exp"), ct)
+            .ToListAsync(ct);
+        Result topC = letterResults.OrderByDescending(static r => r.Score).First();
+        Assert.Equal("Local Disk (C:)", topC.Title);
+        Assert.All(letterResults, r =>
+        {
+            Assert.True(r.Score > 0);
+            Assert.True(r.AddSelectedCount);
+        });
+
+        // Drive letter with colon matches only that drive
+        List<Result> colonResults = await searchManager
+            .SearchAsync(TestFactory.CreateQuery("f:", actionKeyword: "exp"), ct)
+            .ToListAsync(ct);
+        Result fDrive = Assert.Single(colonResults);
+        Assert.Equal("Games (F:)", fDrive.Title);
+        Assert.Equal((true, @"F:\"), fDrive.AutocompleteText);
+
+        // Volume label match
+        List<Result> labelResults = await searchManager
+            .SearchAsync(TestFactory.CreateQuery("games", actionKeyword: "exp"), ct)
+            .ToListAsync(ct);
+        Assert.Equal("Games (F:)", Assert.Single(labelResults).Title);
+
+        // Bare backslash does not spuriously match drives
+        List<Result> slashResults = await searchManager
+            .SearchAsync(TestFactory.CreateQuery(@"\", actionKeyword: "exp"), ct)
+            .ToListAsync(ct);
+        Assert.Empty(slashResults);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("c")]
+    [InlineData("games")]
+    public async Task SearchAsync_GlobalQuery_DoesNotListOrFilterDrives(string search)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        DriveEntry[] drives = [new(@"C:\", "Local Disk (C:)", "120.00 GB free of 500.00 GB")];
+
+        var context = TestFactory.CreateInitContext();
+        var searchManager = new SearchManager(
+            new ResultManager(new Plugin.Explorer.Settings(), context),
+            context,
+            () => drives);
+
+        List<Result> results = await searchManager
+            .SearchAsync(TestFactory.CreateQuery(search, actionKeyword: string.Empty), ct)
+            .ToListAsync(ct);
+
+        Assert.Empty(results);
+    }
+
+    [Fact]
+    public async Task SearchAsync_ActionKeywordWithFullDirectoryPath_BrowsesDirectoryNormally()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        DriveEntry[] drives = [new(@"C:\", "Local Disk (C:)", "120.00 GB free of 500.00 GB")];
+
+        var context = TestFactory.CreateInitContext();
+        var searchManager = new SearchManager(
+            new ResultManager(new Plugin.Explorer.Settings(), context),
+            context,
+            () => drives);
+
+        Query query = TestFactory.CreateQuery(_rootDir + Path.DirectorySeparatorChar, actionKeyword: "exp");
+        List<Result> results = await searchManager.SearchAsync(query, ct).ToListAsync(ct);
+
+        Assert.Equal("Open in Default File Manager", results[0].Title);
+        Assert.Contains(results, r => r.Title == "Documents");
+        Assert.Contains(results, r => r.Title == "readme.md");
+    }
+
+    [Fact]
+    public void GetDrives_ReturnsRealSystemDrivesWithDisplayNames()
+    {
+        List<DriveEntry> drives = [.. ResultManager.GetDrives()];
+
+        Assert.NotEmpty(drives);
+        string systemRoot = Path.GetPathRoot(Environment.SystemDirectory)!.ToUpperInvariant();
+        DriveEntry systemDrive = Assert.Single(drives, d => d.Path == systemRoot);
+        Assert.False(string.IsNullOrWhiteSpace(systemDrive.Title));
+        Assert.Contains(systemRoot.TrimEnd('\\'), systemDrive.Title, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("free of", systemDrive.SubTitle, StringComparison.Ordinal);
+    }
 }

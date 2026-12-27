@@ -13,3 +13,8 @@ public readonly record struct SearchResult
     public ResultType Type { get; init; }
     public int Score { get; init; }
 }
+
+internal readonly record struct DriveEntry(
+    string Path,
+    string Title,
+    string SubTitle);
