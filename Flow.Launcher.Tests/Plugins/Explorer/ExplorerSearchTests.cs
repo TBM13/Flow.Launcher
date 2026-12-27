@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows.Input;
 using Flow.Launcher.Core.Text;
+using Flow.Launcher.Interop.Files;
 using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.Plugin.Explorer;
 using Flow.Launcher.Plugin.Explorer.Search;
@@ -406,10 +407,29 @@ public sealed class ExplorerSearchTests : IDisposable
         });
     }
 
+    [Theory]
+    [InlineData(".exe", true)]
+    [InlineData(".EXE", true)]
+    [InlineData(".bat", true)]
+    [InlineData(".cmd", true)]
+    [InlineData(".msc", true)]
+    [InlineData(".cpl", true)]
+    [InlineData(".lnk", true)]
+    [InlineData(".txt", false)]
+    [InlineData(".mp4", false)]
+    [InlineData("exe", false)]
+    [InlineData("", false)]
+    public void FileHelper_CanRunAsAdministrator_MatchesOnlyRunAsCapableExtensions(string ext, bool expected)
+    {
+        Assert.Equal(expected, FileHelper.CanRunAsAdministrator(ext));
+    }
+
     [Fact]
-    public void ResolveShellInputGestureText_MapsOpenAndCopyVerbsLanguageIndependently()
+    public void ResolveShellInputGestureText_MapsOpenCopyCopyAsPathAndRunAsVerbsLanguageIndependently()
     {
         FakeHotkeyAPI hotkeys = new();
+        hotkeys.AssignedHotkeys[CoreHotkeyIds.CopyAlternativeId] = new Hotkey(Key.C, ModifierKeys.Control | ModifierKeys.Shift);
+        hotkeys.AssignedHotkeys[Plugin.Explorer.Main.RunAsAdministratorHotkeyId] = new Hotkey(Key.Return, ModifierKeys.Control | ModifierKeys.Shift);
         var context = TestFactory.CreateInitContext(hotkeys: hotkeys);
         var resultManager = new ResultManager(new Plugin.Explorer.Settings(), context);
 
@@ -417,9 +437,28 @@ public sealed class ExplorerSearchTests : IDisposable
         Assert.Equal("Enter", resultManager.ResolveShellInputGestureText("OPEN", null));
         Assert.Equal("Ctrl+C", resultManager.ResolveShellInputGestureText("copy", null));
         Assert.Equal("Ctrl+C", resultManager.ResolveShellInputGestureText("COPY", null));
+        Assert.Equal("Ctrl+Shift+C", resultManager.ResolveShellInputGestureText("copyaspath", null));
+        Assert.Equal("Ctrl+Shift+C", resultManager.ResolveShellInputGestureText("COPYASPATH", null));
+        Assert.Equal("Ctrl+Shift+Enter", resultManager.ResolveShellInputGestureText("runas", null, canRunAsAdmin: true));
+        Assert.Equal("Ctrl+Shift+Enter", resultManager.ResolveShellInputGestureText("RUNAS", null, canRunAsAdmin: true));
+        Assert.Null(resultManager.ResolveShellInputGestureText("runas", null, canRunAsAdmin: false));
         Assert.Equal("Del", resultManager.ResolveShellInputGestureText("delete", "Del"));
         Assert.Null(resultManager.ResolveShellInputGestureText("properties", null));
         Assert.Null(resultManager.ResolveShellInputGestureText(null, null));
+
+        // Rebinding or clearing CopyAlternative and RunAsAdministrator updates or falls back cleanly
+        hotkeys.AssignedHotkeys[CoreHotkeyIds.CopyAlternativeId] = new Hotkey(Key.P, ModifierKeys.Alt);
+        Assert.Equal("Alt+P", resultManager.ResolveShellInputGestureText("copyaspath", null));
+
+        hotkeys.AssignedHotkeys.Remove(CoreHotkeyIds.CopyAlternativeId);
+        Assert.Null(resultManager.ResolveShellInputGestureText("copyaspath", null));
+        Assert.Equal("Fallback", resultManager.ResolveShellInputGestureText("copyaspath", "Fallback"));
+
+        hotkeys.AssignedHotkeys[Plugin.Explorer.Main.RunAsAdministratorHotkeyId] = new Hotkey(Key.A, ModifierKeys.Alt);
+        Assert.Equal("Alt+A", resultManager.ResolveShellInputGestureText("runas", null, canRunAsAdmin: true));
+
+        hotkeys.AssignedHotkeys.Remove(Plugin.Explorer.Main.RunAsAdministratorHotkeyId);
+        Assert.Null(resultManager.ResolveShellInputGestureText("runas", null, canRunAsAdmin: true));
 
         // Built-in Enter remains the displayed primary gesture even when an extra OpenResult shortcut is configured
         hotkeys.AssignedHotkeys[CoreHotkeyIds.OpenResultId] = new Hotkey(Key.O, ModifierKeys.Control);
@@ -427,24 +466,41 @@ public sealed class ExplorerSearchTests : IDisposable
     }
 
     [Fact]
-    public void LoadShellContextMenu_AssignsFlowHotkeysToOpenAndCopyItems()
+    public void LoadShellContextMenu_AssignsFlowHotkeysToOpenCopyCopyAsPathAndRunAsItems()
     {
         string testFile = Path.Combine(_rootDir, "readme.md");
+        string testBat = Path.Combine(_rootDir, "tool.bat");
+        File.WriteAllText(testBat, "@echo off");
+
         FakeHotkeyAPI hotkeys = new();
         hotkeys.AssignedHotkeys[CoreHotkeyIds.OpenResultId] = new Hotkey(Key.Return);
+        hotkeys.AssignedHotkeys[CoreHotkeyIds.CopyAlternativeId] = new Hotkey(Key.C, ModifierKeys.Control | ModifierKeys.Shift);
+        hotkeys.AssignedHotkeys[Plugin.Explorer.Main.RunAsAdministratorHotkeyId] = new Hotkey(Key.Return, ModifierKeys.Control | ModifierKeys.Shift);
         var context = TestFactory.CreateInitContext(hotkeys: hotkeys);
         var resultManager = new ResultManager(new Plugin.Explorer.Settings(), context);
 
         StaThreadHelper.Run(() =>
         {
             IEnumerable<ContextMenuItem> raw = resultManager.LoadShellContextMenu(
-                testFile, new ActionContext { ResultPosition = default });
+                testFile, new ActionContext { ResultPosition = default, ShowExtendedContextMenu = true });
 
-            using IDisposable? owner = raw as IDisposable;
-            List<ContextMenuItem> items = [.. raw];
+            using (raw as IDisposable)
+            {
+                List<ContextMenuItem> items = [.. raw];
+                Assert.Contains(items, i => i.InputGestureText == "Enter");
+                Assert.Contains(items, i => i.InputGestureText == "Ctrl+C");
+                Assert.Contains(items, i => i.InputGestureText == "Ctrl+Shift+C");
+                Assert.DoesNotContain(items, i => i.InputGestureText == "Ctrl+Shift+Enter");
+            }
 
-            Assert.Contains(items, i => i.InputGestureText == "Enter");
-            Assert.Contains(items, i => i.InputGestureText == "Ctrl+C");
+            IEnumerable<ContextMenuItem> batRaw = resultManager.LoadShellContextMenu(
+                testBat, new ActionContext { ResultPosition = default, ShowExtendedContextMenu = false });
+
+            using (batRaw as IDisposable)
+            {
+                List<ContextMenuItem> batItems = [.. batRaw];
+                Assert.Contains(batItems, i => i.InputGestureText == "Ctrl+Shift+Enter");
+            }
         });
     }
 

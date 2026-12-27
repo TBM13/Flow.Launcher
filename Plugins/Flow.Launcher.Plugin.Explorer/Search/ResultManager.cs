@@ -110,6 +110,7 @@ public class ResultManager(Settings settings, PluginInitContext context)
                     session,
                     session.Items,
                     isTopLevel: true,
+                    canRunAsAdmin: FileHelper.CanRunAsAdministrator(Path.GetExtension(path.AsSpan())),
                     customizableItems: customizableItems);
 
                 if (customizableItems is { Count: > 0 })
@@ -154,6 +155,7 @@ public class ResultManager(Settings settings, PluginInitContext context)
         ShellContextMenuSession session,
         IReadOnlyList<ShellMenuItem> shellItems,
         bool isTopLevel,
+        bool canRunAsAdmin = false,
         List<CustomizableShellItem>? customizableItems = null)
     {
         bool hasHiddenItems = isTopLevel && _settings.HiddenContextMenuItems.Count > 0;
@@ -225,7 +227,7 @@ public class ResultManager(Settings settings, PluginInitContext context)
             else
             {
                 uint cmdId = item.CommandId;
-                string? gestureText = ResolveShellInputGestureText(verb, item.InputGestureText);
+                string? gestureText = ResolveShellInputGestureText(verb, item.InputGestureText, canRunAsAdmin);
 
                 mapped.Add(new ContextMenuItem
                 {
@@ -310,13 +312,28 @@ public class ResultManager(Settings settings, PluginInitContext context)
         return isNowHidden;
     }
 
-    internal string? ResolveShellInputGestureText(string? canonicalVerb, string? existingGestureText)
+    internal string? ResolveShellInputGestureText(
+        string? canonicalVerb,
+        string? existingGestureText,
+        bool canRunAsAdmin = false)
     {
         if (string.Equals(canonicalVerb, "open", StringComparison.OrdinalIgnoreCase))
             return NavigationHotkeys.GetPrimaryHotkey(NavigationAction.Confirm).ToDisplayString();
 
         if (string.Equals(canonicalVerb, "copy", StringComparison.OrdinalIgnoreCase))
             return CopyGestureText;
+
+        if (string.Equals(canonicalVerb, "copyaspath", StringComparison.OrdinalIgnoreCase))
+        {
+            Hotkey copyAsPlainTextHotkey = _context.Hotkeys.GetHotkey(CoreHotkeyIds.CopyAlternativeId);
+            return copyAsPlainTextHotkey.IsValid ? copyAsPlainTextHotkey.ToDisplayString() : existingGestureText;
+        }
+
+        if (canRunAsAdmin && string.Equals(canonicalVerb, "runas", StringComparison.OrdinalIgnoreCase))
+        {
+            Hotkey runAsAdminHotkey = _context.Hotkeys.GetHotkey(Main.RunAsAdministratorHotkeyId);
+            return runAsAdminHotkey.IsValid ? runAsAdminHotkey.ToDisplayString() : existingGestureText;
+        }
 
         return existingGestureText;
     }

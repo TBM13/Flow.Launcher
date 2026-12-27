@@ -30,6 +30,21 @@ public static class FileHelper
     };
 
     /// <summary>
+    /// Checks whether the given extension supports running as administrator via the shell <c>runas</c> verb.
+    /// </summary>
+    /// <param name="ext">The file extension with the leading dot.</param>
+    public static bool CanRunAsAdministrator(ReadOnlySpan<char> ext) => ext switch
+    {
+        ['.', 'e' or 'E', 'x' or 'X', 'e' or 'E'] => true, // exe
+        ['.', 'b' or 'B', 'a' or 'A', 't' or 'T'] => true, // bat
+        ['.', 'c' or 'C', 'm' or 'M', 'd' or 'D'] => true, // cmd
+        ['.', 'm' or 'M', 's' or 'S', 'c' or 'C'] => true, // msc
+        ['.', 'c' or 'C', 'p' or 'P', 'l' or 'L'] => true, // cpl
+        ['.', 'l' or 'L', 'n' or 'N', 'k' or 'K'] => true, // lnk
+        _ => false,
+    };
+
+    /// <summary>
     /// Attempts to get the attributes of the file or directory at the given path.
     /// </summary>
     /// <remarks>

@@ -1,6 +1,7 @@
 ﻿using System.IO;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Flow.Launcher.Interop.Files;
 using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.Plugin.Explorer.Search;
 using Flow.Launcher.Plugin.Explorer.ViewModels;
@@ -31,6 +32,8 @@ public static class PluginMetadataDefinition
 
 public class Main : ISettingProvider, IPlugin, IContextMenu, IMagicQueryProvider, IHotkeysProvider
 {
+    internal static string RunAsAdministratorHotkeyId { get; } = $"{PluginMetadataDefinition.Metadata.ID}.RunAsAdministrator";
+
     private SettingsViewModel _viewModel = null!;
     private ResultManager _resultManager = null!;
     private SearchManager _searchManager = null!;
@@ -76,11 +79,12 @@ public class Main : ISettingProvider, IPlugin, IContextMenu, IMagicQueryProvider
 
         yield return new ResultHotkeyInfo
         {
-            Id = $"{pluginId}.RunAsAdministrator",
+            Id = RunAsAdministratorHotkeyId,
             Name = "Run as administrator",
-            Description = "Opens the selected file with administrator privileges.",
+            Description = "Opens the selected executable, script, or shortcut with administrator privileges.",
             DefaultHotkey = new(Key.Return, ModifierKeys.Control | ModifierKeys.Shift),
-            CanExecute = static r => r.ContextData is SearchResult { Type: ResultType.File },
+            CanExecute = static r => r.ContextData is SearchResult { Type: ResultType.File, FullPath: var path }
+                && FileHelper.CanRunAsAdministrator(Path.GetExtension(path.AsSpan())),
             OnHotkeyTriggered = (r, _) =>
             {
                 if (r.ContextData is SearchResult sr)
