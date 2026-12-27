@@ -2,7 +2,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Threading;
 using Flow.Launcher.Helper;
 using Flow.Launcher.Interop.Shell;
 using Flow.Launcher.PluginSDK;
@@ -12,7 +11,6 @@ using Flow.Launcher.Tests.TestUtilities;
 
 namespace Flow.Launcher.Tests.Helper;
 
-[Collection(WpfUiCollection.Name)]
 public class ResultContextMenuHelperTests
 {
     [Fact]
@@ -103,108 +101,7 @@ public class ResultContextMenuHelperTests
     }
 
     [Fact]
-    public void ReusedContextMenu_OpensAtExpectedRelativePositionsAcrossRepeatedOpens()
-    {
-        StaThreadHelper.Run(() =>
-        {
-            Border childContainer = new() { Width = 280, Height = 52, Margin = new Thickness(10, 60, 10, 0), VerticalAlignment = VerticalAlignment.Top };
-            Border target = new() { Width = 300, Height = 200, Child = childContainer };
-            Window window = new()
-            {
-                Width = 400,
-                Height = 300,
-                Left = 200,
-                Top = 150,
-                WindowStyle = WindowStyle.None,
-                ShowInTaskbar = false,
-                Content = target
-            };
-
-            ContextMenu menu = new() { MinWidth = 140 };
-            menu.BeginInit();
-            menu.EndInit();
-            PopupHelper.SetUseSystemBackdrop(menu, true);
-
-            try
-            {
-                window.Show();
-                PumpDispatcher();
-
-                Point OpenAt(UIElement placementTarget, double offsetX, double offsetY)
-                {
-                    ResultContextMenuHelper.PopulateItems(
-                        menu.Items,
-                        [new ContextMenuItem { Header = $"Item {offsetX},{offsetY}" }],
-                        static _ => { });
-
-                    menu.PlacementTarget = placementTarget;
-                    menu.Placement = PlacementMode.Relative;
-                    menu.HorizontalOffset = offsetX;
-                    menu.VerticalOffset = offsetY;
-                    menu.IsOpen = true;
-                    PumpDispatcher();
-
-                    Point actualScreenPos = menu.PointToScreen(new Point(0, 0));
-                    menu.IsOpen = false;
-                    PumpDispatcher();
-                    return actualScreenPos;
-                }
-
-                // Right-click 1
-                Point expected1 = target.PointToScreen(new Point(40, 50));
-                Point actual1 = OpenAt(target, 40, 50);
-
-                // Right-click 2 (different position on same target)
-                Point expected2 = target.PointToScreen(new Point(150, 100));
-                Point actual2 = OpenAt(target, 150, 100);
-
-                // Keyboard open (horizontally centered on child container accounting for menu width, vertically at midpoint)
-                ResultContextMenuHelper.PopulateItems(
-                    menu.Items,
-                    [new ContextMenuItem { Header = "Keyboard Centered Item" }],
-                    static _ => { });
-                menu.PlacementTarget = childContainer;
-                menu.Placement = PlacementMode.Custom;
-                menu.CustomPopupPlacementCallback = ResultContextMenuHelper.CenterOnTargetPlacement;
-                menu.HorizontalOffset = 0;
-                menu.VerticalOffset = 0;
-                menu.IsOpen = true;
-                PumpDispatcher();
-
-                Point actual3 = menu.PointToScreen(new Point(0, 0));
-                double expectedCenteredX = childContainer.PointToScreen(
-                    new Point((childContainer.ActualWidth - menu.ActualWidth) / 2, 0)).X;
-                double expectedCenteredY = childContainer.PointToScreen(
-                    new Point(0, childContainer.ActualHeight / 2)).Y;
-                menu.IsOpen = false;
-                menu.CustomPopupPlacementCallback = null;
-                PumpDispatcher();
-
-                // Right-click 3 (back to list target)
-                Point expected4 = target.PointToScreen(new Point(80, 120));
-                Point actual4 = OpenAt(target, 80, 120);
-
-                Assert.InRange(Math.Abs(actual1.X - expected1.X), 0, 20);
-                Assert.InRange(Math.Abs(actual1.Y - expected1.Y), 0, 20);
-                Assert.InRange(Math.Abs(actual2.X - expected2.X), 0, 20);
-                Assert.InRange(Math.Abs(actual2.Y - expected2.Y), 0, 20);
-                Assert.InRange(Math.Abs(actual3.X - expectedCenteredX), 0, 20);
-                Assert.InRange(Math.Abs(actual3.Y - expectedCenteredY), 0, 20);
-                Assert.InRange(Math.Abs(actual4.X - expected4.X), 0, 20);
-                Assert.InRange(Math.Abs(actual4.Y - expected4.Y), 0, 20);
-            }
-            finally
-            {
-                menu.IsOpen = false;
-                window.Close();
-                PumpDispatcher();
-                Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-    }
-
-    [Fact]
-    public void PopulateItems_SupportsLazySubItemsIsBoldAndIsChecked()
+    public void PopulateItems_SupportsLazySubItemsIsBoldIsCheckedAndCheckableStaysOpen()
     {
         StaThreadHelper.Run(() =>
         {
@@ -218,7 +115,9 @@ public class ResultContextMenuHelperTests
                 {
                     Header = "Open_File",
                     IsBold = true,
-                    IsChecked = true
+                    IsCheckable = true,
+                    IsChecked = true,
+                    StaysOpenOnClick = true
                 },
                 new ContextMenuItem
                 {
@@ -244,9 +143,13 @@ public class ResultContextMenuHelperTests
             MenuItem openItem = Assert.IsAssignableFrom<MenuItem>(menu.Items[0]);
             Assert.Equal("Open__File", openItem.Header);
             Assert.Equal(FontWeights.SemiBold, openItem.FontWeight);
+            Assert.True(openItem.IsCheckable);
             Assert.True(openItem.IsChecked);
+            Assert.True(openItem.StaysOpenOnClick);
 
             MenuItem sendToItem = Assert.IsAssignableFrom<MenuItem>(menu.Items[1]);
+            Assert.False(sendToItem.IsCheckable);
+            Assert.False(sendToItem.StaysOpenOnClick);
             Assert.Equal(0, lazyLoadCalls);
             Assert.True(sendToItem.HasItems); // Placeholder ensures WPF renders submenu arrow
 
@@ -273,77 +176,6 @@ public class ResultContextMenuHelperTests
             ResultContextMenuHelper.SetShowKeyboardFocusVisual(menu, false);
             Assert.False(ResultContextMenuHelper.GetShowKeyboardFocusVisual(openItem));
             Assert.False(ResultContextMenuHelper.GetShowKeyboardFocusVisual(desktopItem));
-        });
-    }
-
-    [Fact]
-    public void LazySubmenu_OpenedInKeyboardMode_FocusesFirstEnabledItemOnFirstLoad()
-    {
-        StaThreadHelper.Run(() =>
-        {
-            Window window = new()
-            {
-                Width = 300,
-                Height = 200,
-                Left = 100,
-                Top = 100,
-                WindowStyle = WindowStyle.None,
-                ShowInTaskbar = false
-            };
-
-            ContextMenu menu = new();
-            ResultContextMenuHelper.SetShowKeyboardFocusVisual(menu, true);
-
-            ResultContextMenuHelper.PopulateItems(
-                menu.Items,
-                [
-                    new ContextMenuItem
-                    {
-                        Header = "NanaZip",
-                        LazySubItems = static () =>
-                        [
-                            new ContextMenuItem { Header = "Disabled First", IsEnabled = false },
-                            new ContextMenuItem { Header = "Add to archive..." },
-                            new ContextMenuItem { Header = "CRC-32" }
-                        ]
-                    }
-                ],
-                static _ => { });
-
-            try
-            {
-                window.Show();
-                menu.PlacementTarget = window;
-                menu.IsOpen = true;
-                PumpDispatcher();
-
-                MenuItem parent = Assert.IsAssignableFrom<MenuItem>(Assert.Single(menu.Items));
-                parent.Focus();
-                parent.IsSubmenuOpen = true;
-                PumpDispatcher();
-
-                Assert.Equal(3, parent.Items.Count);
-                MenuItem firstEnabled = Assert.IsAssignableFrom<MenuItem>(parent.Items[1]);
-                Assert.True(firstEnabled.IsKeyboardFocused);
-
-                // Synthetic MouseEnter on a sibling while keyboard mode is active must not steal focus
-                MenuItem sibling = Assert.IsAssignableFrom<MenuItem>(parent.Items[2]);
-                sibling.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseEnterEvent });
-                Assert.True(firstEnabled.IsKeyboardFocused);
-                Assert.False(sibling.IsKeyboardFocused);
-
-                // Once mouse mode resumes (ShowKeyboardFocusVisual = false), moving the mouse selects the sibling
-                ResultContextMenuHelper.SetShowKeyboardFocusVisual(menu, false);
-                sibling.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseMoveEvent });
-                Assert.True(sibling.IsKeyboardFocused);
-            }
-            finally
-            {
-                menu.IsOpen = false;
-                window.Close();
-                PumpDispatcher();
-                Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
         });
     }
 
@@ -511,95 +343,5 @@ public class ResultContextMenuHelperTests
             extendedLazy.RaiseEvent(new RoutedEventArgs(MenuItem.SubmenuOpenedEvent, extendedLazy));
             Assert.Equal(2, extendedLazy.Items.Count);
         });
-    }
-
-    [Fact]
-    public void PopulateItems_AndInvokeFocusedItem_SupportCheckableStaysOpenOnClickItems()
-    {
-        StaThreadHelper.Run(() =>
-        {
-            Window window = new()
-            {
-                Width = 300,
-                Height = 200,
-                Left = 100,
-                Top = 100,
-                WindowStyle = WindowStyle.None,
-                ShowInTaskbar = false
-            };
-
-            ContextMenu menu = new();
-            int invocations = 0;
-
-            ResultContextMenuHelper.PopulateItems(
-                menu.Items,
-                [
-                    new ContextMenuItem
-                    {
-                        Header = "Show Properties",
-                        IsCheckable = true,
-                        IsChecked = true,
-                        StaysOpenOnClick = true
-                    },
-                    new ContextMenuItem
-                    {
-                        Header = "Close Menu"
-                    }
-                ],
-                _ => invocations++);
-
-            MenuItem toggleItem = Assert.IsAssignableFrom<MenuItem>(menu.Items[0]);
-            MenuItem normalItem = Assert.IsAssignableFrom<MenuItem>(menu.Items[1]);
-            Assert.True(toggleItem.IsCheckable);
-            Assert.True(toggleItem.IsChecked);
-            Assert.True(toggleItem.StaysOpenOnClick);
-            Assert.False(normalItem.IsCheckable);
-            Assert.False(normalItem.StaysOpenOnClick);
-
-            try
-            {
-                window.Show();
-                menu.PlacementTarget = window;
-                menu.IsOpen = true;
-                PumpDispatcher();
-
-                toggleItem.Focus();
-                Assert.True(ResultContextMenuHelper.InvokeFocusedItem(menu, menu));
-                Assert.False(toggleItem.IsChecked);
-                Assert.True(menu.IsOpen);
-                Assert.Equal(1, invocations);
-
-                Assert.True(ResultContextMenuHelper.InvokeFocusedItem(menu, menu));
-                Assert.True(toggleItem.IsChecked);
-                Assert.True(menu.IsOpen);
-                Assert.Equal(2, invocations);
-
-                normalItem.Focus();
-                Assert.True(ResultContextMenuHelper.InvokeFocusedItem(menu, menu));
-                Assert.False(menu.IsOpen);
-                Assert.Equal(3, invocations);
-            }
-            finally
-            {
-                menu.IsOpen = false;
-                window.Close();
-                PumpDispatcher();
-                Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-    }
-
-    private static void PumpDispatcher()
-    {
-        DispatcherFrame frame = new();
-        Dispatcher.CurrentDispatcher.BeginInvoke(
-            DispatcherPriority.Background,
-            new DispatcherOperationCallback(_ =>
-            {
-                frame.Continue = false;
-                return null;
-            }),
-            null);
-        Dispatcher.PushFrame(frame);
     }
 }

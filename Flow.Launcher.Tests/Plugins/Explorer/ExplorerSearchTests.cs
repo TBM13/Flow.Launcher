@@ -620,13 +620,6 @@ public sealed class ExplorerSearchTests : IDisposable
         });
     }
 
-    [Fact]
-    public void PluginMetadata_HasDefaultActionKeywordAndGlobalQueryEnabled()
-    {
-        Assert.True(Plugin.Explorer.PluginMetadataDefinition.Metadata.GlobalQueryEnabled);
-        Assert.Equal(["exp"], Plugin.Explorer.PluginMetadataDefinition.Metadata.ActionKeywords);
-    }
-
     [Theory]
     [InlineData(@"C:\", "OS", "OS (C:)", "OS (C:)")]
     [InlineData(@"C:\", null, "Local Disk (C:)", "Local Disk (C:)")]

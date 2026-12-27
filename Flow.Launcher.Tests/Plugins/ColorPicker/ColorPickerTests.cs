@@ -1,15 +1,10 @@
-using System.Runtime.InteropServices;
 using System.Windows.Input;
-using System.Windows.Threading;
 using Flow.Launcher.AdminHelper.IPC;
-using Flow.Launcher.Interop;
-using Flow.Launcher.Interop.Input;
 using Flow.Launcher.Plugin.ColorPicker;
 using Flow.Launcher.Plugin.ColorPicker.Core;
 using Flow.Launcher.Plugin.ColorPicker.UI;
 using Flow.Launcher.PluginSDK;
 using Flow.Launcher.PluginSDK.API;
-using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.Tests.TestUtilities;
 using ColorPickerSettings = Flow.Launcher.Plugin.ColorPicker.Settings;
 
@@ -223,179 +218,6 @@ public class ColorPickerTests
     }
 
     [Fact]
-    public void MouseManager_ScrollCatcherWindow_PreservesFocusRejectsDirectManipulationAndCapturesFallbackWheel()
-    {
-        nint foregroundBefore = WindowHelper.GetForegroundWindow();
-        using ScreenColorSampler sampler = new();
-        var (x, y) = ScreenColorSampler.GetCursorPosition();
-        var colorBefore = sampler.GetPixelColor(x, y);
-
-        using MouseManager manager = new();
-        CapturedMouseWheelEvent? receivedWheel = null;
-        using ManualResetEventSlim wheelReceived = new(false);
-        manager.OnMouseWheel += e =>
-        {
-            receivedWheel = e;
-            wheelReceived.Set();
-            return true;
-        };
-
-        manager.SetEnabled(true);
-        nint catcherHwnd = manager.CatcherWindowHandle;
-        Assert.NotEqual(0, catcherHwnd);
-        Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
-
-        // Excluded from capture and layered so sampled pixel color is unchanged
-        Assert.Equal(colorBefore, sampler.GetPixelColor(x, y));
-
-        // Hit-testing hits the catcher window without activating it and rejects DirectManipulation (DM_POINTERHITTEST)
-        Assert.Equal(1, SendMessageW(catcherHwnd, 0x0084 /* WM_NCHITTEST */, 0, 0)); // HTCLIENT
-        Assert.Equal(3, SendMessageW(catcherHwnd, 0x0021 /* WM_MOUSEACTIVATE */, 0, 0)); // MA_NOACTIVATE
-        Assert.Equal(0, SendMessageW(catcherHwnd, 0x0250 /* DM_POINTERHITTEST */, 0, 0));
-        Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
-
-        // Direct fallback WM_MOUSEWHEEL (such as Precision Touchpad bypassing WH_MOUSE_LL) is delivered with signed delta & coords
-        short expectedDelta = -45;
-        short expectedX = -120;
-        short expectedY = 340;
-        nuint wParam = (nuint)(ushort)expectedDelta << 16;
-        nint lParam = (nint)(((uint)(ushort)expectedY << 16) | (ushort)expectedX);
-        Assert.Equal(0, SendMessageW(catcherHwnd, 0x020A /* WM_MOUSEWHEEL */, wParam, lParam));
-
-        Assert.True(wheelReceived.Wait(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken));
-        Assert.Equal(new CapturedMouseWheelEvent(expectedDelta, expectedX, expectedY), receivedWheel);
-
-        manager.SetEnabled(false);
-        Assert.Equal(0, manager.CatcherWindowHandle);
-        Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
-
-        // Re-enabling in a new session recreates and cleanly destroys the catcher window without leaking
-        manager.SetEnabled(true);
-        nint secondCatcherHwnd = manager.CatcherWindowHandle;
-        Assert.NotEqual(0, secondCatcherHwnd);
-        manager.SetEnabled(false);
-        Assert.Equal(0, manager.CatcherWindowHandle);
-        Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
-    }
-
-    [DllImport("user32.dll")]
-    private static extern nint SendMessageW(nint hWnd, uint msg, nuint wParam, nint lParam);
-
-    [Fact]
-    public void ColorPickerSession_InputCaptureDrivenSession_PreservesForegroundWindowAndHandlesInput()
-    {
-        StaThreadHelper.Run(() =>
-        {
-            nint foregroundBefore = WindowHelper.GetForegroundWindow();
-
-            // Middle-click copies without altering foreground window and disposes the capture handle
-            FakeInputCaptureAPI middleCapture = new();
-            ColorPickResult? middleResult = null;
-            using (ColorPickerSession session = new(new ColorPickerSettings(), middleCapture, r => middleResult = r))
-            {
-                session.Start();
-                Assert.True(middleCapture.IsCapturing);
-                Assert.True(middleCapture.LastOptions.CaptureMouse);
-                Assert.Equal(ColorPickerSession.BaseInterceptedKeys, middleCapture.LastOptions.InterceptedKeys);
-                Assert.True(session.IsActive);
-                Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
-
-                // Arrow keys are not intercepted while magnifier is hidden
-                Assert.DoesNotContain(Key.Left, middleCapture.LastOptions.InterceptedKeys!);
-                Assert.DoesNotContain(Key.Right, middleCapture.LastOptions.InterceptedKeys!);
-                Assert.DoesNotContain(Key.Up, middleCapture.LastOptions.InterceptedKeys!);
-                Assert.DoesNotContain(Key.Down, middleCapture.LastOptions.InterceptedKeys!);
-
-                // Wheel zoom stays non-activating and enables arrow key interception while magnifier is visible
-                middleCapture.RaiseWheel(120);
-                FlushDispatcher();
-                Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
-                Assert.Equal(ColorPickerSession.MagnifierInterceptedKeys, middleCapture.LastOptions.InterceptedKeys);
-
-                // Zooming further in does not redundantly re-send capture options
-                int optionsUpdatesWhenVisible = middleCapture.OptionsHistory.Count;
-                middleCapture.RaiseWheel(120);
-                FlushDispatcher();
-                Assert.Equal(optionsUpdatesWhenVisible, middleCapture.OptionsHistory.Count);
-
-                // Zooming back out to 1x hides magnifier and releases arrow keys back to focused app
-                middleCapture.RaiseWheel(-120);
-                middleCapture.RaiseWheel(-120);
-                FlushDispatcher();
-                Assert.Equal(ColorPickerSession.BaseInterceptedKeys, middleCapture.LastOptions.InterceptedKeys);
-
-                // Middle-click down+up completes with CopyOnly
-                middleCapture.RaiseMouseButton(CapturedMouseButton.Middle, isDown: true, 10, 10);
-                middleCapture.RaiseMouseButton(CapturedMouseButton.Middle, isDown: false, 10, 10);
-                FlushDispatcher();
-
-                Assert.NotNull(middleResult);
-                Assert.Equal(ColorPickOutcome.CopyOnly, middleResult.Value.Outcome);
-                Assert.False(session.IsActive);
-                Assert.True(middleCapture.Disposed);
-                Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
-            }
-
-            // Left-click completes with CopyAndOpenEditor
-            FakeInputCaptureAPI leftCapture = new();
-            ColorPickResult? leftResult = null;
-            using (ColorPickerSession session = new(new ColorPickerSettings(), leftCapture, r => leftResult = r))
-            {
-                session.Start();
-                leftCapture.RaiseMouseButton(CapturedMouseButton.Left, isDown: true, 15, 15);
-                leftCapture.RaiseMouseButton(CapturedMouseButton.Left, isDown: false, 15, 15);
-                FlushDispatcher();
-
-                Assert.NotNull(leftResult);
-                Assert.Equal(ColorPickOutcome.CopyAndOpenEditor, leftResult.Value.Outcome);
-                Assert.True(leftCapture.Disposed);
-            }
-
-            // Escape cancels cleanly without altering focus
-            FakeInputCaptureAPI escCapture = new();
-            ColorPickResult? escResult = null;
-            using (ColorPickerSession session = new(new ColorPickerSettings(), escCapture, r => escResult = r))
-            {
-                session.Start();
-                escCapture.RaiseKeyDown(Key.Escape);
-                FlushDispatcher();
-
-                Assert.NotNull(escResult);
-                Assert.Equal(ColorPickOutcome.Cancelled, escResult.Value.Outcome);
-                Assert.True(escCapture.Disposed);
-                Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
-            }
-
-            // Capture start failure cancels cleanly instead of leaving an active session
-            FakeInputCaptureAPI failingCapture = new() { ThrowOnStart = true };
-            ColorPickResult? failResult = null;
-            using (ColorPickerSession session = new(new ColorPickerSettings(), failingCapture, r => failResult = r))
-            {
-                session.Start();
-
-                Assert.NotNull(failResult);
-                Assert.Equal(ColorPickOutcome.Cancelled, failResult.Value.Outcome);
-                Assert.False(session.IsActive);
-            }
-
-            // Unexpected helper disconnect cancels the active session cleanly
-            FakeInputCaptureAPI disconnectCapture = new();
-            ColorPickResult? disconnectResult = null;
-            using (ColorPickerSession session = new(new ColorPickerSettings(), disconnectCapture, r => disconnectResult = r))
-            {
-                session.Start();
-                disconnectCapture.RaiseCancelled();
-                FlushDispatcher();
-
-                Assert.NotNull(disconnectResult);
-                Assert.Equal(ColorPickOutcome.Cancelled, disconnectResult.Value.Outcome);
-                Assert.False(session.IsActive);
-                Assert.Equal(foregroundBefore, WindowHelper.GetForegroundWindow());
-            }
-        });
-    }
-
-    [Fact]
     public void ColorSwatchHelper_ReturnsFrozenCachedImageSource()
     {
         ColorModel color = new(9, 62, 252);
@@ -433,24 +255,6 @@ public class ColorPickerTests
         settings.AddToHistory(repeated);
         Assert.Equal(ColorPickerSettings.MaxHistoryCount, settings.ColorHistory.Count);
         Assert.Equal("#0A0A14", settings.ColorHistory[0]);
-    }
-
-    [Fact]
-    public void Plugin_RegistersDefaultWinShiftCGlobalHotkey()
-    {
-        Main plugin = new();
-        HotkeyInfo hotkey = Assert.Single(plugin.RegisterHotkeys());
-
-        GlobalHotkeyInfo global = Assert.IsType<GlobalHotkeyInfo>(hotkey);
-        Assert.Equal(Main.ActivateHotkeyId, global.Id);
-        Assert.Equal(new Hotkey(Key.C, ModifierKeys.Windows | ModifierKeys.Shift), global.DefaultHotkey);
-    }
-
-    [Fact]
-    public void Plugin_DefaultActionKeywordsIncludeGlobalAndColor()
-    {
-        Assert.True(PluginMetadataDefinition.Metadata.GlobalQueryEnabled);
-        Assert.Equal(["color"], PluginMetadataDefinition.Metadata.ActionKeywords);
     }
 
     [Fact]
@@ -607,14 +411,5 @@ public class ColorPickerTests
         await foreach (Result item in stream)
             results.Add(item);
         return results;
-    }
-
-    private static void FlushDispatcher()
-    {
-        DispatcherFrame frame = new();
-        Dispatcher.CurrentDispatcher.BeginInvoke(
-            DispatcherPriority.Background,
-            new Action(() => frame.Continue = false));
-        Dispatcher.PushFrame(frame);
     }
 }

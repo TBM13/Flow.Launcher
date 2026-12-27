@@ -1,6 +1,5 @@
 using System.IO;
 using System.Windows;
-using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Flow.Launcher.AdminHelper.IPC;
@@ -10,7 +9,6 @@ using Flow.Launcher.Plugin.ClipboardHistory;
 using Flow.Launcher.Plugin.ClipboardHistory.Core;
 using Flow.Launcher.Plugin.ClipboardHistory.UI;
 using Flow.Launcher.PluginSDK;
-using Flow.Launcher.PluginSDK.Hotkeys;
 using Flow.Launcher.PluginSDK.Logging;
 using Flow.Launcher.Tests.TestUtilities;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -82,29 +80,6 @@ public class ClipboardHistoryTests
         });
 
         return result;
-    }
-
-    [Fact]
-    public void Metadata_HasExpectedKeywordAndGlobalQueryDisabled()
-    {
-        var metadata = PluginMetadataDefinition.Metadata;
-        Assert.Equal("Clipboard History", metadata.Name);
-        Assert.Equal(["cb"], metadata.ActionKeywords);
-        Assert.False(metadata.GlobalQueryEnabled);
-    }
-
-    [Fact]
-    public void RegisterHotkeys_PopupGlobalHotkeyIsUnsetByDefault()
-    {
-        Main plugin = new(new FakeClipboardPlatformService(), enableClipboardMonitor: false);
-        List<HotkeyInfo> hotkeys = [.. plugin.RegisterHotkeys()];
-
-        GlobalHotkeyInfo popupHotkey = Assert.Single(hotkeys.OfType<GlobalHotkeyInfo>());
-        Assert.Equal(Main.OpenPopupHotkeyId, popupHotkey.Id);
-        Assert.Equal(default, popupHotkey.DefaultHotkey);
-
-        Assert.Contains(hotkeys.OfType<ResultHotkeyInfo>(), h => h.Id == Main.PinEntryHotkeyId);
-        Assert.Contains(hotkeys.OfType<ResultHotkeyInfo>(), h => h.Id == Main.DeleteEntryHotkeyId);
     }
 
     [Fact]

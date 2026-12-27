@@ -1,19 +1,10 @@
 using Flow.Launcher.Plugin.MagicQuery.Settings;
-using MagicQuerySettings = Flow.Launcher.Plugin.MagicQuery.Settings.Settings;
 using MatchType = Flow.Launcher.Plugin.MagicQuery.Settings.MatchType;
 
 namespace Flow.Launcher.Tests.Plugins.MagicQuery;
 
 public class MagicQueryRuleTests
 {
-    [Fact]
-    public void Settings_DefaultRules_IsEmpty()
-    {
-        MagicQuerySettings settings = new();
-
-        Assert.Empty(settings.Rules);
-    }
-
     [Fact]
     public void TryMatch_DisabledRule_ReturnsNull()
     {

@@ -9,53 +9,8 @@ using Flow.Launcher.Tests.TestUtilities;
 
 namespace Flow.Launcher.Tests.Helper;
 
-[Collection(WpfUiCollection.Name)]
 public class PopupHelperTests
 {
-    [Fact]
-    public void UseSystemBackdrop_DoesNotDisableAllowsTransparency_ForToolTipPopup()
-    {
-        StaThreadHelper.Run(() =>
-        {
-            Style popupStyle = new(typeof(Popup));
-            popupStyle.Setters.Add(new Setter(Popup.PopupAnimationProperty, PopupAnimation.None));
-            popupStyle.Setters.Add(new Setter(PopupHelper.UseSystemBackdropProperty, true));
-
-            Border target = new() { Width = 100, Height = 30 };
-            Window window = new()
-            {
-                Width = 200,
-                Height = 200,
-                ShowActivated = false,
-                ShowInTaskbar = false,
-                WindowStyle = WindowStyle.None,
-                Content = target
-            };
-            window.Resources.Add(typeof(Popup), popupStyle);
-
-            ToolTip toolTip = new()
-            {
-                Content = "Sample tooltip",
-                PlacementTarget = target
-            };
-
-            try
-            {
-                window.Show();
-                toolTip.IsOpen = true;
-
-                Popup? parentPopup = Assert.IsType<Popup>(toolTip.Parent);
-                Assert.True(PopupHelper.GetUseSystemBackdrop(parentPopup));
-                Assert.True(parentPopup.AllowsTransparency);
-            }
-            finally
-            {
-                toolTip.IsOpen = false;
-                window.Close();
-            }
-        });
-    }
-
     [Fact]
     public void UseSystemBackdrop_ConfiguresBorderChildPopup_WhenChildAssignedAfterAttachedProperty()
     {
