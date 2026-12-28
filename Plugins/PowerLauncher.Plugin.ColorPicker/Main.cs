@@ -25,7 +25,7 @@ public static class PluginMetadataDefinition
         GlobalQueryEnabled = true,
         Name = "Color Picker",
         Description = "Pick colors from anywhere on screen, preview colors, and convert between color formats.",
-        Author = "TBM13",
+        Author = "PowerLauncher",
         Version = "1.0.0",
         Icon = new(() =>
         {

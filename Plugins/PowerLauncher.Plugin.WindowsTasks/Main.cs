@@ -34,7 +34,7 @@ public static class PluginMetadataDefinition
         ActionKeywords = ["tsk"],
         Name = "Windows Tasks",
         Description = "Manage Windows tasks from PowerLauncher",
-        Author = "TBM13",
+        Author = "PowerLauncher",
         Version = "1.0.0",
         Icon = WindowsTasksIcons.Task,
 

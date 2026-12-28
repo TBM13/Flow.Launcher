@@ -14,7 +14,7 @@ public static class PluginMetadataDefinition
         ActionKeywords = ["?"],
         Name = "Plugin Indicator",
         Description = "List plugin action keywords.",
-        Author = "TBM13",
+        Author = "PowerLauncher",
         Version = "1.0.0",
         Icon = new(() => Icons.Plugins),
 

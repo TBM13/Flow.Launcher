@@ -16,7 +16,7 @@ public static class PluginMetadataDefinition
         GlobalQueryEnabled = true,
         Name = "Windows Settings",
         Description = "List and search Windows 11 settings.",
-        Author = "TBM13",
+        Author = "PowerLauncher",
         Version = "1.0.0",
         IcoPath = Const.WindowsSettingsIcon,
         Plugin = new Main()

@@ -17,8 +17,8 @@ public static class PluginMetadataDefinition
         ActionKeywords = ["svc"],
         Name = "Windows Services",
         Description = "Manage Windows services.",
-        Author = "TBM13",
-        Version = "2.0.0",
+        Author = "PowerLauncher",
+        Version = "1.0.0",
         IcoPath = "Images/Plugin.WindowsServices.png",
 
         Plugin = new Main()

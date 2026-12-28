@@ -22,7 +22,7 @@ public static class PluginMetadataDefinition
         GlobalQueryEnabled = true,
         Name = "Programs",
         Description = "Search and launch installed programs.",
-        Author = "TBM13",
+        Author = "PowerLauncher",
         Version = "1.0.0",
         Icon = new(() =>
         {

@@ -25,7 +25,7 @@ public static class PluginMetadataDefinition
         GlobalQueryEnabled = false,
         Name = "Clipboard History",
         Description = "View, search, pin, and paste recent clipboard items including text, images, and files.",
-        Author = "TBM13",
+        Author = "PowerLauncher",
         Version = "1.0.0",
         Icon = new(() =>
         {

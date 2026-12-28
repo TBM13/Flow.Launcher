@@ -25,7 +25,7 @@ public static class PluginMetadataDefinition
         GlobalQueryEnabled = true,
         Name = "Windows Registry",
         Description = "Navigate and search the Windows Registry.",
-        Author = "TBM13",
+        Author = "PowerLauncher",
         Version = "1.0.0",
         IcoPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.Windows),

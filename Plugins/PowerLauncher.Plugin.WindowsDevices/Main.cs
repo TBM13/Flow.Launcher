@@ -21,7 +21,7 @@ public static class PluginMetadataDefinition
         ActionKeywords = ["dev"],
         Name = "Windows Devices",
         Description = "List and manage Windows devices.",
-        Author = "TBM13",
+        Author = "PowerLauncher",
         Version = "1.0.0",
         IcoPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.SystemX86),

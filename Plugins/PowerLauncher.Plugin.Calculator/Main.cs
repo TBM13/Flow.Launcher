@@ -20,7 +20,7 @@ public static class PluginMetadataDefinition
         GlobalQueryEnabled = true,
         Name = "Calculator",
         Description = "Perform basic mathematical calculations and bitwise operations.",
-        Author = "TBM13",
+        Author = "PowerLauncher",
         Version = "1.0.0",
         Icon = new(() =>
         {

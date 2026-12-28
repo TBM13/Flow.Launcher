@@ -20,7 +20,7 @@ public static class PluginMetadataDefinition
         ActionKeywords = [],
         Name = "Magic Query",
         Description = "Configure custom magic queries based on the active window and map global hotkeys to specific queries.",
-        Author = "TBM13",
+        Author = "PowerLauncher",
         Version = "1.0.0",
         IcoPath = "Images/Plugin.MagicQuery.png",
 

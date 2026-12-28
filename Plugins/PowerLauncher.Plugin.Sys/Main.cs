@@ -17,7 +17,7 @@ public static class PluginMetadataDefinition
         ActionKeywords = [">"],
         Name = "System Commands",
         Description = "Provide System related commands. e.g. shutdown,lock, setting etc.",
-        Author = "qianlifeng",
+        Author = "PowerLauncher",
         Version = "1.0.0",
         IcoPath = "Images/Plugin.Sys.png",
 

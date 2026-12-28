@@ -22,7 +22,7 @@ public static class PluginMetadataDefinition
         GlobalQueryEnabled = true,
         Name = "Explorer",
         Description = "Explore and manage files and folders",
-        Author = "TBM13",
+        Author = "PowerLauncher",
         Version = "1.0.0",
         IcoPath = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"),
 
