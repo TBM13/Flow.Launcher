@@ -39,33 +39,33 @@ public static class DefaultHotkeys
         {
             Id = TogglePowerLauncherId,
             Name = "Toggle PowerLauncher",
-            Description = "Show or hide the search window.",
+            Description = "Show or hide the launcher window.",
             DefaultHotkey = new(modifiers: ModifierKeys.Windows),
             CanBeDisabled = false,
             OnHotkeyTriggered = () =>
             {
                 ILauncherAPI launcher = Ioc.Default.GetRequiredService<ILauncherAPI>();
-                if (launcher.IsMainWindowVisible)
-                    launcher.HideMainWindow();
+                if (launcher.IsLauncherWindowVisible)
+                    launcher.HideLauncherWindow();
                 else
-                    launcher.ShowMainWindow();
+                    launcher.ShowLauncherWindow();
             }
         },
         new()
         {
             Id = MagicQueryId,
             Name = "Magic Query",
-            Description = "Show the search window with a context-aware query (e.g. the active File Explorer folder).",
+            Description = "Show the launcher window with a context-aware query (e.g. the active File Explorer folder).",
             DefaultHotkey = new(modifiers: ModifierKeys.Windows | ModifierKeys.Shift),
             OnHotkeyTriggered = () =>
             {
-                // Generate magic query before showing the main window since
+                // Generate magic query before showing the launcher window since
                 // some plugins may need to know which window is focused right now
                 string? query = Ioc.Default.GetRequiredService<PluginManager>().GenerateMagicQuery();
                 ILauncherAPI launcher = Ioc.Default.GetRequiredService<ILauncherAPI>();
 
-                if (!launcher.IsMainWindowVisible)
-                    launcher.ShowMainWindow();
+                if (!launcher.IsLauncherWindowVisible)
+                    launcher.ShowLauncherWindow();
 
                 if (query is not null)
                     launcher.ChangeQuery(query);

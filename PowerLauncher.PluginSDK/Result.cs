@@ -40,7 +40,7 @@ public record Result
     }
 
     /// <summary>
-    /// Optional custom handler invoked when the user presses Ctrl+C on this result in the main window
+    /// Optional custom handler invoked when the user presses Ctrl+C on this result in the launcher window
     /// (when no text is selected in the query box). When set, takes precedence over <see cref="CopyText"/>.
     /// </summary>
     public Action? CopyAction { get; set; }
@@ -85,7 +85,7 @@ public record Result
     /// The action that will be executed when the result is selected.
     /// </summary>
     /// <remarks>
-    /// If the result of the function is <see langword="true"/>, PowerLauncher's window will be hidden
+    /// If the result of the function is <see langword="true"/>, the launcher window will be hidden
     /// and the selection will be recorded for result ranking.
     /// Returning <see langword="false"/> keeps the window open and does not update the selected count
     /// (e.g., for folder/category navigation or failed actions).
@@ -96,7 +96,7 @@ public record Result
     /// The async action that will be executed when the result is selected.
     /// </summary>
     /// <remarks>
-    /// If the result of the function is <see langword="true"/>, PowerLauncher's window will be hidden
+    /// If the result of the function is <see langword="true"/>, the launcher window will be hidden
     /// and the selection will be recorded for result ranking.
     /// Returning <see langword="false"/> keeps the window open and does not update the selected count
     /// (e.g., for folder/category navigation or failed actions).

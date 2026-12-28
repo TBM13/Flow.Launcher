@@ -60,7 +60,7 @@ public class SettingsHotkeyViewModel : BaseSettingsPageViewModel
                 new(DefaultHotkeys.IncreaseWindowWidthId, "Increase")
             ],
             "Window width",
-            "Adjust the width of the search window.",
+            "Adjust the width of the launcher window.",
             "\xe740"),
         new(
             [

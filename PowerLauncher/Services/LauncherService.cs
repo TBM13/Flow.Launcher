@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace PowerLauncher.Services;
 
 /// <summary>
-/// Implements <see cref="ILauncherAPI"/> to control the main window, query state, settings window, and app lifecycle.
+/// Implements <see cref="ILauncherAPI"/> to control the launcher window, query state, settings window, and app lifecycle.
 /// </summary>
 public sealed class LauncherService(
     MainViewModel mainVM,
@@ -21,13 +21,13 @@ public sealed class LauncherService(
     private Window? _settingWindow;
     private bool _disposed;
 
-    public bool IsMainWindowVisible => mainVM.MainWindowVisibilityStatus;
+    public bool IsLauncherWindowVisible => mainVM.MainWindowVisibilityStatus;
 
     public bool IsPluginActiveInCurrentQuery(string pluginId) => mainVM.IsPluginActiveInCurrentQuery(pluginId);
 
-    public void ShowMainWindow() => mainVM.Show();
+    public void ShowLauncherWindow() => mainVM.Show();
 
-    public void HideMainWindow() => mainVM.Hide();
+    public void HideLauncherWindow() => mainVM.Hide();
 
     public void ChangeQuery(string query, bool requery = false) => mainVM.ChangeQueryText(query, requery);
 

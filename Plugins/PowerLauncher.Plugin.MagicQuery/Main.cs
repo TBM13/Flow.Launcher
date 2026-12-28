@@ -121,8 +121,8 @@ public sealed class Main : IPlugin, ISettingProvider, IMagicQueryProvider, IHotk
     private void TriggerQueryHotkey(QueryHotkey entry)
     {
         ILauncherAPI launcher = _context.Launcher;
-        if (!launcher.IsMainWindowVisible)
-            launcher.ShowMainWindow();
+        if (!launcher.IsLauncherWindowVisible)
+            launcher.ShowLauncherWindow();
 
         launcher.ChangeQuery(entry.Query ?? string.Empty);
     }

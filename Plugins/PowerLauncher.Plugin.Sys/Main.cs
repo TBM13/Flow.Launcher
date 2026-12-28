@@ -159,7 +159,7 @@ public class Main : IPlugin
                 AddSelectedCount = false,
                 Action = _ =>
                 {
-                    _context.Launcher.HideMainWindow();
+                    _context.Launcher.HideLauncherWindow();
                     Application.Current.Dispatcher.Invoke(() => Application.Current.MainWindow.Close());
                     return true;
                 }

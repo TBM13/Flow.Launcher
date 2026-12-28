@@ -6,11 +6,11 @@ namespace PowerLauncher.Tests.TestUtilities;
 
 internal sealed class FakeLauncherAPI : ILauncherAPI
 {
-    public bool IsMainWindowVisible { get; set; }
+    public bool IsLauncherWindowVisible { get; set; }
     public HashSet<string>? ActiveQueryPluginIds { get; set; }
     public string? LastChangedQuery { get; private set; }
-    public int ShowMainWindowCalls { get; private set; }
-    public int HideMainWindowCalls { get; private set; }
+    public int ShowLauncherWindowCalls { get; private set; }
+    public int HideLauncherWindowCalls { get; private set; }
     public int ReQueryCalls { get; private set; }
     public int OpenSettingsCalls { get; private set; }
     public int SaveAllSettingsCalls { get; private set; }
@@ -19,16 +19,16 @@ internal sealed class FakeLauncherAPI : ILauncherAPI
     public bool IsPluginActiveInCurrentQuery(string pluginId)
         => ActiveQueryPluginIds?.Contains(pluginId) ?? false;
 
-    public void ShowMainWindow()
+    public void ShowLauncherWindow()
     {
-        ShowMainWindowCalls++;
-        IsMainWindowVisible = true;
+        ShowLauncherWindowCalls++;
+        IsLauncherWindowVisible = true;
     }
 
-    public void HideMainWindow()
+    public void HideLauncherWindow()
     {
-        HideMainWindowCalls++;
-        IsMainWindowVisible = false;
+        HideLauncherWindowCalls++;
+        IsLauncherWindowVisible = false;
     }
 
     public void ChangeQuery(string query, bool requery = false) => LastChangedQuery = query;

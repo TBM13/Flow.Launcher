@@ -207,7 +207,7 @@ public class Main : IPlugin, IHotkeysProvider, ISettingProvider
                 // Defer slightly so PowerLauncher finishes hiding before capturing the screen
                 RunOnUiThread(() =>
                 {
-                    _context?.Launcher.HideMainWindow();
+                    _context?.Launcher.HideLauncherWindow();
                     Application.Current?.Dispatcher.BeginInvoke(
                         System.Windows.Threading.DispatcherPriority.Background,
                         () => StartPicker(fromEditor: false));

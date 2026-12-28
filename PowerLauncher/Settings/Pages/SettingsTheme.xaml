@@ -47,7 +47,7 @@
             <pluginsdk:ToggleSwitch IsOn="{Binding Settings.AlwaysPreview}" />
         </pluginsdk:SettingsCard>
 
-        <pluginsdk:SettingsCard Margin="0 14 0 0" Header="Search window display">
+        <pluginsdk:SettingsCard Margin="0 14 0 0" Header="Launcher window display">
             <pluginsdk:SettingsCard.HeaderIcon>
                 <pluginsdk:FontIcon Glyph="&#xe7f4;" />
             </pluginsdk:SettingsCard.HeaderIcon>
@@ -68,7 +68,7 @@
 
         <pluginsdk:SettingsCard
             Margin="0 4 0 0"
-            Header="Search window position"
+            Header="Launcher window position"
             Visibility="{Binding Settings.Display, Converter={StaticResource CollapsedWhenEquals}, ConverterParameter={x:Static settings:DisplayType.RememberLastDisplay}}">
             <pluginsdk:SettingsCard.HeaderIcon>
                 <pluginsdk:FontIcon Glyph="&#xe7f4;" />

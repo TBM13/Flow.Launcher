@@ -1,14 +1,14 @@
 namespace PowerLauncher.PluginSDK.API;
 
 /// <summary>
-/// Controls PowerLauncher's main window, active query, settings dialog, and application lifecycle.
+/// Controls PowerLauncher's launcher window, active query, settings dialog, and application lifecycle.
 /// </summary>
 public interface ILauncherAPI
 {
     /// <summary>
-    /// Gets whether the main launcher window is currently visible.
+    /// Gets whether the launcher window is currently visible.
     /// </summary>
-    bool IsMainWindowVisible { get; }
+    bool IsLauncherWindowVisible { get; }
 
     /// <summary>
     /// Returns whether the specified plugin is participating in PowerLauncher's current query.
@@ -16,14 +16,14 @@ public interface ILauncherAPI
     bool IsPluginActiveInCurrentQuery(string pluginId);
 
     /// <summary>
-    /// Shows the main launcher window.
+    /// Shows the launcher window.
     /// </summary>
-    void ShowMainWindow();
+    void ShowLauncherWindow();
 
     /// <summary>
-    /// Hides the main launcher window.
+    /// Hides the launcher window.
     /// </summary>
-    void HideMainWindow();
+    void HideLauncherWindow();
 
     /// <summary>
     /// Changes PowerLauncher's query text.

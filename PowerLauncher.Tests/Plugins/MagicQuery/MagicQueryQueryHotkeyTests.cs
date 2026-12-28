@@ -80,15 +80,15 @@ public class MagicQueryQueryHotkeyTests
         Assert.Equal("Opens PowerLauncher with query: google ", hotkeys[1].Description);
 
         // Triggering when window is hidden shows window and sets query
-        launcher.IsMainWindowVisible = false;
+        launcher.IsLauncherWindowVisible = false;
         await hotkeys[1].ExecuteAsync();
-        Assert.Equal(1, launcher.ShowMainWindowCalls);
+        Assert.Equal(1, launcher.ShowLauncherWindowCalls);
         Assert.Equal("google ", launcher.LastChangedQuery);
 
         // Triggering when window is already visible sets query without re-showing
-        launcher.IsMainWindowVisible = true;
+        launcher.IsLauncherWindowVisible = true;
         await hotkeys[0].ExecuteAsync();
-        Assert.Equal(1, launcher.ShowMainWindowCalls);
+        Assert.Equal(1, launcher.ShowLauncherWindowCalls);
         Assert.Equal("calc ", launcher.LastChangedQuery);
 
         await plugin.DisposeAsync();
@@ -118,7 +118,7 @@ public class MagicQueryQueryHotkeyTests
 
         // Triggering the dynamically registered hotkey works immediately
         await ((GlobalHotkeyInfo)registeredInfo).ExecuteAsync();
-        Assert.Equal(1, launcher.ShowMainWindowCalls);
+        Assert.Equal(1, launcher.ShowLauncherWindowCalls);
         Assert.Equal("g ", launcher.LastChangedQuery);
 
         // Removing unregisters with removeSavedBinding: true and saves settings

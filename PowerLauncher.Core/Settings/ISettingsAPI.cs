@@ -140,12 +140,12 @@ public interface ISettingsAPI : INotifyPropertyChanged, INotifyPropertyChanging
     ColorScheme ColorScheme { get; set; }
 
     /// <summary>
-    /// Determines the height of the PowerLauncher window based on the number of results that should be shown.
+    /// Determines the height of the launcher window based on the number of results that should be shown.
     /// </summary>
     int MaxResultsToShow { get; set; }
 
     /// <summary>
-    /// The current width of the PowerLauncher window.
+    /// The current width of the launcher window.
     /// </summary>
     double WindowWidth { get; set; }
 

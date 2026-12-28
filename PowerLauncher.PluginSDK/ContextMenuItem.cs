@@ -93,13 +93,13 @@ public sealed class ContextMenuItem
 
     /// <summary>
     /// Synchronous action executed when this menu item is selected.
-    /// Returning <see langword="true"/> hides PowerLauncher's main window.
+    /// Returning <see langword="true"/> hides the launcher window.
     /// </summary>
     public Func<ActionContext, bool>? Action { get; init; }
 
     /// <summary>
     /// Asynchronous action executed when this menu item is selected.
-    /// Returning <see langword="true"/> hides PowerLauncher's main window.
+    /// Returning <see langword="true"/> hides the launcher window.
     /// </summary>
     public Func<ActionContext, ValueTask<bool>>? AsyncAction { get; init; }
 

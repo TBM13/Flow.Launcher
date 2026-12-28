@@ -580,7 +580,7 @@ public sealed class ExplorerSearchTests : IDisposable
                     Assert.True(e.StaysOpenOnClick);
                 });
 
-                // Toggle the first item (hide it) — action returns false so main window stays open
+                // Toggle the first item (hide it) — action returns false so the launcher window stays open
                 ContextMenuItem firstEntry = checkableEntries[0];
                 string hiddenHeader = firstEntry.Header;
                 Assert.NotNull(firstEntry.Action);

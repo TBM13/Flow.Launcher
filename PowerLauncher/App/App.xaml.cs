@@ -274,7 +274,7 @@ public partial class App : Application
             .AddSingleton<ILauncherAPI, LauncherService>()
             .AddSingleton<PluginContextServices>()
 
-            // Main Window
+            // Launcher Window
             .AddSingleton<MainWindow>()
             .AddSingleton<MainViewModel>()
 
@@ -387,8 +387,8 @@ public partial class App : Application
             static () => WindowHelper.TryGetCursorPositionPhysical(out int x, out int y) ? (x, y) : null);
 
         // Because new message box api uses MessageBoxEx window,
-        // if it is created and closed before main window is created, it will cause the application to exit.
-        // So set to OnExplicitShutdown to prevent the application from shutting down before main window is created
+        // if it is created and closed before the launcher window is created, it will cause the application to exit.
+        // So set to OnExplicitShutdown to prevent the application from shutting down before the launcher window is created
         Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
         // Apply theme
@@ -430,7 +430,7 @@ public partial class App : Application
         await Task.Run(() => pluginManager.LoadPlugins(_settings.PluginSettings));
         await pluginManager.InitializePluginsAsync(Ioc.Default.GetRequiredService<PluginContextServices>());
 
-        // Refresh home page after plugins are initialized because users may open main window during plugin initialization
+        // Refresh home page after plugins are initialized because users may open the launcher window during plugin initialization
         // And home page is created without full plugin list
         MainViewModel mainVM = Ioc.Default.GetRequiredService<MainViewModel>();
         if (!string.IsNullOrEmpty(_settings.HomeQueryPluginID) && string.IsNullOrEmpty(mainVM.QueryText))

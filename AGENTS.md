@@ -36,7 +36,7 @@ This is a modernized, Windows-only WPF launcher and power-user utility targeting
 - Plugins implement `IPlugin` (and optionally `IContextMenu`, `ISettingProvider`, `IHotkeysProvider`, `IMagicQueryProvider`) and expose a static `PluginMetadataDefinition.Metadata`.
 - Queries stream via `IAsyncEnumerable<Result> QueryAsync(Query query, CancellationToken token)`.
 - `PluginInitContext` provides grouped host APIs directly on the context:
-  - `Launcher` (`ILauncherAPI`) — main window visibility, `ChangeQuery`, `ReQuery`, `OpenSettings`, `SaveAllSettings`, `RestartApp`.
+  - `Launcher` (`ILauncherAPI`) — launcher window visibility, `ChangeQuery`, `ReQuery`, `OpenSettings`, `SaveAllSettings`, `RestartApp`.
   - `Notifications` (`INotificationAPI`) — `Show`, `ShowWithButton`, `ShowError`, `ShowErrorWithButton`.
   - `Clipboard` (`IClipboardAPI`) — `Copy`.
   - `Storage` (`IStorageAPI`) — `LoadSettings<T>`, `SaveSettings<T>`, `LoadCacheAsync<T>`, `SaveCache<T>`.

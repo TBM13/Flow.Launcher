@@ -317,7 +317,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial Visibility MainWindowVisibility { get; set; }
 
-    // This is to be used for determining the visibility status of the main window instead of MainWindowVisibility
+    // This is to be used for determining the visibility status of the launcher window instead of MainWindowVisibility
     // because it is more accurate and reliable representation than using Visibility as a condition check
     [ObservableProperty]
     public partial bool MainWindowVisibilityStatus { get; set; } = false;

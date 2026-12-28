@@ -231,7 +231,7 @@ public partial class ResultListBox
         }
 
         _mouseDownOnResult = false;
-        Ioc.Default.GetService<ILauncherAPI>()?.HideMainWindow();
+        Ioc.Default.GetService<ILauncherAPI>()?.HideLauncherWindow();
         try
         {
             DragDrop.DoDragDrop((DependencyObject)sender, data, effects);

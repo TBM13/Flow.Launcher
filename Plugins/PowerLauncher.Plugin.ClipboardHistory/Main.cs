@@ -343,7 +343,7 @@ public sealed class Main : IPlugin, IContextMenu, IHotkeysProvider, ISettingProv
             _ = _platformService.PasteToWindowAsync(
                 targetForegroundHwnd,
                 waitForMainWindowHide,
-                isMainWindowVisible: () => _context?.Launcher.IsMainWindowVisible == true);
+                isMainWindowVisible: () => _context?.Launcher.IsLauncherWindowVisible == true);
         }
         else
         {

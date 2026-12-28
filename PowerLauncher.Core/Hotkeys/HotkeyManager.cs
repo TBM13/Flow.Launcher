@@ -741,7 +741,7 @@ public sealed class HotkeyManager : IDisposable
     }
 
     /// <summary>
-    /// Attempts to handle a key press inside PowerLauncher's main window by matching registered
+    /// Attempts to handle a key press inside the launcher window by matching registered
     /// Result or App hotkeys.
     /// </summary>
     /// <returns>True if the key event was consumed and should be marked handled.</returns>
